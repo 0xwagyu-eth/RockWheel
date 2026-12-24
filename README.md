@@ -2,8 +2,6 @@
 
 <a href="https://github.com/sponsors/ssarkisy"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/sponsor-dark.svg"><img src="docs/images/sponsor-light.svg" alt="Sponsor" width="104" height="32"></picture></a> <a href="https://buymeacoffee.com/sarkisian"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/coffee-dark.svg"><img src="docs/images/coffee-light.svg" alt="Buy me a coffee" width="158" height="32"></picture></a>
 
-**Supporters: u/Bauhaus0, ArmstRNG, Ryan Muniz, Martina Cadi, u/mrstorey, u/armanverma**<br>
-Thank you for your donations! They help me keep the project going.
 
 RockWheel is free firmware for the iPod Video, iPod Photo and iPod classic.
 
@@ -71,7 +69,7 @@ The arrows move while your computer transfers data. After you eject the iPod, yo
 
 ## Cover Flow
 
-Apple added Cover Flow to the iPod lineup with the iPod classic. With RockWheel, you can flip through synced and sideloaded albums together on all three models. You can sort them by artist or year.
+Apple added Cover Flow to the iPod lineup with the iPod classic. With RockWheel, you can flip through synced and sideloaded albums together on all three models. You can sort them by artist, year or name.
 
 <img src="docs/screenshots/3.0/15-cover-flow-play-next.gif" width="320" alt="Cover Flow opens at the current album. The menu for an album cover shows Play Next.">
 
@@ -153,13 +151,13 @@ Set **Sound Check** to Albums to use the album gain stored in your files. This p
 
 The equalizer has iTunes presets, presets for some headphones and user presets. You can create a preset in the editor or copy AutoEq files to the iPod. To hear the difference, hold Play in the editor. This bypasses the equalizer without changing the loudness.
 
-In **Settings › Effects**, you can choose from three crossfeed levels and turn on **Crossfeed Delay**. **Surround** widens the stereo image by changing only the parts that differ between the left and right channels. **Analog Effect** lets you choose the sound of cassette tape, reel tape, worn tape or vinyl.
+In **Settings › Effects**, you can choose from three crossfeed levels and turn on **Crossfeed Delay**. **Surround** widens the stereo image by changing only the parts that differ between the left and right channels. **Analog Effect** lets you choose the sound of cassette tape, reel tape, worn tape or vinyl. **Mono Audio** plays both channels in each ear, for listening with one earphone.
 
 By default, the EQ and these effects are off when you play music over USB in a car. Turn on **Effects in Car** to use them.
 
 <img src="docs/screenshots/3.0/equalizer.png" width="320" alt="The ten-band equalizer and its response curve"> <img src="docs/screenshots/3.0/eq-presets.png" width="320" alt="The EQ menu shows Off, General Presets and My Presets. My Presets includes Custom, two folders and presets for several headphones.">
 
-**Pitch** lets you speed up or slow down a song. The pitch rises or falls with the speed, as on a turntable. You can adjust it from 50 to 200% in Settings › Playback or hold Select in Now Playing and choose Pitch. Turn on **Pitch in Now Playing** to add a separate page for this control. Podcasts and audiobooks keep their own playback speeds.
+**Pitch** lets you speed up or slow down a song. The pitch rises or falls with the speed, as on a turntable. You can adjust it from 50 to 200% in Settings › Playback or hold Select in Now Playing and choose Pitch. Turn on **Pitch in Now Playing** to add a separate page for this control. Podcasts and audiobooks keep their own playback speeds. To change one, hold Select in Now Playing and choose **Speed**.
 
 The iPod displays half-star ratings from your library. To rate songs in half-star steps with the wheel, turn on **Half-Star Ratings** in Settings.
 
@@ -235,15 +233,7 @@ The five games in Extras are Brick, Solitaire, Jewels, Minesweeper and Blackjack
 
 RockWheel keeps Rockbox's audio formats and equalizer. You can still copy files straight to the iPod. RockWheel also syncs with Finder and iTunes, uses menus like Apple's and prepares album covers in advance.
 
-I compared the two on my iPod Video.
-
-| Task | RockWheel 1.4 | Rockbox |
-| --- | ---: | ---: |
-| Scrolling through lists during MP3 playback | About 20 frames per second | 11 frames per second |
-| Opening the Songs list in a library of 13,000 tracks | 0.21 s | 0.85 s |
-| Displaying the cover after a track change | 0.07–0.25 s | 2–3 s |
-
-See [Performance measurements](docs/performance.md) for the full comparison.
+I compared the two on my iPod Video. With RockWheel, lists scroll more smoothly while music plays, the Songs list opens faster and covers appear sooner after a track change. How big the difference is depends on your iPod, its disk or card and the size of your library.
 
 RockWheel has five themes of its own. It still uses Rockbox plugins for Cover Flow, Photos, the clock, the calendar, the stopwatch and games.
 
@@ -268,7 +258,7 @@ RockWheel has five themes of its own. It still uses Rockbox plugins for Cover Fl
 | --- | --- |
 | iPod Video (5th and 5.5th generation) | I use a 30 GB 5.5G with about 13,000 songs and a flash card in an iFlash adapter. With the original hard drive, covers take longer to appear while the disk spins up. Library updates also take longer and the battery runs down sooner. I haven't tested the 60 and 80 GB models, which have more memory. |
 | iPod Photo and 4th-generation iPod with a color screen | Support is newer than for the iPod Video. So far I've tested one 30 GB iPod Photo, first with its original hard drive and then with a 256 GB SD card. |
-| iPod classic (6th, 6.5th and 7th generation) | Beta. I've tested one 120 GB iPod classic from late 2008 running Apple's software 2.0.1. It has a flash card in an iFlash adapter in place of the hard drive. I haven't tried the 80 or 160 GB models or the original hard drive. If you try another iPod classic, please use **Send Logs…** in the app to send me the logs. |
+| iPod classic (6th, 6.5th and 7th generation) | Beta. I've tested one 120 GB iPod classic from late 2008 running Apple's software 2.0.1. It has a flash card in an iFlash adapter in place of the hard drive. I haven't tried the 80 or 160 GB models or the original hard drive. A contributor synced a 7th-generation iPod classic with Finder. If you try another iPod classic, please use **Send Logs…** in the app to send me the logs. |
 
 I tested all three models with Finder on macOS 26.
 
@@ -380,6 +370,8 @@ RockWheel is based on [Rockbox](https://www.rockbox.org).
 USB support for car stereos comes from David Codesido's [work on RockWheel](https://github.com/ssarkisy/RockWheel/pull/27). iPhone Mode uses PodBox's iAP2 code.
 
 Nick Andrade contributed fixes for song and list numbers sent by car stereos ([#41](https://github.com/ssarkisy/RockWheel/pull/41)), damaged files ([#42](https://github.com/ssarkisy/RockWheel/pull/42)) and the build ([#43](https://github.com/ssarkisy/RockWheel/pull/43)). He also contributed backup and verification steps for the install scripts ([#44](https://github.com/ssarkisy/RockWheel/pull/44)) and reported that RockWheel mistook an iPod Video hard drive for flash storage ([#45](https://github.com/ssarkisy/RockWheel/pull/45)).
+
+0xwagyu found out why Finder wouldn't sync a 7th-generation iPod classic and contributed the fix ([#64](https://github.com/ssarkisy/RockWheel/pull/64)). Marbit911 sent a fix for sideloaded audiobooks that started at the wrong speed ([#72](https://github.com/ssarkisy/RockWheel/pull/72)). Ilia Druta found that a fixed sample rate stops the playback stalls in a 2021 Lexus ([#66](https://github.com/ssarkisy/RockWheel/pull/66)). A patch in [issue #59](https://github.com/ssarkisy/RockWheel/issues/59) got the sound working on a Sony speaker dock, and another user's patch, signed Forge, dealt with missing covers in very large libraries.
 
 The idea for Except Albums came from harry42203's [pull request #33](https://github.com/ssarkisy/RockWheel/pull/33). The Yes-or-No cards are adapted from [GlossySlate](https://github.com/H0NG-MUSH1/GlossySlate).
 

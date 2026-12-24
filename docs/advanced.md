@@ -1,173 +1,168 @@
-# RockWheel: the advanced guide
+# RockWheel advanced guide
 
-This page has everything the [README](../README.md) leaves out: installing from a terminal on a Mac, Linux or Windows, installing by hand, the files in a release, how covers, sync, cars and Last.fm work in detail, the exact limits, diagnostics, performance and building from source. To install RockWheel the simple way, use the app as the README describes.
+For a first install, follow the [installation instructions](../README.md#install). For a new release, see [Updating](#updating).
 
-- [Tested setups](#tested-setups)
-- [Install from Terminal on a Mac](#install-from-terminal-on-a-mac)
-- [Install from a terminal on Linux](#install-from-a-terminal-on-linux)
-- [Install from PowerShell on Windows](#install-from-powershell-on-windows)
-- [Install with a script on an iPod classic](#install-with-a-script-on-an-ipod-classic)
-- [Script options](#script-options)
-- [Manual installation](#manual-installation)
-- [Updating](#updating)
-- [Removing RockWheel](#removing-rockwheel)
-- [Release files and bootloaders](#release-files-and-bootloaders)
-- [The app in detail](#the-app-in-detail)
-- [Sync on Linux](#sync-on-linux)
-- [Music in detail](#music-in-detail)
-- [Settings in detail](#settings-in-detail)
-- [Cars, docks and the Radio Remote in detail](#cars-docks-and-the-radio-remote-in-detail)
-- [Last.fm in detail](#lastfm-in-detail)
-- [Limits](#limits)
-- [Diagnostics and troubleshooting](#diagnostics-and-troubleshooting)
-- [Performance](#performance)
-- [Build from source](#build-from-source)
+| Topic | Shortcuts |
+| --- | --- |
+| A problem | [Connection or startup](#diagnostics-and-troubleshooting) · [Missing songs](#missing-songs) · [Covers](#covers) · [Logs](#reporting-a-problem) |
+| My library | [Linux sync](#sync-on-linux) · [Playlists and ratings](#playlists) · [Last.fm](#lastfm) · [Formats and EQ](#formats) |
+| Installation | [Script options](#script-options) · [Release files](#release-files-and-bootloaders) · [Manual install](#manual-installation) · [Removal](#removing-rockwheel) |
+| Reference | [Limits](#limits) · [Tested setups](#tested-setups) · [Build from source](#build-from-source) |
 
-## Tested setups
+## Diagnostics and troubleshooting
 
-**iPod Video.** I test on one: a 5.5th generation 30 GB model with 32 MB of RAM, an iFlash card of about 256 GB, about 13,000 songs and macOS 26. All performance figures here come from that iPod. The 60 and 80 GB models have 64 MB of RAM. RockWheel adapts to the larger memory as it starts, but no 64 MB iPod Video has run it here yet.
+### The computer can't see the iPod
 
-A user has reported running it on a 5.5G 30 GB with its original hard drive, installed with the script. Another runs it on a 5.5G 80 GB with its original hard drive. RockWheel was tuned on flash storage, so on a hard drive expect:
+- **RockWheel** — Hold any button as you connect the cable to sync once. To make this the default, choose **Settings › Connections › USB › Sync**.
+- **Apple firmware** — Enable disk use in Finder or iTunes.
+- **Mac** — In **System Settings › Privacy & Security › Files and Folders**, allow RockWheel to access **Removable Volumes**. If the app asks for **Full Disk Access**, you can turn it off again afterward.
+- **Linux** — The app needs `udisks2` and an administrator account with a password. On a Steam Deck, switch to Desktop Mode and run `passwd` in Konsole.
 
-- slower Cover Flow and album art loading, especially when the drive has to spin up;
-- shorter battery life, because reading artwork keeps the drive awake;
-- longer library updates after syncing.
+If a car stereo can't see the iPod in **USB Drive** mode, turn off **Charge Only**. For other connection modes, see [Cars and docks](../README.md#cars-docks-and-the-radio-remote).
 
-If you use it on a hard drive, please open an issue and describe how it runs.
+### Startup and interrupted updates
 
-**iPod Photo.** I've tested one: a 30 GB iPod Photo (M9829) on Apple's software 1.2.1, synced with Finder on macOS 26, first with its original hard drive and since 2.1 with a 256 GB SD card in an adapter in its place. The app also recognizes the 20, 40 and 60 GB iPod Photo and iPod color, and the color U2 and Harry Potter editions, but none of them has been tried. iPod Photos were made with several kinds of screen. On every kind, RockWheel writes each change column by column so that it doesn't show in pieces, and switches the screen off while the iPod sleeps, both as Apple's firmware does. RockWheel has run only on the test iPod's kind of screen so far. The test iPod Photo also syncs with iTunes on Windows.
+- **Interrupted update.** Reconnect the iPod and choose **Finish the Update** in the app. If the cable came out while the app was writing the bootloader, choose **Continue** so the app can finish or undo the change.
+- **The iPod won't start.** Hold **Menu + Select** until it restarts, then immediately hold **Select + Play** to enter disk mode. Reconnect it and try the app again.
 
-**iPod classic (Beta).** I've tested one: a 120 GB iPod classic (late 2008) on Apple's software 2.0.1, with a flash card (iFlash) in place of its hard drive. I've synced it with Finder on macOS 26 and with iTunes on Windows. The 80 and 160 GB models and the original hard drive haven't been tried. On it:
+**Restore erases the iPod.** If the app says a format conversion left neither format intact, restore the iPod in Finder, then run the app again. On an iPod classic, [remove RockWheel](#removing-rockwheel) before restoring or the restore may fail.
 
-- the app on a Mac converted a Mac-formatted iPod running Apple's software, installed the bootloader through the update mode on the first try, updated RockWheel, made covers and removed RockWheel;
-- the app on Windows installed RockWheel on a Mac-formatted iPod running Apple's software;
-- over Rockbox, with a 2017 Rockbox bootloader and a daily build, the app installed RockWheel and kept Rockbox's folder;
-- on a Steam Deck, `install.sh` installed RockWheel on a Mac-formatted iPod running Apple's software, and the AppImage updated it;
-- on a Mac, `install.sh` updated it;
-- a library of 46,000 sideloaded songs with 3,000 covers went through its first Updating Library.
+If an iPod classic starts Apple's firmware, check that Hold is off. If an Apple software update removed the bootloader, choose **Reinstall Bootloader…** in the app or use [the bootloader option](#script-options).
 
-On the test iPod, a Restore in Finder from Apple's disk mode over RockWheel's bootloader didn't finish. After the update mode, Finder can go on showing an iPod that's no longer there. Relaunch Finder and connect the cable again.
+### Missing songs
 
-**The scripts.** Both scripts changed in 2.0 for the iPod Photo, and the changes also run when you update an iPod Video. On a Mac and on Windows, they were checked with the real release files and stand-ins for the iPod, but not yet on a real iPod. The Linux part of `install.sh` is new in 2.2.0. On a Steam Deck with SteamOS 3.9.5, it ran on my iPod Photo: a dry run, an update from a folder, removing the bootloader and a first install with the bootloader. In a Linux virtual machine (Ubuntu 22.04 on ARM), it also ran on disk images of both iPods. There it used the real `ipodpatcher` for Linux, downloaded with curl and with wget, and unpacked with unzip, bsdtar and Python. Fedora and Arch haven't been tried, and neither has an iPod Video on Linux. On a Mac, `install.sh` works as in 2.1.1. The scripts' iPod classic part is new in 3.0.
+Open **Options › Damaged files** in the app. It lists skipped tracks, playback errors and damaged artwork. On the iPod, `.rockbox/damaged.txt` gives the path of each file with unreadable tags. Repair the tags or replace the file, then eject and unplug the iPod. RockWheel remembers up to 1,024 unreadable files and checks each one again when it changes.
 
-**The app.** On a Mac (macOS 26), it has:
+- Copy music into a folder outside `iPod_Control`. Check **Podcasts** and **Audiobooks** if the folder name, genre or `.m4b` extension identifies a file as spoken audio.
+- If the Music menu still looks like Rockbox's, rename `.rockbox/tagnavi_user.config` and restart.
+- If the iPod reports that it's out of memory, check [library limits](#limits).
 
-- installed RockWheel on an iPod Photo from scratch: after a Restore in Finder, it converted the photo to FAT32, wrote the bootloader and installed, and RockWheel started;
-- updated an iPod Video, both from a download and from a folder;
-- made covers for sideloaded songs on both iPods;
-- installed, updated and removed RockWheel on an iPod classic, as above;
-- sent plays to Last.fm.
+### Covers
 
-On Windows, it has installed itself, found and checked an iPod Video, updated it from a download and from a folder, brought playlist folders over from iTunes and ejected the iPod. It has also installed RockWheel on an iPod classic that ran Apple's software. A first install on an iPod Video or Photo, Last.fm sending and making covers haven't run on Windows yet.
+Check **Options › Covers** in the app. On the iPod, **Settings › Appearance › Why No Cover** explains why a picture won't display.
 
-On Linux, the AppImage of version 1.1.0 ran on a Steam Deck with SteamOS 3.9.5. It checked my iPod Photo and installed RockWheel on it from a folder as a first install: it wrote the bootloader through udisks2, copied the firmware and ejected the iPod, and RockWheel started. The app also opened on clean Ubuntu 22.04 and 24.04, with no iPod connected. The AppImage of version 1.2.0 updated an iPod classic there. The app hasn't updated itself on Linux yet.
+**Synced music**
 
-**Cars, docks and the Radio Remote.** I haven't run RockWheel in a car. David Codesido tested cars over USB in their own car with their own version of the code. I tested RockWheel's version and iPhone Mode with a simulated car on the Mac. Since then, two users have played music from RockWheel 2.2.0 in their cars, one in iPhone Mode and one in Standard. On the iPod Video, I changed Car while the iPod was connected to a Mac. Finder also synced that iPod with Car set to USB Drive. USB Drive's switch to a plain drive ran with a Steam Deck set up to refuse the iPod. There the drive mounted and a song was read from it. A car that chooses the iPod's car connection in USB Drive hasn't been tried on any device. I tested the Radio Remote and the radio on the iPod Video. On the iPod Photo, the radio's screens were checked in the simulator.
+1. Check the artwork in Music or iTunes. If it's missing there, add it and sync again.
+2. On an iPod Video or Photo, choose **Settings › Rebuild Synced Covers** and sync. Old covers stay visible until their replacements arrive. To cancel before syncing, choose the same option again. The iPod classic gets all cover sizes automatically.
+3. If some covers are still missing, sync again or choose **Rebuild Synced Covers** and answer yes to **Make them on this iPod instead?** This uses artwork embedded in the songs.
 
-## Install from Terminal on a Mac
+With iOpenPod, a sync only rewrites artwork when something in the library changes.
 
-Connect the iPod, open Terminal and paste this:
+**Music you copied by hand**
 
-```sh
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/ssarkisy/RockWheel/main/install.sh)"
-```
+Use a baseline JPEG, ideally 400 × 400 or 600 × 600. For PNG or progressive JPEG artwork, choose **Options › Covers › Make Covers for Sideloaded Songs** in the app. It looks for embedded pictures, `cover.jpg` or `folder.jpg`.
 
-The script works on the iPod Video and the iPod Photo:
+Songs with the same album tag in the same folder share one cover. If two albums share a title, put them in separate folders. Songs without an album tag keep their own pictures.
 
-1. It finds the iPod and reads its model, then downloads and verifies the files for that model.
-2. It checks Apple's software on the iPod: 1.3 on the Video, 1.2.1 on the photo.
-3. If the iPod is Mac-formatted, it converts it to FAT32, but only after you type `ERASE`.
-4. It checks the free space and installs the bootloader: Rockbox's own on the Video, RockWheel's on the photo.
-5. It copies the firmware and ejects the iPod.
+### Reporting a problem
 
-On an iPod Photo with Rockbox's bootloader v4.0, RockWheel's bootloader takes its place. Any other bootloader stays, and only the firmware files are updated. macOS asks for your password, because reading the iPod's model and installing the bootloader need direct disk access. The script's iPod Photo support on a Mac hasn't run on a real iPod Photo yet; the app's has.
+After a crash or freeze, restart the iPod so it can write `crash.log`. For a car or dock problem, connect the iPod to a computer or shut it down normally to save `accessory.log`.
 
-Before it writes or removes the bootloader, the script saves the iPod's whole firmware partition, Apple's software and any bootloader in it, to a file on your computer. The file goes in the folder where the app keeps its own backups: `~/Library/Application Support/io.github.ssarkisy.rockwheel-installer/bootloader-backups` on a Mac, and `~/.local/share/io.github.ssarkisy.rockwheel-installer/bootloader-backups` on Linux, or the same folder under `$XDG_DATA_HOME` if it's set. The script prints the file's name and the command that puts it back, with the release's ipodpatcher: `sudo ./ipodpatcher /dev/disk4 --write-partition` and the file. The app doesn't list these files. If you start the script with sudo, the file still goes in your own folder and stays yours. If the backup fails, the script stops before it changes anything. To keep the backup elsewhere, add `--backup` and a folder. Just before each write, the script also checks that the disk is still the iPod it found at the start. A name such as `disk4` or `sdb` goes to the next disk that's connected once the iPod is unplugged.
+In the app, choose **Send Logs…** next to **Check iPod**. Check the preview and attach the zip from Downloads to a [GitHub issue](https://github.com/ssarkisy/RockWheel/issues) or email. The app sends nothing on its own. For an installer error, use **Copy Report** on the error screen.
 
-The script also asks whether to add eight extra games to Extras. Press Return to skip them. Your choice is saved for future updates. To add the games later, run the same command with `--games` at the end. To add only some of them, end it with `--games=` and their names instead, such as `--games=sudoku,2048`.
+| File in `.rockbox` | What to look for |
+| --- | --- |
+| `health.log` | Library, USB, playback and battery errors |
+| `crash.log` | Crash details and firmware version |
+| `accessory.log` | Messages exchanged with a car, dock or Radio Remote |
+| `drive.txt` | Drive details without the serial number |
 
-Apple's latest software is checked only before a bootloader is written. Updating the files of an iPod that already starts RockWheel doesn't need it.
+The zip includes these logs and older copies, up to 1 MB each. It excludes listening history, settings and `damaged.txt`. The app hides song, album, file and iPod names and paths by default, and always hides them for GitHub. Check raw files for personal details before sharing them separately.
 
-## Install from a terminal on Linux
+## Sync on Linux
 
-The same `install.sh` runs on Linux. It's made for 64-bit systems such as Ubuntu, Fedora, Arch and SteamOS, on Intel and AMD (x86_64) or ARM (aarch64) processors. Connect the iPod, open a terminal and paste this:
+Copy music anywhere outside `iPod_Control`, eject the iPod and unplug it. RockWheel reads the tags and adds the songs to the same library as synced music. If deleting files doesn't free up space, empty the trash with the iPod connected.
 
-```sh
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/ssarkisy/RockWheel/main/install.sh)"
-```
+For an iTunes-style sync, Rhythmbox with its iPod plugin, Strawberry with libgpod, gtkpod and [iOpenPod](https://github.com/TheRealSavi/iOpenPod) write a database RockWheel can read. These apps haven't been tested with RockWheel on Linux. Whether ratings and play counts sync back depends on the app. Playlist folder import requires Music on a Mac or iTunes on Windows.
 
-A new Ubuntu desktop has no curl. There, use wget:
+## Music
 
-```sh
-/bin/bash -c "$(wget -qO- https://raw.githubusercontent.com/ssarkisy/RockWheel/main/install.sh)"
-```
+### Playlists
 
-The script does what it does on a Mac, with Linux's own tools:
+Copy `.m3u` or `.m3u8` files to `/Playlists`. Paths can be relative to the playlist or start at the iPod's root, with or without a leading slash. If **Up Next** shows `(ERR)`, check that the path points to a song in the library.
 
-1. It finds the iPod among the USB disks and reads its model. It downloads the files for that model and checks them against `SHA256SUMS-linux`. They include `ipodpatcher-linux-x86_64` or `ipodpatcher-linux-aarch64`, for your processor.
-2. It checks Apple's software on the iPod: 1.3 on the Video, 1.2.1 on the photo. Apple's software can't be updated from Linux. If it's older, the script stops and asks you to update it. Use Update, not Restore, in Finder on a Mac or iTunes on Windows.
-3. Before it changes anything, it refuses an iPod that's Mac-formatted or whose music partition isn't FAT32. Convert a Mac-formatted iPod with the RockWheel app on a Mac, or restore it in iTunes on Windows.
-4. It checks the free space and installs the bootloader if needed, after it backs up the firmware partition as on a Mac. Before writing, it unmounts the iPod's music partition, through udisks2 or with `umount`. Afterwards, it waits for the partition to come back and mounts it again.
-5. It copies the firmware and ejects the iPod. With udisks2, the script unmounts the iPod and powers it off, and the iPod shows that it's safe to unplug. Without udisks2, the script uses `umount` and `eject`, or asks you to eject the iPod in your file manager.
+Playlists you create on the iPod or copy into `/Playlists` stay there. RockWheel keeps the playlist order from Finder or iTunes. In a live smart playlist sorted in descending order, new matches appear at the top because the iPod database omits the sort direction.
 
-If the music partition isn't mounted, the script mounts it for you through udisks2. Without udisks2, or where udisks2 refuses, it mounts the partition for you with `mount`, in a folder of its own, and says where. It unmounts that folder and removes it when it ends, also when it stops early. If the partition is mounted where you can't write to it, as a mount made by root is, the script unmounts it, mounts it again for you and says so. On an iPod classic, the script handles its music volume the same way.
+### Ratings
 
-The script uses `sudo` and asks for your password, because reading the iPod's model and writing the bootloader need direct disk access. You can also run it as root. That works even where sudo isn't installed, as on Arch's base system. On a Steam Deck, the `deck` account has no password until you set one. Switch to Desktop Mode, open Konsole and type `passwd`. Then run the script.
+Synced songs keep their ratings and play counts when you edit their tags. If Finder skips them during a podcast sync on macOS 26, RockWheel tries again at the next connection without counting plays twice. Podcast positions and completion status don't sync back to Podcasts on the Mac.
 
-To unpack the firmware, the script uses `unzip`. If unzip is missing, it uses `bsdtar` or Python 3. If none of them is there, it asks you to install unzip. It downloads with curl, or with wget if curl is missing. A release from before 2.2.0 has no Linux files, and the script says so.
+Ratings and play counts for sideloaded songs stay on the iPod. Moving or renaming a file preserves them. Removing it and adding it back at a later sync starts a new record.
 
-After a first install, unplug the iPod, restart it if it doesn't restart by itself, and connect it again. Then copy your music to it in your file manager, or try an app that syncs iPods (see [Sync on Linux](#sync-on-linux)).
+If Music only shows whole stars on a Mac, quit Music, run `defaults write com.apple.Music allow-half-stars -bool TRUE` in Terminal and reopen Music.
 
-## Install from PowerShell on Windows
+### Last.fm
 
-The PowerShell script installs on the iPod Video and the iPod Photo. Its iPod Photo support is new and hasn't run on Windows or a real iPod Photo yet. For the iPod classic, see [the next section](#install-with-a-script-on-an-ipod-classic).
+If plays are missing, check **Settings › Date & Time**. RockWheel skips plays when the clock isn't set. A song longer than 30 seconds counts once you've heard half of it or four minutes, whichever comes first. Podcasts and audiobooks don't count.
 
-Connect the iPod, open PowerShell without administrator privileges and paste this:
+Connect at least once every two weeks. Last.fm rejects older plays. The Last.fm helper on Mac and Windows uses the computer's time zone. On a Mac, keep the app in Applications. On Linux, use an uploader that reads `/.scrobbler.log`.
 
-```powershell
-irm https://raw.githubusercontent.com/ssarkisy/RockWheel/main/install.ps1 | iex
-```
+### Formats
 
-The script downloads and verifies the files, finds the iPod and checks its free space. It installs the bootloader if needed, copies the firmware, asks about the extra games and ejects the iPod. It doesn't convert Mac-formatted iPods: restore those in iTunes on Windows first. On an iPod Photo with Rockbox's bootloader v4.0, RockWheel's bootloader takes its place. Any other bootloader stays, and only the firmware files are updated. Before it writes a bootloader, the script checks for Apple's latest software: 1.3 on the Video, 1.2.1 on the photo. If the iPod has an older version, update it in iTunes with Update, not Restore, then run the script again.
+- Apple Music subscription tracks and copy-protected purchases won't play. For video on the iPod Video, turn Hold on during startup to use Apple's firmware.
+- Now Playing shows the file's original resolution. Output is 16-bit, up to 48 kHz on the Video and 44.1 kHz on the Photo. HE-AAC plays without SBR.
+- If high-compression WavPack or APE files stutter, try 16-bit WavPack or APE Normal. For silent 5.1-channel Vorbis or WAV files, use a stereo mix.
+- Some WMA Pro files won't play. Opus seeks can land slightly early. MOD files don't stop on their own.
 
-Windows asks for administrator permission to access the iPod's disk directly. Before it installs or removes the bootloader, it asks again to back up the firmware partition, and once more for the bootloader itself. On an iPod Photo with Rockbox's bootloader v4.0, it asks instead to read that bootloader, and that reading is the backup.
+### EQ presets
 
-Before it writes or removes the bootloader, the script saves the iPod's whole firmware partition, Apple's software and any bootloader in it, to a file on your PC. The file goes in the folder where the app keeps its own backups: `%APPDATA%\io.github.ssarkisy.rockwheel-installer\bootloader-backups`. The script itself makes the file, not the part that runs as administrator, so it stays yours. The script prints the file's name and the command that puts it back, with the release's ipodpatcher run as administrator: `.\ipodpatcher.exe --write-partition` and the file. The app doesn't list these files. If the backup fails, the script stops before it changes anything. To keep the backup elsewhere, add `-Backup` and a folder. Each time before it reaches the iPod's disk directly, the script also checks that the disk is still the iPod it found at the start. A disk's number, such as `PhysicalDrive2`, goes to the next disk that's connected once the iPod is unplugged.
+Copy Rockbox or RockWheel `.cfg` presets or AutoEq folders containing `ParametricEQ.txt` to `.rockbox/eqs`. Eject and unplug the iPod, then open **My Presets**.
 
-If an installation fails, please open an issue with the script's output, or with the output of a dry run (see [script options](#script-options)).
+My Presets lists up to 256 files and folders, nested up to four levels deep. AutoEq files can contain up to ten filters of types `PK`, `LSC` and `HSC`. Separate channel settings aren't supported. RockWheel calculates its own preamp adjustment from the curve.
 
-## Install with a script on an iPod classic
+## Updating
 
-Both scripts also install on the iPod classic, with the same command. In place of `ipodpatcher`, they download `rwclassic` and check it against the release's checksums. `rwclassic` is a small program made from the RockWheel app's code.
+Update the RockWheel app first, then choose **Update** for the iPod or rerun the [install command](../README.md#install-with-a-script). Your settings, ratings, play counts, playlists, playback positions and game selection carry over.
 
-1. The script finds the iPod and reads how its disk is laid out.
-2. In Apple's disk mode, before it writes a bootloader or erases anything, it reads Apple's software version from the iPod. The script needs Apple's latest software for the iPod's generation. When the iPod is connected while it runs RockWheel or Rockbox, the version can't be read, and the script doesn't check it. Either way, update Apple's software in Finder or iTunes first, because an Update afterwards removes RockWheel's bootloader.
-3. If the iPod is Mac-formatted, the script converts it to FAT32 on a Mac, on Linux and on Windows, but only after you type `ERASE`. This erases the iPod.
-4. It copies the firmware. In Apple's disk mode, it also saves the description that Finder and iTunes read for the iPod's model, if it isn't there yet.
-5. It ejects the iPod and installs the bootloader through the iPod's update mode. It shows the steps: slide the Hold switch on and off, then hold Menu and the center button until the iPod restarts and its screen stays black. Keep the cable in meanwhile. It sends the bootloader when the iPod appears in update mode, and tries up to three times.
-6. It waits for the iPod to start and ejects it.
+**Updating by hand?** Extract the [firmware zip for your model](#release-files-and-bootloaders) at the root of the iPod, replacing existing files. If you installed extra games, extract the matching games zip or the individual games you use. Older games won't run on the new firmware. Saves and high scores carry over.
 
-An iPod classic that already starts RockWheel only has its files updated. If the script can't tell that the iPod starts RockWheel's bootloader, it asks whether to install it. In Apple's disk mode, it goes by what RockWheel last reported. Over Rockbox, RockWheel's bootloader replaces Rockbox's; when the iPod is in Apple's disk mode, the script asks first. macOS asks for your password only to convert the iPod. On Linux and Windows, the system asks for your password or administrator permission to read Apple's software version, to convert the iPod and to install the bootloader. On Windows, install iTunes from Apple's website before you start.
+Eject before unplugging, especially on the iPod classic. It may still be writing data after the computer shows the copy as complete. Turn Hold off so RockWheel starts. Expect **Scanning disk…** on the first startup after [updating to 3.0.1](https://github.com/ssarkisy/RockWheel/releases/tag/v3.0.1).
 
-If an Update in Finder or iTunes removed the bootloader, the iPod starts Apple's software. To install the bootloader again, run the install command with `--bootloader` at the end, or `-Bootloader` on Windows.
+<details>
+<summary>Updating from a version older than 3.0</summary>
+
+Find your current version below and read “Before you update” in the linked release notes.
+
+| Installed version | Release notes |
+| --- | --- |
+| 2.2.1 | [3.0](https://github.com/ssarkisy/RockWheel/releases/tag/v3.0.0) |
+| 2.2.0 | [2.2.1](https://github.com/ssarkisy/RockWheel/releases/tag/v2.2.1) |
+| 2.1.1 | [2.2.0](https://github.com/ssarkisy/RockWheel/releases/tag/v2.2.0) |
+| 2.1.0 | [2.1.1](https://github.com/ssarkisy/RockWheel/releases/tag/v2.1.1) |
+| 2.0 or 2.0.1 | [2.1](https://github.com/ssarkisy/RockWheel/releases/tag/v2.1.0) |
+| 1.4.1 | [2.0](https://github.com/ssarkisy/RockWheel/releases/tag/v2.0.0) |
+| 1.3 or earlier | [Updating to 1.4](updating-to-1.4.md) |
+
+</details>
+
+## Removing RockWheel
+
+To start Apple's firmware just once, turn Hold on while the iPod starts.
+
+To switch back permanently, choose **Remove RockWheel…** in the app or run the [install script](#script-options) with `--uninstall` on Mac or Linux or `-Uninstall` on Windows. This removes the bootloader and keeps your music. Once Apple's firmware starts, you can delete `.rockbox`.
+
+**Remove RockWheel before restoring an iPod classic in Finder or iTunes.** Follow the prompts to enter update mode and keep the cable connected. A restore can fail with RockWheel's bootloader installed.
+
+Removal has been tested on a classic with the Mac app and on a Photo with the Linux script. Tests of the app's removal option on Video and Photo used disk images only.
 
 ## Script options
 
-Add options at the end of the install command. On a Mac or on Linux:
+Start with [Before your first install](../README.md#before-your-first-install). **Converting a Mac-formatted iPod to FAT32 erases it.** Sync first and back up anything you copied by hand.
+
+On **Mac or Linux**, append options to the [install command](../README.md#install-with-a-script). This example adds all eight games.
 
 ```sh
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/ssarkisy/RockWheel/main/install.sh)" --games
 ```
 
-The wget form takes options the same way. On Windows, `irm … | iex` can't take options. Use this form instead:
+On **Windows**, open a regular PowerShell window. Use this form to pass options.
 
 ```powershell
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/ssarkisy/RockWheel/main/install.ps1))) -Games
 ```
 
-You can also download a script and run it locally: [`install.sh`](../install.sh) as `bash install.sh --dry-run`, or [`install.ps1`](../install.ps1) as `powershell -ExecutionPolicy Bypass -File .\install.ps1 -DryRun`.
-
-| Option | Mac and Linux | Windows |
+| Task | Mac and Linux | Windows |
 |---|---|---|
 | Preview the installation without making changes | `--dry-run` | `-DryRun` |
 | Import playlist folders for the next sync | `--folders` (Mac only) | `-Folders` |
@@ -175,456 +170,137 @@ You can also download a script and run it locally: [`install.sh`](../install.sh)
 | Add only some of the extra games | `--games=sudoku,2048` | `-GameList sudoku,2048` |
 | Take the files from a folder instead of downloading them | `--from DIR` | `-From DIR` |
 | Keep the firmware partition's backup in another folder (iPod Video and Photo) | `--backup DIR` | `-Backup DIR` |
-| Choose an iPod when more than one is connected | | `-Drive E:` |
+| Choose an iPod when more than one is connected | — | `-Drive E:` |
 | Remove the bootloader | `--uninstall` | `-Uninstall` |
 | Install an iPod classic's bootloader again | `--bootloader` | `-Bootloader` |
 
-Playlist folders are imported from Music on a Mac or iTunes on Windows. On the Mac, you're asked to let Terminal read them. On Windows, this needs iTunes from Apple's website: the Microsoft Store version doesn't support this kind of import. On Linux, `--folders` is refused, because there's no Music or iTunes to read them from.
+For a local preview, download [install.sh](../install.sh) and run `bash install.sh --dry-run`, or download [install.ps1](../install.ps1) and run `powershell -ExecutionPolicy Bypass -File .\install.ps1 -DryRun`.
 
-The names for `--games=` and `-GameList` are the games' file names in `.rockbox/rocks/games` without `.rock`: `2048`, `bubbles`, `clix`, `reversi`, `rockblox`, `sokoban`, `spacerocks` and `sudoku`. Put commas between them and no spaces. The script takes the other extra games off the iPod and keeps their high scores and saves. It writes the names in `.rockbox/extra-games`, and later updates from a script or the app keep the same games. The question the script asks covers all eight games or none.
+- **Games** — Separate names with commas and no spaces. Choose from `2048`, `bubbles`, `clix`, `reversi`, `rockblox`, `sokoban`, `spacerocks` and `sudoku`. The script removes unselected extras but keeps their saves and high scores.
+- **Playlist folders** — Allow Terminal to read Music on a Mac. On Windows, install iTunes from Apple's website. The script can't read folders from the Microsoft Store version.
+- **Linux** — The script runs on x86_64 and aarch64. It needs root access or `sudo`, curl or wget, and one of `unzip`, `bsdtar` or Python 3.
 
-With `--from DIR`, or `-From DIR` on Windows, if the folder has the release's checksum files (`SHA256SUMS`, `SHA256SUMS-linux`, `SHA256SUMS-windows` or `SHA256SUMS-games`), the script checks each file it uses that they list, and stops before it changes anything if one doesn't match. A file they don't list is used as it is. On Linux, the folder needs `ipodpatcher-linux-x86_64` or `ipodpatcher-linux-aarch64` beside the zips. For an iPod classic, the folder needs `bootloader-ipod6g-install.dfu` and `rwclassic` on a Mac, `rwclassic-linux-x86_64` or `rwclassic-linux-aarch64` on Linux, or `rwclassic.exe` on Windows. To remove the bootloader, it also needs `bootloader-ipod6g-uninstall.dfu`.
+### Bootloader backups
 
-## Manual installation
+On Video and Photo, the script backs up the firmware partition before installing or removing the bootloader. If the backup fails, the script stops. On Windows with the Photo's Rockbox v4.0 bootloader, the script saves the existing bootloader itself.
 
-The app and the scripts do these steps for you. Use `--dry-run` to preview them without making changes. These steps are for the iPod Video and iPod Photo. On an iPod classic, the bootloader goes in through the iPod's update mode, so use the app or a script.
+| System | Default backup folder |
+| --- | --- |
+| Mac | `~/Library/Application Support/io.github.ssarkisy.rockwheel-installer/bootloader-backups` |
+| Linux | `~/.local/share/io.github.ssarkisy.rockwheel-installer/bootloader-backups` or the same path relative to `$XDG_DATA_HOME` |
+| Windows | `%APPDATA%\io.github.ssarkisy.rockwheel-installer\bootloader-backups` |
 
-### On a Mac
+Save the recovery command the script prints. Check the disk identifier again before using it, since it can change when you reconnect the iPod.
 
-Build `ipodpatcher` from `utils/ipodpatcher` in this repository. Let it detect the iPod rather than guessing a disk number: it only detects iPods, not your Mac's internal disks.
+### Installing on an iPod classic
 
-1. **Update Apple's software** to 1.3 on the Video or 1.2.1 on the photo, with Update in Finder, not Restore. On older versions the iPod can hang at its logo once the bootloader is in place.
-2. **Check the format.** `sudo ipodpatcher --scan` shows the iPod's disk, such as `/dev/disk4`, and reports `macpod` if it's Mac-formatted. To convert it, run `sudo ipodpatcher /dev/disk4 --convert`, with the disk shown by the scan. This erases the iPod. For iPods with 2048-byte sectors, which the official `ipodpatcher` refuses, the tool prints a command to format the music partition. Run that command as printed: it includes the correct disk.
-3. **Install the bootloader.** Download `bootloader-ipodvideo.ipod` (for the iPod Photo, `bootloader-ipodcolor.ipod`) from [Releases](https://github.com/ssarkisy/RockWheel/releases). Run `sudo ipodpatcher --add-bootloader bootloader-ipodvideo.ipod`, with the file you downloaded. Without a disk argument, it detects the iPod automatically and stops if it finds none or more than one. On the iPod Video, the official [Rockbox Utility](https://www.rockbox.org/wiki/RockboxUtility), run as root, works too. On the iPod Photo, use RockWheel's bootloader: Rockbox's can't start RockWheel's firmware file when the file is stored in pieces on the disk.
-4. **Copy the firmware.** Download `rockbox.zip` (for the iPod Photo, `rockbox-ipodcolor.zip`) from [Releases](https://github.com/ssarkisy/RockWheel/releases) and unzip it at the root of the iPod. Allow about 230 MB of free space on the Video, or about 110 MB on the photo. If extraction stops because the disk is full, free some space and unzip it again. For the extra games, unzip `rockbox-games.zip` (for the photo, `rockbox-games-ipodcolor.zip`) there too. For only some of them, unzip just their files: each game's `.rock` file in `.rockbox/rocks/games`, and for Sokoban also `sokoban.levels`. Then write their names in a plain text file `.rockbox/extra-games`, with no extension: one name per line, in lowercase, as listed under [Script options](#script-options). Without that file, the app and the scripts add all eight games at the next update. If you previously used plain Rockbox, move its old `.rockbox` folder out of the way first.
-5. **Restart and sync.** Eject the iPod, restart it with Menu and Select, reconnect it and sync from Finder. The library updates after you unplug it.
+The bootloader goes into internal memory. Update Apple's software first. The script can't check its version while Rockbox or RockWheel is running. On Windows, install iTunes from Apple's website.
 
-### On Linux
-
-From [Releases](https://github.com/ssarkisy/RockWheel/releases), download `ipodpatcher-linux-x86_64` (on ARM, `ipodpatcher-linux-aarch64`), the bootloader and the firmware zip for your iPod. Make ipodpatcher executable with `chmod +x ipodpatcher-linux-x86_64`. The steps below use `/dev/sdb` for the iPod: use the disk your system shows.
-
-1. **Update Apple's software** to 1.3 on the Video or 1.2.1 on the photo, with Update in Finder on a Mac or iTunes on Windows, not Restore. Linux can't do this step.
-2. **Find the iPod and check its format.** `lsblk -o NAME,TRAN,MODEL,SIZE` lists it as a USB disk with iPod in its model. `sudo ./ipodpatcher-linux-x86_64 --scan` reports `macpod` if it's Mac-formatted.
-3. **Convert a Mac-formatted iPod.** `sudo ./ipodpatcher-linux-x86_64 /dev/sdb --convert` erases the iPod. It writes a new partition table and formats the music partition as FAT32. It can format only iPods with 512-byte sectors, which `cat /sys/block/sdb/queue/logical_block_size` shows. On an iPod with 2048-byte sectors, it writes the table but doesn't format the partition. On Linux, unlike on a Mac, it prints no command to finish the job. Convert such an iPod with the RockWheel app on a Mac, or restore it in iTunes on Windows. After a conversion, unplug the iPod and connect it again, so Linux reads the new partition table.
-4. **Install the bootloader.** On Linux, ipodpatcher doesn't unmount the iPod itself. Unmount the music partition with `udisksctl unmount -b /dev/sdb2`, then run `sudo ./ipodpatcher-linux-x86_64 /dev/sdb --add-bootloader bootloader-ipodvideo.ipod`, with the file you downloaded. On the iPod Photo, use RockWheel's `bootloader-ipodcolor.ipod`.
-5. **Copy the firmware.** Mount the partition again with `udisksctl mount -b /dev/sdb2`, or by clicking it in your file manager. Unzip `rockbox.zip` (for the photo, `rockbox-ipodcolor.zip`) at its root. For example, run `unzip -o rockbox.zip -d /run/media/$USER/IPOD`, with the mount point your system shows in place of `/run/media/$USER/IPOD`. Free space and the games are as on a Mac.
-6. **Eject and restart.** Run `udisksctl unmount -b /dev/sdb2`, then `udisksctl power-off -b /dev/sdb`. Unplug the iPod and restart it with Menu and Select.
-
-### On Windows (iPod Video)
-
-Users have installed RockWheel this way. If these steps don't work for you, please open an issue.
-
-1. **Update Apple's software** to 1.3 with Update in iTunes, not Restore.
-2. **Check the format.** An iPod set up by iTunes on Windows is already FAT32. To convert a Mac-formatted iPod, restore it in iTunes on Windows. This erases everything on it.
-3. **Install the Rockbox bootloader.** Run the official [Rockbox Utility](https://www.rockbox.org/wiki/RockboxUtility) as administrator. Choose the iPod Video and install only the bootloader. Skip this step if the iPod already starts Rockbox.
-4. **Copy the firmware.** Download `rockbox.zip` from [Releases](https://github.com/ssarkisy/RockWheel/releases) and extract it to the iPod's drive, with `.rockbox` at the root. Allow about 230 MB of free space. If extraction stops because the disk is full, free some space and try again. Extract `rockbox-games.zip` the same way if you want the extra games. To install only some of them, follow step 4 on a Mac. If you previously used plain Rockbox, rename its `.rockbox` folder first.
-5. **Restart and sync.** Eject and unplug the iPod, then hold Menu and Select until it restarts. The first start reads your library. After that, sync from iTunes as usual.
-
-## Updating
-
-**With the app:** connect the iPod and click Update. **With a script:** run the install command again. Either way your settings, library, play counts and games are kept. A script asks for your password or administrator permission. If you haven't chosen whether to install the extra games before, it asks once and saves your choice. If you chose only some of the games, updates keep just those.
-
-**By hand:** extract the firmware zip for your iPod onto it, replacing the existing files. If you installed the extra games, extract the games zip too, or only the files of the games you chose. Update both each time: games from an older version don't run with newer firmware. Saved games and high scores are kept.
-
-**From 2.2.1:** see "Before you update" in the [3.0 release notes](https://github.com/ssarkisy/RockWheel/releases/tag/v3.0.0).
-
-**From 2.2.0:** see "Before you update" in the [2.2.1 release notes](https://github.com/ssarkisy/RockWheel/releases/tag/v2.2.1).
-
-**From 2.1.1:** see "Before you update" in the [2.2.0 release notes](https://github.com/ssarkisy/RockWheel/releases/tag/v2.2.0).
-
-**From 2.1.0:** see "Before you update" in the [2.1.1 release notes](https://github.com/ssarkisy/RockWheel/releases/tag/v2.1.1).
-
-**From 2.0 or 2.0.1:** see "Before you update" in the [2.1 release notes](https://github.com/ssarkisy/RockWheel/releases/tag/v2.1.0).
-
-**From 1.4.1:** see "Before you update" in the [2.0 release notes](https://github.com/ssarkisy/RockWheel/releases/tag/v2.0.0).
-
-**From 1.3 or earlier:** the first start rebuilds the library, keeping play counts, ratings and playback positions. See [Updating to 1.4](updating-to-1.4.md) for the other changes.
-
-## Removing RockWheel
-
-In the app, choose **Remove RockWheel…** under the main button. It removes the bootloader and leaves your music and RockWheel's folder on the iPod. A script does the same:
-
-- **Mac or Linux, any iPod:** run the install command with `--uninstall` at the end.
-- **Windows, any iPod:** run the second form under [script options](#script-options), with `-Uninstall`.
-
-On an iPod Video or Photo, the script backs up the firmware partition first, as it does before an install (see [Install from Terminal on a Mac](#install-from-terminal-on-a-mac) and [Install from PowerShell on Windows](#install-from-powershell-on-windows)). On an iPod classic, the bootloader is in the iPod's own memory, so the script removes it through the iPod's update mode, with the same steps as the install.
-
-This removes the bootloader, so the iPod starts its stock firmware every time. Your library is kept. You can then delete the remaining `.rockbox` folder in Finder, File Explorer or your file manager.
-
-On a real iPod Photo, removing RockWheel has been tried only with `install.sh` on Linux, not yet on a Mac or Windows. The app's Remove RockWheel… on the iPod Video and iPod Photo was checked against `ipodpatcher`'s own removal on disk images, not yet on an iPod. On the iPod classic, it has run on a Mac.
-
-Before you restore an iPod classic in Finder or iTunes, remove RockWheel first. On the test iPod, a Restore from Apple's disk mode over RockWheel's bootloader didn't finish.
-
-To start the stock firmware just once, turn the Hold switch on while the iPod starts.
+When prompted, keep the cable connected, slide Hold on and off, then hold **Menu + Select** until the iPod restarts and the screen stays black. Wait for the script to finish. If Finder still shows the iPod after you unplug it, relaunch Finder and reconnect.
 
 ## Release files and bootloaders
 
-| File | What it is |
-|---|---|
-| RockWheel app for Mac (`.dmg`), Windows (setup `.exe`) and Linux (`RockWheel-linux-x86_64.AppImage`) | The installer app |
-| `rockbox.zip` | The firmware for the iPod Video |
-| `rockbox-ipodcolor.zip` | The firmware for the iPod Photo |
-| `rockbox-ipod6g.zip` | The firmware for the iPod classic |
-| `rockbox-games.zip`, `rockbox-games-ipodcolor.zip`, `rockbox-games-ipod6g.zip` | The eight extra games, for each iPod |
-| `bootloader-ipodvideo.ipod` | Rockbox's bootloader for the iPod Video, unchanged since 1.2.0 |
-| `bootloader-ipodcolor.ipod` | RockWheel's bootloader for the iPod Photo |
-| `bootloader-ipod6g.ipod` | RockWheel's bootloader for the iPod classic |
-| `bootloader-ipod6g-install.dfu`, `bootloader-ipod6g-uninstall.dfu` | What the iPod classic runs in its update mode: one writes RockWheel's bootloader into the iPod's own memory and keeps Apple's software, the other removes the bootloader |
-| `rwclassic` (macOS), `rwclassic.exe` (Windows), `rwclassic-linux-x86_64`, `rwclassic-linux-aarch64` | Used by the scripts on an iPod classic |
-| `ipodpatcher` (macOS), `ipodpatcher.exe` (Windows) | Used by the scripts |
-| `ipodpatcher-linux-x86_64`, `ipodpatcher-linux-aarch64` | Used by `install.sh` on Linux. Static builds that run on any 64-bit Linux system |
-| `SHA256SUMS`, `SHA256SUMS-games`, `SHA256SUMS-windows`, `SHA256SUMS-linux` | Checksums. `SHA256SUMS-linux` covers the Linux builds of `ipodpatcher` and `rwclassic`, and `SHA256SUMS-windows` the Windows ones |
+Download the files for your model from [Releases](https://github.com/ssarkisy/RockWheel/releases). In the app, **Install from a Folder…** accepts a release folder or a local build containing `rockbox.zip`.
 
-**The bootloader** is the small program the iPod starts first. It starts RockWheel, or Apple's firmware when Hold is on. It sits in the iPod's firmware partition beside Apple's software, which stays installed.
+| iPod | Firmware | Extra games | Bootloader |
+| --- | --- | --- | --- |
+| Video | `rockbox.zip` | `rockbox-games.zip` | `bootloader-ipodvideo.ipod` |
+| Photo | `rockbox-ipodcolor.zip` | `rockbox-games-ipodcolor.zip` | `bootloader-ipodcolor.ipod` |
+| classic | `rockbox-ipod6g.zip` | `rockbox-games-ipod6g.zip` | Use the app or script |
 
-- **iPod Video:** Rockbox's own bootloader v4.0, the one Rockbox Utility installs. An iPod that already has a bootloader keeps it.
-- **iPod Photo:** RockWheel's own. Rockbox's v4.0 for the photo can't start `rockbox.ipod` when the file is stored in pieces on the disk, so the app and the scripts replace v4.0 with it. Any other bootloader is kept. Right after Apple's disk mode, the photo's disk sometimes fails its first read, so RockWheel's bootloader tries up to five times, for at most 60 seconds, before it shows an error. Hold ⏭ while it starts to see what it's doing. It loads `.rockbox/rockbox.ipod`, or `rockbox.ipod` at the root if that's missing.
-- **iPod classic:** RockWheel's own. It sits in the iPod's own memory, not on its disk, and goes in through the iPod's update mode. An Update in Finder or iTunes rewrites that memory and removes the bootloader.
+<details>
+<summary>Files for an offline script install</summary>
 
-Apple's latest software (1.3 on the Video, 1.2.1 on the photo, the latest for its model on the classic) is required before a bootloader is first written. On older versions the iPod can hang at its logo: the photo did on Apple's 1.0.
+With `--from DIR` or `-From DIR`, include the matching tool alongside the release files.
 
-## The app in detail
+| Model | Mac | Windows | Linux |
+| --- | --- | --- | --- |
+| Video, Photo | `ipodpatcher` | `ipodpatcher.exe` | `ipodpatcher-linux-x86_64` or `ipodpatcher-linux-aarch64` |
+| classic | `rwclassic` | `rwclassic.exe` | `rwclassic-linux-x86_64` or `rwclassic-linux-aarch64` |
 
-**What it reads.** The iPod's model, its name, the version of RockWheel or Rockbox on it, its format, and which bootloader it starts, identified by its checksum. On a Mac it reads the disk through macOS's `authopen` after asking for your password. It needs Full Disk Access only if macOS refuses that, and then the window says how to allow it.
+For the classic, include `bootloader-ipod6g-install.dfu` and, for removal, `bootloader-ipod6g-uninstall.dfu`.
 
-**What it writes.**
+Include the release's checksum files (`SHA256SUMS`, `SHA256SUMS-games`, `SHA256SUMS-linux` and `SHA256SUMS-windows`). The script stops on a mismatch. Files missing from the lists are used without verification.
 
-- **The firmware files.** Each file goes under a temporary name and is then renamed, with `rockbox.ipod` last. The app then reads the copy back from the iPod, past the computer's cache, and rewrites any file that doesn't match. If a copy is cut short, the iPod keeps starting its previous version, and the app offers Finish the Update the next time.
-- **The bootloader, on a first install.** First it saves a backup on your computer of every byte it will change. It checks that it's still the same iPod, writes, reads the result back, and puts the old bytes back on a mismatch. On the iPod Photo, writing the bootloader moves Apple's update image along, as `ipodpatcher` does, and the moved bytes are backed up too. If the cable comes out mid-write, reconnect the iPod and press Continue: the app finishes or undoes the change.
-- **The bootloader on an iPod classic.** It goes into the iPod's own memory through the iPod's update mode, and Apple's software stays. The app shows the steps and sends the bootloader when the iPod appears in update mode.
-- **The conversion, on a Mac.** For a Mac-formatted iPod Video or Photo, after you type ERASE, the app writes the partition table that `ipodpatcher --convert` writes. It then formats a FAT32 volume exactly as macOS's own `newfs_msdos` would with the script's settings. Apple's firmware partition is never written. If writing the table fails, the old one is put back and the iPod stays as it was. A Mac-formatted iPod classic is converted on a Mac, on Windows and on Linux.
+</details>
 
-**Network.** When the window opens, it asks GitHub for the latest RockWheel release and keeps the answer for an hour. That request carries nothing that identifies you, your computer or your iPod. An update downloads that release's files by their exact tag and checks them against the release's checksums.
+## Manual installation
 
-**Install from a Folder…** installs from a release folder or a build folder with `rockbox.zip` in it, without downloading.
+These steps cover the **Video and Photo** on Mac and Linux, and the **Video** on Windows. Use the app or script for the iPod classic.
 
-**The Covers card,** in Options, reads the iPod's library and cover files when you connect it, but not the songs. It then shows one line about your covers:
+1. Sync your ratings and play counts and back up your music. In Finder or iTunes, choose **Update** to install Apple's software 1.3 on Video or 1.2.1 on Photo. Older versions can hang at the Apple logo.
+2. Download the [files for your model](#release-files-and-bootloaders). Allow about 230 MB on Video or 110 MB on Photo. If you're switching from Rockbox, rename its `.rockbox` folder first.
+3. Follow the steps for your system below. **Skip conversion if the iPod is already FAT32. Conversion erases the iPod.** On Photo, use RockWheel's bootloader. Rockbox v4.0 can't load a fragmented firmware file.
 
-- "Covers haven't synced yet. Sync your iPod." after Rebuild Synced Covers, before a sync;
-- "5,677 covers haven't synced yet. Sync again." when a sync brought only some of them;
-- "2 covers can't be shown on the iPod. Make Covers fixes them." for sideloaded PNG or progressive JPEG pictures;
-- "212 songs have no artwork in Music. Add it in Music, then sync." On Windows, the line names iTunes instead of Music;
-- "Some covers look blurry in the main menu. Choose Rebuild Synced Covers on the iPod, then sync." on an iPod Video with covers synced before 1.4;
-- "All covers are on the iPod."
+<details>
+<summary>Mac</summary>
 
-The app and the iPod count the covers that haven't synced in the same way. Under the line, a button makes covers for sideloaded songs only. It reads **Make Covers for 120 Sideloaded Songs**, with your own number. Synced songs get their covers from your computer. When the iPod has no sideloaded songs, the button isn't there.
+Build `ipodpatcher` from this repository's `utils/ipodpatcher` directory.
 
-**Permissions on a Mac.**
+1. Run `sudo ipodpatcher --scan`. Verify the disk before using it. Replace `/dev/disk4` below with the disk from the scan.
+2. Only if the scan reports `macpod`, run `sudo ipodpatcher /dev/disk4 --convert`. If the tool prints a formatting command for a disk with 2,048-byte sectors, run it as printed.
+3. Run `sudo ipodpatcher --add-bootloader bootloader-ipodvideo.ipod`. For Photo, substitute `bootloader-ipodcolor.ipod`.
 
-- Your password, to reach the iPod's disk.
-- Removable Volumes, to read the iPod's files.
-- Automation for Music, the first time you bring playlist folders over.
-- The app has to be in Applications before Last.fm can be turned on: the Last.fm helper starts at login from where the app is. The app offers to move itself there.
+</details>
 
-**Permissions on Windows.** The setup installs for all users, which needs administrator permission. The app asks again each time it reaches the iPod's disk. On Windows 10 the setup downloads Microsoft's WebView2 if it's missing, so it needs an internet connection then.
+<details>
+<summary>Linux</summary>
 
-**On Linux.** The app is an AppImage for x86_64. Download it. Allow it to run as a program in the file's properties, or run `chmod +x RockWheel-linux-x86_64.AppImage`. Then open it.
+The examples use x86_64. On ARM, substitute `ipodpatcher-linux-aarch64`.
 
-- **What it needs.** A system at least as new as Ubuntu 22.04, with udisks2, a polkit agent, `fusermount3` and OpenSSL 3, as desktop systems have. The AppImage carries its own WebKitGTK, so it runs as it is on SteamOS, whose system can't be changed.
-- **The disk.** The app finds the iPod through udisks2, which is the system's disk service. To read its disk, the app asks udisks2 to open it, and polkit asks for an administrator's password. Before that, the window says "The system asks for your password to open the iPod's disk." The password dialog itself is the system's. For a few minutes, polkit remembers the password for the app, so you usually type it only once during a first install. The app needs no helper with administrator rights and no ipodpatcher.
-- **The bootloader.** For a first install, the app unmounts the music partition through udisks2, opens the disk for writing with no one else using it, writes and reads back as on a Mac, and mounts the partition again.
-- **The check and the eject.** The copy is read back past the computer's cache. To eject, the app unmounts the iPod's volumes and powers the iPod off. If a program keeps the volume busy, the app names it.
-- **Not yet on Linux:** the Last.fm helper and the conversion of a Mac-formatted iPod Video or Photo. The app refuses such an iPod and tells you to convert it on a Mac or restore it in iTunes on Windows. Playlist folders need Music or iTunes, so they aren't on Linux.
-- **Updates.** The app updates itself by replacing the AppImage file it runs from. This hasn't been tried on Linux yet.
-- **NVIDIA graphics.** The app turns on WebKitGTK's own workaround for NVIDIA drivers by itself.
+1. Run `chmod +x ipodpatcher-linux-x86_64`, then `lsblk -o NAME,TRAN,MODEL,SIZE` and `sudo ./ipodpatcher-linux-x86_64 --scan`. Verify the iPod's disk and music partition. Replace `sdb` and `sdb2` throughout with the names on your system.
+2. If the scan reports `macpod`, first run `cat /sys/block/sdb/queue/logical_block_size`. **Stop unless the result is 512.** On a 2,048-byte disk the tool rewrites the partition table but can't finish formatting. Use the Mac app or restore in iTunes on Windows instead.
+3. Only for a `macpod` with 512-byte sectors, run `sudo ./ipodpatcher-linux-x86_64 /dev/sdb --convert`. Reconnect the iPod and verify the disk names again.
+4. Unmount the music partition with `udisksctl unmount -b /dev/sdb2`. Run `sudo ./ipodpatcher-linux-x86_64 /dev/sdb --add-bootloader bootloader-ipodvideo.ipod`. For Photo, substitute `bootloader-ipodcolor.ipod`.
+5. Remount with `udisksctl mount -b /dev/sdb2`.
 
-**Permissions on Linux.** The app needs the password of an account that may administer the system. On a Steam Deck, the `deck` account has none until you set one: open Konsole in Desktop Mode and type `passwd`. If you cancel the password dialog or have no password, the app tells you how to set one.
+</details>
 
-**Send Logs…** is beside Check iPod, and on a Mac also in the Help menu. It lists the files it takes from `.rockbox`: `health.log`, `crash.log`, `accessory.log`, `drive.txt` and their older copies, each at most 1 MB. The listening history, the settings and the list of damaged files are never included. Song, album and file names, paths and the iPod's own name become numbered stand-ins such as `<song 1>`. This is the default, and it's always so for GitHub. The sheet shows the text exactly as it goes. The app puts the files into one zip in Downloads. Create Email opens a new message with your note, the iPod's model, both versions and the computer's system. On a Mac, Mail gets the zip attached. Open GitHub Issue opens a new issue with the same text, and you drag the zip in. The app itself sends nothing.
+<details>
+<summary>Windows (Video only)</summary>
 
-**The Damaged files card** comes after Covers in Options. It reads `health.log` and `.rockbox/damaged.txt`. It groups the songs left out of the library, the songs that didn't play, the files the iPod froze on, the albums whose synced covers are damaged and the pictures the iPod can't show, with what to do for each. It also counts the times the iPod was unplugged without Eject after the computer wrote to it. For each iPod, the card keeps what earlier connections found on this computer until the file changes or a later check finds nothing wrong.
+If the iPod is Mac-formatted, **Restore** in iTunes for Windows converts it to FAT32 and erases it. If the iPod already starts Rockbox, keep its bootloader. Otherwise run [Rockbox Utility](https://www.rockbox.org/wiki/RockboxUtility) as administrator, choose iPod Video and install only the bootloader.
 
-**Another firmware's folder.** The app takes an iPod's `.rockbox` for RockWheel's when its `rockbox-info.txt` says so. Any other `.rockbox`, such as Rockbox's, is renamed `.rockbox-old-` followed by the date only after you say yes. The folder stays on the iPod, and its settings and database don't carry over.
+</details>
 
-The app's source is in [RockWheel-Installer](https://github.com/ssarkisy/RockWheel-Installer), whose README is for developers.
-
-## Sync on Linux
-
-There's no Finder or iTunes on Linux. You can sideload music, or sync with a Linux app that writes an iPod's database.
-
-- **Sideloading.** Copy your files to the iPod in your file manager, eject it and unplug it. RockWheel reads them while Updating Library runs, as it does for files sideloaded from a Mac. It leaves out of the library the trash folder that Linux makes on the iPod, such as `.Trash-1000`. That folder takes space until you empty the trash. The Linux app has the Covers card and Make Covers for Sideloaded Songs too.
-- **Apps that sync iPods.** Rhythmbox with its iPod plugin, Strawberry when it's built with libgpod, and gtkpod write an iTunesDB in the layout RockWheel imports from Finder. So does iOpenPod, which RockWheel already handles. RockWheel writes play counts and ratings to `iPod_Control/iTunes/Play Counts`, which these apps read. Whether the counts and ratings reach the app's own library depends on the app. None of these apps has been tried with RockWheel yet. If you use one, please open an issue and describe how it went.
-- **Not on Linux:** playlist folders, which come from Music or iTunes.
-
-## Music in detail
-
-### Synced and sideloaded music
-
-| | Synced music | Sideloaded music |
-|---|---|---|
-| How to add it | Sync from Finder, iTunes or [iOpenPod](https://github.com/TheRealSavi/iOpenPod) | Copy files into any folder outside `iPod_Control`, then unplug |
-| Library preparation | Your computer prepares track details and covers, and the iPod imports them | The iPod reads tags and prepares album art after you unplug |
-| Update time | Fast | Longer, depending on the number of new files |
-| Where it appears | Artists, Albums, Compilations, Search, Cover Flow and Shuffle Songs | The same library as synced music; files in Audiobooks or Podcasts folders go to those sections |
-| Play counts and ratings | Sync back to your computer | Stay on the iPod |
-| Formats | What your sync app supports | Also FLAC and the other formats Rockbox plays |
-
-Deleted files leave the library after the next connection and unplug. Moved or renamed files keep their play counts and ratings. A song you remove and add again at a later sync comes back as a new song. Sideloaded music is included in smart playlists too.
-
-**Checking Songs.** At startup and after each connection to a computer, RockWheel compares the names, sizes and dates of the files it checks with those it saw at the last full check. It reads them from memory, not from the disk. When nothing has changed, it skips the check, and Checking Songs doesn't appear. It runs the full check whenever it can't be sure, such as after a firmware update or when the last check couldn't read every file. A song file whose tags can't be read is left out of the library. RockWheel remembers up to 1024 such files, across firmware updates too, and reads one again only when it changes. `health.log` names each one, and `.rockbox/damaged.txt` lists them all with their sizes and paths.
-
-**Finder and play counts.** Finder on macOS 26 normally ignores play counts and ratings when podcasts are synced to an iPod, even one running Apple's firmware. RockWheel works around this. If a sync doesn't import the counts and ratings, they stay on the iPod for the next connection and aren't counted twice.
-
-**Changed song details.** When a sync changes a song's title, artist, album, genre, composer, comment, album artist, grouping, or track or disc number, Updating Library takes the new values. The song keeps its play count (with plays not yet synced), its rating, its last-played date, its place in a podcast or book, and its date added. Finder writes a retagged song as a new file, which RockWheel takes as a moved song. Tools that change only the iPod's database, such as iOpenPod, are handled too. That path has been tested in the simulator, not yet on an iPod.
-
-### Covers
-
-**Synced music.** The cover can be any size or format that iTunes or Music accepts, PNG included: your computer converts it during the sync. On the iPod Photo, Finder writes the covers next to the main menu at their full size. Covers Finder wrote before you installed RockWheel don't have that size yet. For those songs, Updating Library makes the picture from the cover inside the song's own file, as long as it's the same picture Finder synced.
-
-**An album's cover.** Cover Flow, the lists and the album's header take an album's cover from one of its songs. If that song has no artwork, RockWheel looks through the album's first eight songs, in disc and track order, and takes the first cover it finds. Updating Library makes that choice, so nothing more is read while you browse or play. Now Playing shows a song's own cover, or the album's for a song without one. A car and the cover beside the main menu do the same.
-
-**Damaged covers.** Finder keeps the covers in artwork files on the iPod. If part of such a file holds data that isn't a picture, RockWheel passes over that copy and takes the next one it has. Cover Flow, the lists, Now Playing, the album's header, the cover beside the main menu and a car's cover all work this way. With no good copy left, they show the usual placeholder. RockWheel tells a picture from other data in three ways. It looks at how the color changes from pixel to pixel. It recognizes the records of the iPod's database files. It also catches a cover made of another artwork file's pixels, as some covers on the test iPod Photo were. Cover Flow covers made by an earlier version are checked once, at the first Updating Library after the update. The damaged ones are made again. On the test iPod Video, that took 58.6 seconds for 1,743 covers. If you connect the iPod or switch it off meanwhile, the check continues at the next Updating Library. `health.log` names the first album it found. The tests can miss some kinds of damage. If a cover still looks wrong, choose Rebuild Synced Covers, then sync.
-
-**Rebuild Synced Covers.** On the iPod Video and iPod Photo, if synced covers are missing, or look blurry in the main menu, choose Settings › Rebuild Synced Covers, then sync. On the iPod Video, covers synced before 1.4 look blurry there. The iPod classic has no such row: Finder gives it every cover size from its first sync.
-
-1. The iPod says "Your computer will make every cover again at the next sync. Until then, the old ones stay." Below that, it shows the space the new covers need and the free space. When you confirm, it says "Now sync your iPod." Your old covers stay on the screen. The iPod's artwork list is left empty, so Finder, iTunes and iOpenPod write every cover again at the next sync. If you choose the row again before you sync, it asks "Keep the old covers instead?" Yes keeps them and cancels the Rebuild.
-2. At the next sync, Finder writes every cover again while it shows "Determining tracks to sync." A large library can take more than one sync. The test iPod Photo has about 14,000 songs. There, the first sync after Rebuild brought about 8,300 covers, and the second brought the rest.
-3. Until every cover has come, the old ones stand in for those still missing. Updating Library ends with a message such as "5,677 covers haven't synced yet. Sync again." Sync again until the message no longer appears.
-4. If you'd rather not wait, choose Rebuild Synced Covers again. The row shows how many covers are missing and asks "Make them on this iPod instead?" The iPod then makes each one from the picture inside the song's file, which is slower: about half a second a song on the iPod Photo. Menu stops it, and the rest are made at the next Updating Library.
-5. If a sync brings no covers at all, the old ones stay as they were.
-
-Songs that have no artwork in Music or iTunes show the note. Add the artwork on your computer, then sync. The empty artwork list has been tried with Finder on macOS 26, and with iOpenPod on a copy of an iPod's disk. iTunes on Windows hasn't been tried.
-
-iOpenPod writes nothing to the iPod when a sync has nothing to do, so after Rebuild Synced Covers the iPod goes on showing your old covers. The next iOpenPod sync that changes something writes the covers again. To keep the old ones instead, choose Rebuild Synced Covers again and answer Yes to "Keep the old covers instead?"
-
-If the iPod can't read a folder of your music at two syncs in a row, it keeps that folder's songs as they were before the sync. A song there that the computer changed, with no picture in its file and no cover from the computer, ends up with no cover once the iPod can read the folder again.
-
-**Sideloaded music.** Updating Library prepares each song's cover once, in every size the screens use. It takes the picture embedded in the song, or else an image in its folder. It looks for a folder's image once for all the songs in that folder. It tries a picture it can't decode, such as a progressive JPEG, only once per album. Nothing is read from the song's file while you browse or play. A song changed on the iPod shows the note until the next Updating Library. The iPod decodes standard (baseline) JPEG; 400×400 or 600×600 is enough, and larger pictures only take longer. The iPod can't decode PNG or progressive JPEG pictures. Convert them to standard JPEG, or let the app make the covers: open the Covers card in Options and choose Make Covers for Sideloaded Songs. With thousands of sideloaded songs, Make Covers for Sideloaded Songs also saves the iPod the work of making their covers during Updating Library. The app takes pictures from the songs or from a `cover.jpg` or `folder.jpg` beside them. Updating Library takes each cover the app made only if the song hasn't changed since. An app older than the firmware may make the list covers at another size. The iPod then makes those covers itself from Cover Flow's covers.
-
-**Why No Cover** is at the end of the Covers group in Settings › Appearance. It's on by default. When a song's picture can't be shown, it says why: a PNG, a progressive JPEG or an unreadable picture. On the iPod Video, Now Playing gives the problem and the fix in the cover's place, and the lists, Cover Flow and the main menu's Now Playing row show a "?". On the iPod Photo, Now Playing shows the note and the lists show the "?". Turned off, these songs show the note, as before.
-
-### Playlists
-
-**Order.** A synced playlist keeps its songs in the order your computer stored in the iPod's database, which is the order Music or iTunes showed when you synced. Up to 2.1.1, RockWheel sorted a playlist again on the iPod when the playlist had a sort column, such as Artist. The first Updating Library after you install 2.2.0 rewrites those playlists from the database once.
-
-**Live smart playlists.** A song can join a live smart playlist on the iPod, for example when you rate it five stars. The songs already there keep their order, and the new song goes in by the playlist's sort column. The iPod's database doesn't say whether a column was sorted in descending order, so a playlist sorted that way on the Mac gets its new songs at the top.
-
-**Playlist files.** RockWheel reads `.m3u` and `.m3u8` files you copy into `/Playlists`. A line can be a whole path, a path from the playlist's own folder, or a path from the iPod's root without the first slash, such as `iPod_Control/Music/F00/ABCD.m4a`. Lines naming a Mac's `._` files are skipped. On-The-Go gets the same songs when you add such a playlist to it.
-
-### Ratings
-
-Ratings go from half a star to five stars. A half-star rating from your library shows its half in Now Playing whatever **Half-Star Ratings** is set to. Half-Star Ratings is in Settings, in the Music section. With it on, the wheel rates in half stars. With it off, the wheel rates in whole stars: from 4½, it goes up to 5 or down to 4. In Classic, Modern and Neo, the rating view draws the half star. In Dieter, a half star is a lit lamp that now and then goes out for a moment and flickers back. It does this every 20 to 60 seconds, and only while Now Playing shows it with the screen on.
-
-A half star you give on the iPod reaches Music at the next sync. Music on a Mac shows whole stars until you turn half stars on. To do that, quit Music, run `defaults write com.apple.Music allow-half-stars -bool TRUE` in Terminal, and open Music again.
-
-### Lyrics, podcasts, audiobooks and chapters
-
-Large Lyrics and the lyrics view use the lyrics embedded in MP3 and M4A files, and in FLAC, Ogg Vorbis, Opus, Speex, WavPack, Musepack and Monkey's Audio files. Synced lyrics in an MP3's SYLT frame show too. For sideloaded music, you can also put an `.lrc` file with the same name beside the song. While Large Lyrics is on, its font uses about 123 KB of the music buffer on the iPod Video and about 74 KB on the iPod Photo. **Album Notes** in Settings › Appearance adds a page after the lyrics with a song's Comments from Finder. For sideloaded music, it shows the `info.txt` beside the song, or else `album.txt`.
-
-Sideloaded books and podcasts work like synced ones. RockWheel recognizes them by the `.m4b` extension, the Audiobook or Podcast genre (as a name or as ID3's genre number), or a folder named Audiobooks or Podcasts.
-
-Podcasts, audiobooks and recordings of ten minutes or longer have chapters, read from MP3, M4A and M4B files. That works for mixes and concerts stored as one file too. Next skips to the next chapter; Previous returns to the start of the current one. Hold Select in Now Playing and choose Chapters for the full list.
-
-### Compilations
-
-A song synced by Finder takes iTunes' "Part of a compilation" setting. A sideloaded song takes its file's own mark:
-
-- `TCMP` or `TCP` in ID3v2;
-- `cpil` in MP4;
-- `COMPILATION` in Vorbis comments and APE tags.
-
-An album counts as a compilation when any of its music is marked. An album by various artists without an album artist is one album in the lists, in Search and in Cover Flow, whether Compilations is on or off. Compilations with the same name and no album artist are one album too, under Various Artists. A compilation whose songs give an album artist is an album of that name by that album artist. So two compilations with the same name and different album artists are two albums, as in iTunes. With Group by Album Artist off, Compilations still shows a name's compilations as one row, under Various Artists. Its year is the latest year among its songs. On an artist's own page, a compilation's row and header name that artist. While Music shows Compilations, Go to Artist isn't offered for a compilation or its songs. In that mode, Artists leaves out artists whose songs are all on compilations. With Group by Album Artist on, it also leaves out album artists who have only compilations, such as Various Artists. Compilations is on in Settings › Music Menu at first (a stock iPod classic has it off), and its row in Settings › Main Menu is off at first. The section is hidden while the library has no compilations.
-
-### Formats
-
-Now Playing's Format and Bitrate line, in Settings › Appearance, starts with the format's mark: MP3, AAC, AAC+ for HE-AAC, ALAC, FLAC, OPUS and the others. For lossless files it then shows the bit depth and sample rate read from the file: FLAC, ALAC, WAV and Wave64, AIFF, WavPack, APE, TTA and AU. Bitrates of 1000 kbps or more are shown in Mbps. Where a lossless track's line doesn't fit, as on the iPod Photo, its bitrate is left out first.
-
-The iPod Video and iPod Photo decode nearly every format on their second processor core, leaving the first to the menus and the rest of playback. MP3 has its own thread there, and a few chiptune formats (SPC, KSS and VGM) work as before. A track that fails on the second core before any sound plays on the first instead. While music plays and you turn the wheel, the EQ and Analog Effect move to the second core too. With an effect and a large EQ, some songs at 48 kHz keep this work on the first. The iPod classic's processor has a single core, which does all of this.
-
-- **HE-AAC** plays at the right speed, without its added high frequencies (SBR), so it sounds duller than its encoder intended.
-- **FLAC** with large blocks plays, up to the 16,384 samples the FLAC standard's subset allows. This covers files that ffmpeg encodes at 88.2–192 kHz.
-- **High-resolution files** play, but not at their own resolution: the iPod Video's audio chip plays at up to 48 kHz and the iPod photo's at 44.1 kHz, both at 16 bits, so RockWheel converts 24-bit/96 kHz and higher files as it plays them. Now Playing still shows the file's own bit depth and sample rate.
-- **Too demanding for the iPod:** 24-bit/96 kHz WavPack in its highest modes, APE at Extra High and some SID tunes need more than the iPod's processor has, and stutter. APE at Normal and 16-bit WavPack play.
-- **Known issues:**
-  - seeking in Opus lands up to about 1.3 seconds before the point chosen;
-  - 5.1-channel Vorbis and WAV files play silently;
-  - some WMA Pro files are refused;
-  - MOD files don't end by themselves;
-  - the elapsed time of some chiptune formats is wrong.
-
-### Sound
-
-**Equalizer presets.** My Presets lists the files in `.rockbox/eqs` on the iPod, in up to four levels of folders and up to 256 presets and folders in all. Files you copy there appear after you unplug the iPod. It reads RockWheel's and Rockbox's `.cfg` presets and the `ParametricEQ.txt` files that AutoEq and Equalizer APO write, so you can copy AutoEq's folder for your headphones as it is. A folder that holds a single preset, as AutoEq makes one for each model, is listed as that preset.
-
-The presets for some headphones are files there too: a folder 7Hz Zero 2 with its four presets, and the Koss KPH30i and Sony WH-1000XM4C presets beside your own. RockWheel writes them once, at the first start after you install or update it. A preset you delete doesn't come back with an update or a settings reset. A file of yours with the same name is never replaced. If the disk is full or can't be written, RockWheel tries again at the next start.
-
-A `ParametricEQ.txt` file can have up to ten filters, each a peak (PK), a low shelf (LSC) or a high shelf (HSC). A file with more filters, another kind of filter or settings for one channel isn't used, as the iPod couldn't play it the way its curve shows. RockWheel ignores the file's Preamp and lowers the level by as much as the curve's highest point needs, as it does for every preset. Presets you save in the editor are written at the top of `.rockbox/eqs` in RockWheel's format.
-
-**Sound Check › Albums** uses the album gain that ReplayGain tags store in the files. A song without one gets its track gain, as with On, so a library whose files have no album gain sounds the same with Albums as with On.
-
-The Sony WH-1000XM4C preset is for a wired connection in Active Mode, with the headphones switched on.
-
-**Pitch.** Settings › Playback › Pitch changes the music's speed and pitch together, as a turntable does. It goes from 50 to 200% in 1% steps, and 100% is shown as Normal. The value stays from song to song and after a restart. Reset Settings brings it back to Normal at once. It applies to music only: podcasts and audiobooks play at their own speed and normal pitch, and the music after them gets Pitch again. Gapless albums and crossfades still work when Pitch isn't Normal. When Pitch isn't Normal, Now Playing shows its value beside the song's place. While music plays, the menu you open by holding Select in Now Playing has a Pitch row. **Pitch in Now Playing** is in Settings › Playback too. With it on, Select in Now Playing also stops at a Pitch view after the scrubber. There, the wheel changes Pitch on a bar like the theme's volume bar, with a tortoise and a hare at its ends and a mark at Normal. In Dieter, Pitch is a knob. Podcasts and audiobooks show their speed in the same view.
-
-**Volume Limit.** Settings › Volume Limit shows Now Playing's volume bar, with a triangle under it at the limit and the limit's percent above it. The triangle opens at your current volume. Each click of the wheel moves it 1%. At the right end, there's no limit.
-
-- After your first turn, the music plays at the triangle's volume, so you hear the limit you're choosing. The volume you're hearing is never saved.
-- Select sets the limit where the triangle is, and your volume comes back, no higher than the limit. Menu, the screen going dark and anything else that leaves the screen put the limit and the volume back as they were.
-- Play plays or pauses the music. The remote's volume buttons move the triangle.
-- In Now Playing, a lock takes the speaker's place while the volume is at the limit.
-
-Unlike a stock iPod's, it has no combination lock. A limit saved by an earlier version opens at the nearest 1% step. Night Mode's own volume limit keeps its list in 5% steps. If you go back to a version before 2.2.0, a limit set in 1% steps may play up to one decibel louder there.
-
-**The audio chip's supply.** On the iPod Video, the audio chip runs at 3.0 V, as on a stock iPod. Rockbox has used 2.5 V there since 2008 to save battery. The change comes from [ProkBox](https://github.com/prokbox/prokbox5g). Its battery cost hasn't been measured yet. The iPod Photo already ran its audio chip at 3.0 V.
-
-## Settings in detail
-
-**Backlight.** Settings › Backlight is a folder, and its row shows the timer's value. Its first row, **Backlight**, goes from Off through 2, 5, 10, 15, 20 and 30 seconds to Always. It's 10 seconds at first, and it applies on battery and on power alike. Right under it, **Always On When Charging** keeps the screen lit while the iPod has power from a charger, a computer, a dock or a car. Under that, **Dark on Hold** turns the screen off as soon as you slide Hold on. Both are off at first. With Dark on Hold off, the screen stays lit under Hold until the Backlight time runs out, as on a stock iPod. Sliding Hold off lights the screen either way. The light comes on and goes out at once, with no fade. It stays on while RockWheel starts and while Updating Library runs, and the Backlight time counts from the screen that comes next.
-
-**Night Shift.** Settings › Night Shift makes the screen warmer and less blue. It goes from Off through 10 to 100% in steps of 10, and 100% is the warmest. RockWheel tints every pixel on its way to the screen, so covers, photos and Cover Flow are tinted too. As you move through the list, the screen takes on each value. Menu goes back to the old one, and Select keeps the new one. Night Mode has a Night Shift of its own. While Night Mode is on, its own value replaces the one in Settings. If Night Mode's value is Off, the one in Settings stays.
-
-**Night Mode.** Its first row is Off, On or Automatic. With Automatic, it turns on by itself at the time in Starts and off at the time in Ends. Both rows are under Night Hours. Its menu then shows your hours, such as "On from 22:00 to 07:00 each night." On and Off stop the schedule. A schedule set in an earlier version is on Automatic with the same hours.
-
-**Brightness.** Settings › Brightness shows a bar with a sun at each end, under "Choose a brightness and press Select to continue." The screen changes as you turn the wheel. The value shows as a percentage, from 3% to 100%, or from 2% on the iPod classic. Brightness is also on the Control Center's first page.
-
-**Control Center.** Press Select and Menu together to open it, on almost every screen apart from games and a few screens that use both buttons themselves. The first page has Volume and Brightness with their bars, and Shuffle and Repeat as two tiles. The wheel changes the selected control, Select moves to the next one, Play plays or pauses and Menu closes it. Previous and Next switch between the pages, and inside the Control Center they don't skip songs. The second page lists up to 16 settings in your order. A setting with two values switches in place, and one with more opens its list. To add one, hold Select on its row in Settings and choose Add to Control Center, or choose Add Setting… on the second page. Hold Select on a row there to remove or move it. Reset Settings restores the second page's six settings: Volume Limit, EQ, Sound Check, Cover Colors, Dark Theme and Night Mode.
-
-**USB.** Settings › Connections › USB has three values. Each shows a hint while you choose.
-
-- **Sync** is the default. It gives the computer the iPod's disk, as before.
-- **Charge Only** gives the computer no disk. The iPod charges and shows "Charge Only: not syncing." To sync once, hold any button as you connect it.
-- **Ask Every Time** asks "Sync with this computer?" when you connect. If you choose Sync, the iPod shows "Do not disconnect." and gives the computer the disk. If you choose Charge Only or press Menu, it shows the charging screen. Until you answer, the iPod only charges. If you hold a button as you connect, it syncs at once.
-
-After you eject the iPod in Finder with the cable still in, the iPod takes its disk back and shows the charging screen at once. As after any sync, the iPod updates the library behind that screen. Updating Library appears over the charging screen when the library has changed. If the computer doesn't let go of the disk within 3 seconds, the iPod shows "OK to Disconnect" instead. A wall charger works as before. After you unplug the iPod, the screen you left comes back complete first. The library is then updated behind it in the same way.
-
-**The battery percentage.** RockWheel measures the battery by its voltage, which dips under load and rises again. On battery, the percentage shown reads the battery as if it were at rest: the iPod Video measures the current it draws, and the other iPods estimate it from the backlight, the processor's speed and sleep. The percentage follows a slow average:
-
-- on battery power it never goes up;
-- it falls one step at a time, never faster than a battery of the capacity set in Settings › Battery › Battery Capacity can run down;
-- below 10%, it follows the measurement at once;
-- while the iPod charges, it rises with the charge, and it shows 100% only after the charge has been finished for a whole minute;
-- after a finished charge, it stays at 100% for up to an hour while the battery settles, then follows the measurement;
-- if you unplug before the charge finishes, it comes down to the measurement within about two minutes;
-- after a restart on battery power, it starts where it was, unless the measurement differs by more than 20%. After an update's restart, it keeps the level it showed.
-
-Most batteries read within about 9% of their charge at rest. Some replacement cells with a lower middle voltage read 15 to 40% low below half. The iPod still turns itself off at the same battery voltage as before. Set Battery Capacity to your battery's capacity, especially after you've put in a new or bigger battery. RockWheel uses it to pace the percentage and to time the hour at 100% after a charge. On the iPod Photo and the iPod classic, RockWheel also uses Battery Capacity to estimate how far a load pulls the voltage down. If Battery Capacity is left at a small value with a large battery, the level can read about 5 to 7% high in use. A `battery_levels.cfg` of your own is read without this correction.
-
-**Turn Off After Sleep.** Settings › Sleep › Turn Off After Sleep switches a sleeping iPod off after 2, 6, 12 or 24 hours or after 2 days. It can also be set to Never. It's 24 hours at first. A low battery turns the iPod off after 10 minutes of sleep, whatever it's set to.
-
-**The clock.** When you sync with Finder, it sets the iPod's clock, as it does on a stock iPod. Otherwise, set it in Settings › Date & Time.
-
-**About.** About has three cards. Press Select or ⏭ to go to the next one, ⏮ to go back, and Menu to leave. After the last card comes the first again. The wheel does nothing there. The ⏮ and ⏭ buttons on a remote or a dock change the song, as in a list. In Classic (5G), About is one list, as on a stock iPod Video. The wheel scrolls it, and Select does nothing.
-
-- The first shows the iPod's name over a bar of how its disk is used: Audio, Photos, Other and Free.
-- The second has your library's numbers, the battery and the last sync.
-- The third has the version of RockWheel and Rockbox, the serial number, the format and the capacity. A Model row appears when Apple's flash has the model number.
-
-RockWheel counts what fills the disk at the end of Updating Library after each connection to a computer, and at the first start of 2.2.0. Audio is every file with a music extension outside hidden folders, and Photos is everything in `/Photos`. Until the count is done, the bar shows Used and Free. The time the count takes is in `health.log`.
-
-## Cars, docks and the Radio Remote in detail
-
-**Settings › Connections › Car** has three modes, each with a hint. Finder sees the iPod the same way in all three. A change takes effect at once while a car or a computer is connected. The iPod leaves the USB connection for half a second and comes back in the new mode. A car sees this as an unplug and a plug-in, so its music pauses and resumes. With only a charger connected, the change waits for the next connection. So does a change made by Reset Settings or by loading a settings file.
-
-- **Standard (iAP)** is the default. It's for cars, docks and speakers made for the iPod. Over USB, the iPod offers a computer its disk and offers a car the iPod's accessory protocol (iAP), as before.
-- **iPhone Mode (iAP 2)** is for newer cars that only take an iPhone. It's experimental and built on PodBox's iAP2 code. While it's on, RockWheel reserves memory for it from the music buffer: a block for the connection and the car's cover, and 12 bytes for each song in the library. It takes this memory when you turn iPhone Mode on and at Updating Library, never while a car connects. A car in iPhone Mode never gets the iPod's disk.
-- **USB Drive** is for cars that play music from USB sticks. The iPod first connects as an iPod, so a computer sees an ordinary iPod and Finder syncs as usual. If the car hasn't chosen how to use the iPod 3 seconds after its first request, the iPod leaves the connection and comes back half a second later as a plain USB drive. A car made for the iPod that chooses the iPod's car connection gets the plain drive at once. A charger never starts the switch, since it asks nothing. The plain drive acts like an ordinary USB flash drive, with the names "RockWheel" and "USB Drive". It keeps the iPod's serial number and disk. It stays a plain drive until you unplug the cable or change Car. While the car holds the disk, the iPod shows its USB screen. When the car lets go of it, Updating Library runs, as after any USB session.
-
-A car can use iAP in Standard or iPhone Mode even while USB is on Charge Only or the iPod is asking whether to sync. Your answer to the question only affects the disk. In USB Drive mode, Charge Only gives the car no disk.
-
-**Effects in Car** is in Settings › Connections. It gives a car connected by USB your EQ and effects. It's off at first, so the car gets the music without the EQ, Crossfeed, Crossfeed Delay, Surround and Analog Effect. Sound Check applies either way, and Balance and Volume Limit never reach the car. Headphones and a dock's line out keep your effects.
-
-**What a car can do in Standard.** It can browse by genre, artist, album, composer, song and playlist, start what you choose, show the song's details and its cover, and skip songs, albums and playlists. The music goes to the car as digital audio over USB. When an audio packet is lost on the cable, RockWheel sends it again up to three times, so the sound doesn't crackle. If a car changes repeat or shuffle, your own settings come back when you unplug. A car's requests are answered on a thread of their own, so a request that waits for the library doesn't hold up USB.
-
-**Covers in iPhone Mode.** The car gets the picture stored in the song file, as an iPhone sends it. The picture has to be a standard JPEG of up to 512 KB. Otherwise RockWheel makes a JPEG from the largest copy of the cover on the iPod: Finder's large cover, then its 200-pixel cover, then the picture Now Playing uses. While a plugin such as Cover Flow is open, it makes the car's cover from the picture Now Playing uses, without reading the disk. When the song changes, the new cover goes with the song if the cover is ready within a second. Otherwise the cover follows shortly after. On an iPod with a hard drive, RockWheel wakes the drive 3 seconds before a song ends when another song follows by itself, so the next cover can be read in time. It reads nothing ahead, and the drive goes to sleep as before.
-
-**The car's song list in iPhone Mode.** RockWheel saves the list of songs it gives a car in `.rockbox/iap2_table.dat`, with a stamp of the library it was made from. When you choose iPhone Mode, RockWheel reads the file if the stamp matches. Otherwise RockWheel makes the list again under the Updating Library screen and saves it. Updating Library keeps the file up to date while iPhone Mode is on. It also does so after you switch to another mode, as long as the file is there. For that step it takes memory from the music buffer while the music is stopped. Delete the file if you don't plan to use iPhone Mode again.
-
-**The accessory log.** Whatever an accessory and the iPod say to each other over the dock connector or USB is kept in an 8 KB buffer in memory. It's written to `.rockbox/accessory.log` when you connect the iPod to a computer and at a clean power-off. Nothing is written while you use the accessory. The file moves to `accessory.old.log` once it reaches 64 KB. It can include the song details your car asked for. It also notes what a car asks over USB before it starts talking to the iPod: the connection it chooses, its other requests and those the iPod refuses. USB Drive's switch to a plain drive is noted there too. The iPod notes nothing for a computer's ordinary connection, so a computer alone leaves no file. If a car, a dock or the Radio Remote doesn't work, please attach the log to an issue.
-
-**The Radio Remote.** When Apple's Radio Remote is plugged in, Radio appears in the main menu after Extras, and Radio Region appears in Settings. They go away when you unplug it.
-
-- **Only on the iPod Video.** Apple never offered the Radio Remote's radio on the iPod Photo. There, the remote's Play, volume and skip buttons still work. RockWheel has no Radio on the iPod classic either.
-- **The screen** follows the stock iPod's. The frequency sits above a dial, with your favorites marked on it. The wheel tunes in the region's steps and speeds up as you turn faster.
-- **Favorites.** Hold Select to add or remove one. ⏮ and ⏭ go through them, and with no favorites they search for a station. Held, they always search. Favorites are kept in `.rockbox/fmpresets/Favorites.fmr`.
-- **RDS.** Select switches between the dial and the station's name and song. On that view, the wheel sets the volume.
-- **Standby.** Play puts the radio on standby and turns the tuner off. Press Play again to go back to the same station. Holding Play turns the radio off. In standby, the iPod sleeps after 2 minutes.
-- **Leaving it.** Menu leaves the radio playing. Its frequency then shows beside the main menu, and the Now Playing row takes you back to the radio.
-- **Regions.** Americas, Asia, Australia, Europe and Japan. Asia tunes in 100 kHz steps.
-- **The tuner** is on only while you use the radio. With the remote plugged in and music playing, it stays off.
-- **The remote's buttons** work in every list and while the screen is dark, also with Hold on. The remote's Play only plays and pauses. With the radio on, it pauses and resumes the radio without leaving the screen you're on. ⏮ and ⏭ on the remote change songs when you let go. Its volume buttons set the volume everywhere.
-- **Memory.** Opening the radio stops the music. The first time you open it, the radio's screen and fonts take memory from the music buffer. They keep it after you leave the radio, so the music buffer is that much smaller.
-
-## Last.fm in detail
-
-Settings › Listening History › Last.fm is on by default. The iPod then keeps `/.scrobbler.log` at its root, in the Audioscrobbler format that Last.fm uploaders read.
-
-- **What counts.** A song longer than 30 seconds counts once what you actually heard reaches half its length or four minutes. Seeking and pausing add nothing. Repeat One counts each loop. Podcasts and audiobooks are left out.
-- **The clock.** A play heard while the iPod's clock isn't set, for example after the battery ran flat, isn't logged: Last.fm would refuse its date. A sync with Finder sets the clock. Without Finder, set it in Settings › Date & Time.
-- **Stopped part-way.** A song you stopped part-way, with its place kept, waits. If you resume it within seven days, it counts as the same play, even across a restart.
-- **When it's written.** The log waits in memory. It reaches the disk at USB connection, at power-off, when the iPod goes to sleep, or when the disk is idle anyway after the music stops. It never wakes the disk for this. With the battery at 15% or less, it's written at every idle moment.
-
-**The app's Last.fm helper** runs on a Mac or Windows. Turn on Send my plays to Last.fm in the app's options and sign in once in your browser. A small helper then runs in the menu bar or the notification area. Whenever a RockWheel iPod is connected, it sends the plays in the log in batches, and keeps a record so that no play is sent twice. Once Last.fm has answered for every play, it empties the log. The log has no time zone, so the helper uses your computer's. Your Last.fm session is kept in the Keychain or the Credential Manager. The helper talks only to Last.fm, and sends each play's artist, title, album, length and time. Last.fm only takes plays from the last two weeks, so connect the iPod at least that often. The Linux app has no Last.fm helper yet.
-
-You can use any other uploader that reads `.scrobbler.log` instead, or turn Last.fm off on the iPod.
+**Finish on all systems.** Extract the firmware zip so `.rockbox` is at the root of the iPod. Extract the optional games zip there too. Eject, unplug and hold **Menu + Select** to restart. Reconnect the iPod to sync or [copy music on Linux](#sync-on-linux).
 
 ## Limits
 
-- The library holds about 45,000 songs on an iPod with 32 MB of memory and about 120,000 on one with 64 MB. The iPod Photo and the 30 GB iPod Video have 32 MB. The iPod classic and the 60 and 80 GB iPod Video have 64 MB. These figures come from tests in an emulator, with names of average length. Very long titles and names lower them. Above them, the library still works, but Songs is shown in parts. If a sync brings more songs than the memory can take, even after the iPod frees what it can, the iPod says so and leaves the new songs out. Your removals, play counts and ratings still go through, and the new songs are tried again at the next sync. Songs you sideloaded past that point are left out too, and the iPod tries them again at every start.
-- After each Updating Library, the playback queue and the lists take room for the whole library, up to 200,000 songs, as long as 3 MB stays for the music. Otherwise they keep their settings, and the queue holds at most 32,000 songs.
-- On an iPod, the largest library tried so far is 46,000 sideloaded songs on the 64 MB iPod classic. The first Updating Library after they were copied to it, with 3,000 covers, took about 31 minutes. On a 32 MB iPod, libraries much larger than 25,000 songs haven't been tried. In the simulator with 32 MB of RAM (tested with 1.4), the theme may not load if the iPod restarts straight into Updating Library.
-- Music purchased from iTunes plays unless it has copy protection. Protected songs and audiobooks appear in the library, but RockWheel reports that it can't play them. Apple Music subscription tracks aren't supported.
-- RockWheel doesn't play video. To watch videos on the iPod Video, start the stock firmware, which shares the same library, by turning the Hold switch on while the iPod starts.
-- Podcast playback positions and completion don't sync back to Podcasts on the Mac.
-- The high-resolution covers that Finder prepares have only been tested with Finder on macOS 26, not with iTunes on Windows or iOpenPod.
-- Hindi and Thai song titles are displayed, but their combining marks can be misplaced. Neither language is available for the menus.
-- Search can't enter Chinese characters or Japanese kanji. Names written in them appear in the library, but Search can't find them. The letter ring has the alphabets used in your library: Latin, Russian, Greek, Hebrew, Arabic, Thai, Korean and Japanese kana.
-- Playlists created on the iPod, On-The-Go included, stay on the iPod. Finder and iTunes don't import them into your computer's library. That includes playlists you copy into `/Playlists`.
-- A line in a playlist file that names no song in the library shows as "(ERR)" in Up Next, and Now Playing counts it among the playlist's songs.
-- In a car's lists, two albums with the same name by different artists appear as one album.
-- Two users have played music from RockWheel 2.2.0 in their cars, one in iPhone Mode and one in Standard. The car changes in 2.2.1 and 3.0 haven't been tried in a car yet. Syncing with iTunes on Windows hasn't been tried in iPhone Mode or USB Drive.
-- In USB Drive, a car made for the iPod that chooses the iPod's car connection hasn't been tried on any device. It's also unknown whether a stereo that has already shown "USB not supported" looks at the iPod again when it comes back as a plain drive.
-- Waking a hard drive before a song ends, for a car's next cover, has been checked only in tests, not on a hard drive.
-- RockWheel remembers up to 1024 song files whose tags can't be read. Any more are read again whenever the library is checked.
-- Cover Flow opens with up to about 30,000 albums, fewer with long album names. Past that it says "Not enough memory for album names." The lists and Now Playing still show the covers.
-- The iPod holds up to 26,000 different cover pictures: one for each album with artwork from your computer, plus one for each different picture in songs your computer gave no artwork. Songs and albums past that show no cover. Pictures freed by deleted albums go to others at the next startup.
-- The pane beside the main menu has large pictures for up to 18,396 albums and songs on the iPod Video and iPod classic. Past that it shows a smaller cover enlarged. On the iPod Photo, up to 33,825 large pictures fit there.
-- Past 32,767 albums, Albums sorted by artist is listed by name. From 65,535 albums on, the lists show no covers and one line per row. Artists shows each name alone, and Songs is listed by name only.
-- A smart playlist you make on the iPod keeps its first 150,000 matching songs in its order, and the editor's count stops there. A smart playlist with more matches gets no Smart Mixes page. A Finder playlist of more than 150,000 songs shows no count and doesn't open.
-- If Listening History's report can't be made in memory, it's made on the disk. Short of both, the screen says "Your report couldn't be prepared: the iPod is short of memory or disk space."
-- An iPod classic installed over Rockbox without Apple's disk mode describes itself to Finder as a 120 GB model. The RockWheel app or a script gives it its own description the next time it updates the iPod in Apple's disk mode.
-- On the iPod Photo, Various Artists is cut short in German, Bulgarian and Japanese album rows, as long album artist names are.
-- If Finder synced an audio-only `.mp4` file, About counts it as Other, not Audio.
-- On Linux, the app runs only on x86_64. `install.sh` runs on x86_64 and ARM.
+| iPod | RAM | Approximate library size in emulator tests |
+| --- | --- | --- |
+| Photo, 30 GB Video | 32 MB | 45,000 songs |
+| classic, 60 and 80 GB Video | 64 MB | 120,000 songs |
 
-## Diagnostics and troubleshooting
+Long titles and artist names leave room for fewer songs. The largest library tested on a physical iPod had 46,000 sideloaded tracks on a classic. On 32 MB models, libraries much larger than 25,000 tracks remain untested.
 
-**Files to attach to an issue,** all in `.rockbox` on the iPod:
+If the full list won't fit, **Songs** opens in sections. If memory runs out during a sync, RockWheel still processes deletions and saves ratings and play counts. It retries skipped songs at the next sync, or at the next startup for sideloaded files.
 
-- `health.log` records errors and when they happened. It also records how long the processor ran at each speed, and which formats played on which core. It's written at USB connection and at power-off. It has nothing that identifies your iPod. Some of its lines name songs or albums: songs the iPod couldn't read or play, and up to four albums with damaged covers. Send Logs… in the app replaces those names with stand-ins by default.
-- `damaged.txt` lists every song the library check left out because its tags couldn't be read, with each file's size and path.
-- `drive.txt` describes the drive without its serial number.
-- `bootloader-info.txt`, on an iPod classic, says which bootloader the iPod's own memory holds.
-- `crash.log`: after a crash or a freeze, the next start writes what happened there, with RockWheel's version. The crash screen and the freeze screen ask you to send this file. Older records move to `crash.old.log` once the file reaches 16 KB.
-- `accessory.log`, for a car, a dock or the Radio Remote: see [the accessory log](#cars-docks-and-the-radio-remote-in-detail).
+| Feature | What happens at the limit |
+| --- | --- |
+| Cover Flow | At about 30,000 albums, fewer with long names, Cover Flow can run out of memory. Lists and Now Playing still show artwork. |
+| Album covers | Up to 26,000 distinct pictures. After you delete albums, restart to reuse the space. |
+| Main menu | Beyond 18,396 large pictures on Video and classic or 33,825 on Photo, the menu enlarges a smaller copy. |
+| Playback queue | Up to 200,000 songs if 3 MB remains for playback. Otherwise the queue holds at most 32,000. |
+| Smart playlists | The iPod keeps the first 150,000 matches. More matches disable Smart Mixes for that playlist. Finder playlists over 150,000 songs won't open. |
+| Search | Titles in Chinese characters and Japanese kanji appear in the library, but you can't enter those characters in Search. |
 
-**The app** has Copy Report on every error screen, and Check iPod shows what it found. Send Logs… gathers the files above, as [The app in detail](#the-app-in-detail) describes. None of them contains the serial number, the computer's name or your home folder's paths. On Linux, the report names the kernel and the system with its version, such as "SteamOS 3.9.5."
+## Tested setups
 
-**The iPod doesn't appear.** On the stock firmware, it has to be set for disk use in Finder or iTunes before the app can see it. On RockWheel, check that Settings › Connections › USB isn't on Charge Only, or hold a button as you connect it.
+| Model | Hardware tested | Coverage |
+| --- | --- | --- |
+| Video | 5.5G, 30 GB, iFlash | Finder on macOS 26. The 60 and 80 GB models haven't had the same tests. |
+| Photo | 30 GB M9829, Apple 1.2.1, original disk and SD adapter | Finder and iTunes. Only screen type 0 has been tested. Check the `lcd` line in `health.log` for yours. |
+| classic (beta) | Late 2008, 120 GB, Apple 2.0.1, iFlash | Finder, iTunes and installation over Rockbox. Finder sync also worked on a 7th-generation classic with Apple 2.0.4. The original hard drive hasn't been tested. |
 
-**The iPod doesn't start.** Its disk mode still works. Hold Menu and Select until it restarts, then hold Select and Play. In disk mode, the app can finish or undo an interrupted change, or you can restore the iPod in Finder or iTunes.
-
-**A conversion that stopped half-way.** If the app says the disk has neither format whole, restore the iPod in Finder. That gives it Apple's software and the Mac format again. Then run the app again.
-
-**macOS doesn't let the app reach the iPod.** Allow it in System Settings › Privacy & Security › Files and Folders › Removable Volumes. If the app asks for Full Disk Access, turn it on in System Settings › Privacy & Security › Full Disk Access. You can turn it off again afterwards.
-
-**Linux doesn't let the app or the script reach the iPod.** The account needs a password, and it has to be allowed to administer the system. On a Steam Deck, set the password with `passwd` in Konsole. If the app says udisks2 is missing, install your system's `udisks2` package.
-
-**Settings files.** A damaged or hand-edited `config.cfg` with a number out of range is brought back into range as it's read.
-
-## Performance
-
-[Performance measurements](performance.md) compares RockWheel with Rockbox, with earlier RockWheel builds and with the stock firmware, and describes the changes behind the numbers. Those figures are for RockWheel 1.4 on the test iPod Video, with about 13,000 songs and 32 MB of RAM. There, Songs opened in 0.21 seconds, and album art appeared 0.07–0.25 seconds after a track change.
-
-Measured on the test iPod Video for 2.0:
-
-- **Sleep.** Awake, idle and with the screen dark, the iPod draws 21.9 mA. Asleep, it draws 11.8 mA, as the audio chip is put in standby and the processor slows to 24 MHz. 1.4.1 had no sleep: it turned off. The iPod Photo's and the iPod classic's sleep haven't been measured.
-- **Updating Library.** After three songs were added, the Songs step took 2.54 seconds instead of 2.83.
-
-No user-facing speed figures are claimed for the move of decoding to the second core, for the covers of sideloaded songs, for 2.2.0's changes to Updating Library and the eject, or for the iPod Photo.
+- **Mac** — The app installed RockWheel on Photo and classic and updated Video and classic. Rebuilding synced covers was tested with Finder on macOS 26. Tests with iOpenPod used a disk image. Rebuilding with iTunes on Windows remains untested.
+- **Windows** — The app updated Video, imported iTunes playlist folders and installed RockWheel on classic. First installs on Video and Photo, cover generation and Last.fm uploads remain untested.
+- **Linux** — On Steam Deck, the script installed RockWheel on Photo and classic. The app installed it on Photo and updated classic. Video hasn't been tested on Linux hardware. The x86_64 AppImage requires a system as recent as Ubuntu 22.04 with `udisks2`, a polkit agent, `fusermount3` and OpenSSL 3.
+- **Cars** — Standard and iPhone Mode worked in cars with 2.2.0. Later changes through 3.0.1 haven't been tested in a car.
 
 ## Build from source
 
-Build the Rockbox ARM toolchain with `tools/rockboxdev.sh --target=a`, then build the firmware:
+From the repository root, build the ARM toolchain with `tools/rockboxdev.sh --target=a`. For the iPod Video, run the following commands.
 
 ```sh
 mkdir build && cd build
@@ -633,10 +309,8 @@ make -j8 && make zip     # gives rockbox.zip
 make gameszip            # gives rockbox-games.zip, the extra games
 ```
 
-For the iPod Photo, use `--target=ipodcolor`, and for the iPod classic, `--target=ipod6g`. For a bootloader, use `--type=b`. For the simulator, use `--type=s`, then run `make -j8 && make install && ./rockboxui`. The screenshots in the README were made with the simulator.
+For Photo, use `--target=ipodcolor`. For classic, use `--target=ipod6g`. To build a bootloader, use `--type=b`. For the simulator, use `--type=s` and run `make -j8 && make install && ./rockboxui`.
 
-`make -C tests check` builds parts of the firmware for the Mac: the sort keys, the iTunesDB and ArtworkDB readers, the codecs, the wheel and others. It checks them under AddressSanitizer and UBSan. `tools/crash_symbols.py` names the addresses in a `crash.log`, using the build its record names.
+Run `make -C tests check` from the repository root for the Mac tests. Use `tools/crash_symbols.py` with the matching build to resolve addresses in `crash.log`.
 
-**ipodpatcher for Linux.** `make` in `utils/ipodpatcher` builds it for the system you're on. The release's files are static builds with musl, which run on any 64-bit Linux system. To build them, run `make CC=musl-gcc LDFLAGS=-static` there. Ubuntu's `musl-gcc` also needs the kernel's headers (`linux`, `asm` and `asm-generic`) on its include path. The code needs no changes for Linux.
-
-The app is built from [RockWheel-Installer](https://github.com/ssarkisy/RockWheel-Installer); its README describes how, for Linux too.
+For the desktop app, see [RockWheel-Installer](https://github.com/ssarkisy/RockWheel-Installer).
