@@ -2,4 +2,10 @@ mp4_demux.c
 video_audio.c
 video_pcm.c
 video_playback.c
+sw_h264.c
+sw_h264_dsp.c
+sw_h264_arm.S
+sw_rgb.c
+sw_rgb_arm.S
+chip_test.c
 h264_player.c

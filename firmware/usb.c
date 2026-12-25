@@ -597,7 +597,10 @@ static void usb_reconnect(int why)
     switch(why)
     {
     case RECONNECT_OFFER_DISK:
-        if(!usb_power_only || usb_charge_reason != CHARGE_FOR_ASK
+        /* or after an eject, a job of the computer's done
+           (usb_screen.c's usb_job_run()) */
+        if(!usb_power_only || (usb_charge_reason != CHARGE_FOR_ASK
+                               && usb_charge_reason != CHARGE_FOR_EJECT)
            || usb_charge_host_is_car())
             return;
         break;

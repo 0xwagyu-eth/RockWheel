@@ -4266,6 +4266,8 @@ void root_menu(void)
                menu */
             if (usb_charge_screen() == SYS_USB_CONNECTED)
                 next_screen = GO_TO_ROOT;
+            if (usb_job_run())
+                next_screen = GO_TO_ROOT;
 #endif
         }
         while (library_update_due());

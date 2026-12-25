@@ -21,9 +21,30 @@
 #define HW_H264_H
 
 #include <stddef.h>
+#include <stdbool.h>
 #include <stdint.h>
 
 struct vpu_h264;
+
+#define HW_H264_MAX_REFS    16
+#define HW_H264_BUSY        1
+
+/* One CAVLC slice of a whole picture, I or P. The planes are 32-byte aligned
+ * and the caller's to keep coherent: references written back, no dirty line
+ * over the output, none of it cached when it is read. */
+struct hw_h264_picture
+{
+    const uint8_t *data;        /* the NAL unit from the byte the slice data
+                                   begin in, emulation prevention and all */
+    int size, bit_offset;
+    int type;                   /* 0 P, 2 I */
+    int qp, chroma_qp_offset;
+    int deblock_idc, alpha_div2, beta_div2;
+    int width_mbs, height_mbs, stride;
+    int num_refs;               /* ref_idx is below it */
+    uint8_t *out[3];
+    const uint8_t *ref[HW_H264_MAX_REFS][3];
+};
 
 /* The container, audio, synchronization, and UI layers live in the plugin.
  * Only the target hardware decoder is exported by core. */
@@ -40,6 +61,15 @@ struct hw_h264_api
                       const uint8_t **y, const uint8_t **cb,
                       const uint8_t **cr, int *w, int *h, int *stride);
     void (*close)(struct vpu_h264 *decoder);
+    /* A picture at a time with everything given, for a player that parses
+     * the stream and keeps the pictures itself: starts, and the CPU may work
+     * on. No other call of the decoder's till wait() has ended it. 0, or -1
+     * for values the decoder can't take. */
+    int (*submit)(struct vpu_h264 *decoder,
+                  const struct hw_h264_picture *picture);
+    /* 0: done; HW_H264_BUSY: not in those ticks, wait again; less than 0:
+     * an error, or given up (stop). */
+    int (*wait)(struct vpu_h264 *decoder, int ticks, bool stop);
 };
 
 extern const struct hw_h264_api target_hw_h264_api;

@@ -147,6 +147,10 @@ bool usb_charge_screen_due(void);
    the screens' state as the outer found it. */
 bool usb_charge_after_session_open(int *was);
 void usb_charge_after_session(bool wait, int was);
+/* From the main menu's loop: runs what the computer left to run before it
+   ejected the disk, the cable still in, and then shows it the disk again
+   (USB_JOB_FILE). True if something ran. */
+bool usb_job_run(void);
 #endif
 
 #endif

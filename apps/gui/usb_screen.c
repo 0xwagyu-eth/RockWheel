@@ -72,6 +72,8 @@
 #endif
 #include "health_log.h"
 #include "restart_mark.h"
+#include "file.h"
+#include "plugin.h"
 #ifdef HAVE_USB_ASK
 #include "charge_glyphs.h"
 #include "backlight.h"
@@ -235,6 +237,13 @@ static int sync_arrows_now(void)
 }
 
 #ifdef HAVE_USB_ASK
+/* For trying things out with the cable left in: a file the computer writes
+   before it ejects the disk, its first line a plugin and its second what
+   the plugin is given. Run once from the main menu (usb_job_run()), the file
+   deleted first, and the disk offered to the computer again as it ends */
+#define USB_JOB_FILE ROCKBOX_DIR "/run-on-eject.txt"
+static bool usb_job_due;        /* a session ended by an eject left one */
+
 static bool ipod_usb_session;   /* gui_usb_screen_run(): the host has the disk */
 static long ipod_usb_handback;  /* the eject seen and the disk asked back; 0 not */
 static bool ipod_usb_handed_back; /* this session asked it */
@@ -310,7 +319,10 @@ static bool ipod_usb_stays(long button)
     /* the session's end */
     restart_mark_base();
     restart_mark_ui(RESTART_UI_ENDED);
-    if (!ipod_usb_handed_back || !usb_inserted() || !ipod_usb_new_firmware())
+    /* a job left by the computer: the new firmware at once, which shows the
+       computer its disk again as it comes up */
+    if (!ipod_usb_handed_back || !usb_inserted() || !ipod_usb_new_firmware()
+        || file_exists(USB_JOB_FILE))
         return false;
     ipod_usb_unplug_wait = true;
     restart_mark_ui(RESTART_UI_UNPLUG_WAIT);
@@ -3306,7 +3318,11 @@ long usb_charge_screen(void)
         return 0;
     charge_shown = seq;
     charge_up = true;
-    int answer = usb_charge_host_asks() ? charge_question(seq) : ANSWER_CHARGE;
+    /* a job of the computer's still to run, after its new firmware came up:
+       Sync, without asking */
+    int answer = !usb_charge_host_asks() ? ANSWER_CHARGE
+                 : file_exists(USB_JOB_FILE) ? ANSWER_SYNC
+                 : charge_question(seq);
     if (answer == ANSWER_SYNC)
         charge_wait_for_disk();
     else if (answer == ANSWER_CHARGE && usb_charge_host() == seq)
@@ -3352,6 +3368,7 @@ bool usb_charge_after_session_open(int *was)
        waits for this one to end */
     if (!usb_inserted())
         return false;
+    usb_job_due = file_exists(USB_JOB_FILE);
     charge_up = true;
     if (classic7g_power())
         eject_screen_open();
@@ -3365,7 +3382,7 @@ void usb_charge_after_session(bool wait, int was)
     /* the cable pulled meanwhile, as during a long Updating Library: on at
        once to the screen next, never the charging screen again for the
        instant before the loop would see the cable gone */
-    if (wait && usb_inserted())
+    if (wait && usb_inserted() && !usb_job_due)
     {
         if (eject_up)
             eject_screen_end();
@@ -3383,5 +3400,32 @@ void usb_charge_after_session(bool wait, int was)
        during its loop, restores its own, never the outer one's */
     charge_up = was & USB_SCREEN_WAS_CHARGE;
     eject_up = was & USB_SCREEN_WAS_EJECT;
+}
+
+bool usb_job_run(void)
+{
+    static char plugin[MAX_PATH], parameter[MAX_PATH];
+    bool run = false;
+
+    /* again for one left in the session its own end began */
+    while (usb_job_due)
+    {
+        int fd = open(USB_JOB_FILE, O_RDONLY);
+        usb_job_due = false;
+        if (fd < 0)
+            break;
+        plugin[0] = parameter[0] = '\0';
+        read_line(fd, plugin, sizeof(plugin));
+        read_line(fd, parameter, sizeof(parameter));
+        close(fd);
+        /* once only, whatever it does */
+        if (remove(USB_JOB_FILE) < 0 || !plugin[0])
+            break;
+        run = true;
+        plugin_load(plugin, parameter[0] ? parameter : NULL);
+        if (usb_inserted())
+            charge_wait_for_disk();
+    }
+    return run;
 }
 #endif /* HAVE_USB_ASK */

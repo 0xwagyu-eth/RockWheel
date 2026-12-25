@@ -19,6 +19,10 @@ OTHER_SRC += $(H264PLAYER_SRC)
 
 $(H264PLAYERBUILDDIR)/h264_player.rock: $(H264PLAYER_OBJ)
 
+# the software decoder: its loops are worth the space
+$(H264PLAYERBUILDDIR)/sw_h264%.o: PLUGINFLAGS += -O2 -falign-functions=32
+$(H264PLAYERBUILDDIR)/sw_rgb%.o: PLUGINFLAGS += -O2
+
 $(H264PLAYERBUILDDIR)/%.o: $(H264PLAYERSRCDIR)/%.c \
                           $(H264PLAYERSRCDIR)/h264_player.make
 	$(SILENT)mkdir -p $(dir $@)

@@ -80,6 +80,10 @@ EXTRA(jewels_item,    LANG_JEWELS,    PLUGIN_GAMES_DIR "/jewels.rock");
 EXTRA(mines_item,     LANG_MINESWEEPER, PLUGIN_GAMES_DIR "/minesweeper.rock");
 EXTRA(calendar_item,  LANG_CALENDAR,  PLUGIN_APPS_DIR  "/calendar.rock");
 EXTRA(stopwatch_item, LANG_STOPWATCH, PLUGIN_APPS_DIR  "/stopwatch.rock");
+/* its name as it is: a phrase more would change the plugins' version */
+MENUITEM_FUNCTION_W_PARAM(videos_item, MENU_FUNC_CHECK_RETVAL, "Videos",
+                          run_plugin, (void *)(VIEWERS_DIR "/h264_player.rock"),
+                          plugin_there, Icon_NOICON);
 
 /* Rockbox's games of the second archive, rockbox-games.zip, which the
    installer asks about: apps/plugins/ROCKWHEEL_GAMES */
@@ -135,4 +139,5 @@ MAKE_MENU(games_menu, ID2P(LANG_PLUGIN_GAMES), games_callback, Icon_NOICON,
           &reversi_item, &spacerocks_item, &bubbles_item, &clix_item);
 
 MAKE_MENU(extras_menu, ID2P(LANG_EXTRAS), NULL, Icon_NOICON,
-          &clock_item, &games_menu, &calendar_item, &stopwatch_item);
+          &videos_item, &clock_item, &games_menu, &calendar_item,
+          &stopwatch_item);

@@ -480,7 +480,7 @@ static void vpub_power_off(void)
 
 /* ---- VPU-B decode trigger ---- */
 
-static int vpub_decode(uint32_t ctrl_phys, uint32_t desc_phys,
+static void vpub_start(uint32_t ctrl_phys, uint32_t desc_phys,
                         uint32_t y_phys, uint32_t cb_phys, uint32_t cr_phys,
                         const uint32_t *dpb_y, const uint32_t *dpb_cb,
                         const uint32_t *dpb_cr, int dpb_count,
@@ -488,7 +488,7 @@ static int vpub_decode(uint32_t ctrl_phys, uint32_t desc_phys,
                         int pic_w, int num_slices)
 {
     uint32_t val;
-    int ret, old_irq;
+    int old_irq;
 
     /* Double clock enable (Apple: 0x1c0b94 + 0x1c0ba4) */
     old_irq = disable_irq_save();
@@ -560,13 +560,23 @@ static int vpub_decode(uint32_t ctrl_phys, uint32_t desc_phys,
     val = (val & ~0x07FF0000) | ((num_slices & 0x7FF) << 16);
     VPU_CTRL = val;
 
-    /* Arm IRQ, trigger, wait */
+    /* Arm IRQ, trigger */
     vpu_irq_arm();
     VPU_CTRL = VPU_CTRL | VPU_TRIGGER_BITS;
+}
 
-    ret = vpu_irq_wait(HZ / 2);
+/* The end of the decode vpub_start() began: HW_H264_BUSY if it isn't there
+ * after ticks and is to go on. */
+static int vpub_finish(int ticks, bool stop)
+{
+    uint32_t val;
+    int ret, old_irq;
+
+    ret = vpu_irq_wait(ticks);
     if (ret == OBJ_WAIT_TIMEDOUT)
     {
+        if (!stop)
+            return HW_H264_BUSY;
         old_irq = disable_irq_save();
         PWRCON(0) |= VPU_CLOCK_GATE_BIT;
         restore_irq(old_irq);
@@ -925,11 +935,12 @@ static int decode_picture(struct vpu_h264 *v, struct picture_slice *slices,
         dma_used = dma_offset + dma_len;
     }
 
-    ret = vpub_decode(
+    vpub_start(
         PHYS(v->ctrl_buf), PHYS(v->slice_desc),
         PHYS(v->frame_y[out_buf]), PHYS(v->frame_cb[out_buf]),
         PHYS(v->frame_cr[out_buf]), dpb_y, dpb_cb, dpb_cr, dpb_fill,
         v->pic_wmb, v->pic_hmb, v->pic_w, slice_count);
+    ret = vpub_finish(HZ / 2, true);
     commit_discard_dcache();
     if (ret != 0)
         return -1;
@@ -1059,6 +1070,67 @@ void vpu_h264_get_frame(const struct vpu_h264 *v,
         *stride = v->pic_w;
 }
 
+int vpu_h264_submit(struct vpu_h264 *v, const struct hw_h264_picture *p)
+{
+    uint32_t dpb_y[HW_H264_MAX_REFS], dpb_cb[HW_H264_MAX_REFS];
+    uint32_t dpb_cr[HW_H264_MAX_REFS], map[3];
+    uint8_t slot[HW_H264_MAX_REFS];
+    int i, k, slots = 0;
+
+    if (!v || !p || p->size <= 0 || p->size > BS_DMA_SIZE ||
+        p->bit_offset < 0 || p->bit_offset > 7 ||
+        (p->type != 0 && p->type != 2) || p->qp < 0 || p->qp > 51 ||
+        p->width_mbs <= 0 || p->width_mbs > v->max_w / 16 ||
+        p->height_mbs <= 0 || p->height_mbs > v->max_h / 16 ||
+        p->stride < p->width_mbs * 16 || p->stride > 0x3FF ||
+        (p->stride & 15) || p->num_refs < 0 ||
+        p->num_refs > HW_H264_MAX_REFS || (p->type == 0 && !p->num_refs))
+        return -1;
+    for (i = 0; i < p->num_refs; i++)
+    {
+        for (k = 0; k < slots; k++)
+            if (dpb_y[k] == PHYS(p->ref[i][0]))
+                break;
+        slot[i] = k;
+        if (k < slots)
+            continue;
+        dpb_y[slots] = PHYS(p->ref[i][0]);
+        dpb_cb[slots] = PHYS(p->ref[i][1]);
+        dpb_cr[slots++] = PHYS(p->ref[i][2]);
+    }
+    memcpy(v->bs_dma, p->data, p->size);
+    commit_dcache_range(v->bs_dma, p->size);
+    memset(UNCACHED(v->slice_desc), 0, SLICE_DESC_SIZE);
+    build_slice_descriptor((uint32_t *)UNCACHED(v->slice_desc), 0,
+                           p->width_mbs * p->height_mbs, p->type, p->qp,
+                           p->chroma_qp_offset, 0, MAX(p->num_refs - 1, 0),
+                           p->deblock_idc, p->alpha_div2, p->beta_div2,
+                           p->bit_offset, PHYS(v->bs_dma), p->size);
+    /* The slot in the pictures' table of each ref_idx, five bits a one from
+     * bit 25 down: six in the third word (VPU_SLICE_CONST is 0 to 5), six in
+     * the fourth and four in the fifth, over the bit offset. A picture given
+     * twice has one slot. */
+    memset(map, 0, sizeof(map));
+    for (i = 0; i < p->num_refs; i++)
+        map[i / 6] |= (uint32_t)slot[i] << (25 - 5 * (i % 6));
+    {
+        uint32_t *desc = (uint32_t *)UNCACHED(v->slice_desc);
+        desc[2] = map[0];
+        desc[3] = map[1];
+        desc[4] |= map[2];
+    }
+    vpub_start(PHYS(v->ctrl_buf), PHYS(v->slice_desc), PHYS(p->out[0]),
+               PHYS(p->out[1]), PHYS(p->out[2]), dpb_y, dpb_cb, dpb_cr,
+               slots, p->width_mbs, p->height_mbs, p->stride, 1);
+    return 0;
+}
+
+int vpu_h264_wait(struct vpu_h264 *v, int ticks, bool stop)
+{
+    (void)v;
+    return vpub_finish(ticks, stop);
+}
+
 void vpu_h264_close(struct vpu_h264 *v)
 {
     if (v)
@@ -1072,4 +1144,6 @@ const struct hw_h264_api target_hw_h264_api = {
     .decode_sample = vpu_h264_decode_sample,
     .get_frame = vpu_h264_get_frame,
     .close = vpu_h264_close,
+    .submit = vpu_h264_submit,
+    .wait = vpu_h264_wait,
 };

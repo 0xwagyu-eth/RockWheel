@@ -47,6 +47,7 @@
 #include "file.h"
 #include "rbendian.h"
 #include "mp4_demux.h"
+#include "stts_merge.h"
 
 #include <string.h>
 
@@ -601,6 +602,53 @@ static bool read_chunk_stbl_audio(struct mp4_parse_ctx *ctx, size_t chunk_len)
     return !ctx->stream.eof && size_remaining == 0;
 }
 
+/* one longer than there is room for, merged: see stts_merge.h */
+static bool read_long_stts(struct mp4_parse_ctx *ctx, uint32_t numentries,
+                           size_t size_remaining)
+{
+    struct stts_merge merge;
+    struct mp4v_stts_entry part[64];
+    uint32_t n = 0, i, count, out_count, out_delta;
+
+    memset(&merge, 0, sizeof(merge));
+    /* 2 ms; not in res yet, until the track is known */
+    merge.tolerance = ctx->pending_timescale / 500;
+    size_remaining -= (size_t)numentries * 8;
+    while (numentries > 0)
+    {
+        uint32_t now = MIN(numentries, ARRAYLEN(part));
+        if (!stream_read(&ctx->stream, part, now * sizeof(part[0])))
+            return false;
+        numentries -= now;
+        for (i = 0; i < now; i++)
+        {
+            count = betoh32(part[i].sample_count);
+            /* no file has that many: don't be long at it if damaged */
+            if (count > 1000000)
+                return false;
+            while (count > 0)
+                if (stts_merge_next(&merge, &count,
+                                    betoh32(part[i].sample_delta),
+                                    &out_count, &out_delta))
+                {
+                    if (n >= MP4V_MAX_STTS - 1)
+                        return false;
+                    ctx->res->stts[n].sample_count = out_count;
+                    ctx->res->stts[n++].sample_delta = out_delta;
+                }
+        }
+    }
+    if (merge.count > 0)
+    {
+        ctx->res->stts[n].sample_count = merge.count;
+        ctx->res->stts[n++].sample_delta = merge.delta;
+    }
+    ctx->res->num_stts = n;
+    if (size_remaining > 0)
+        stream_skip(&ctx->stream, size_remaining);
+    return n > 0;
+}
+
 /* stts - time-to-sample table */
 static bool read_chunk_stts(struct mp4_parse_ctx *ctx, size_t chunk_len)
 {
@@ -616,8 +664,10 @@ static bool read_chunk_stts(struct mp4_parse_ctx *ctx, size_t chunk_len)
     numentries = stream_read_uint32(&ctx->stream);
     size_remaining -= 4;
 
-    if (numentries > MP4V_MAX_STTS || numentries > size_remaining / 8)
+    if (numentries > size_remaining / 8)
         return false;
+    if (numentries > MP4V_MAX_STTS)
+        return read_long_stts(ctx, numentries, size_remaining);
 
     ctx->res->num_stts = numentries;
     if (!stream_read(&ctx->stream, ctx->res->stts,

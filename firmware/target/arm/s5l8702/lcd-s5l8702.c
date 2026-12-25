@@ -821,6 +821,29 @@ void lcd_blit_yuv(unsigned char * const src[3],
     bool videoout_yuv_mirrored = false;
 #endif
 
+    if (src[1] == NULL)
+    {
+        /* The whole screen in its own RGB565, from the video player: sent
+           from where it is, which stays as it is till the next one */
+        mutex_lock(&lcd_mutex);
+        if (lcd_ispowered)
+        {
+            displaylcd_wait_dma();
+#if defined(HAVE_COMPOSITE_VIDEO_OUT) && !defined(BOOTLOADER)
+            videoout_mirror_rgb565(src[0], 0, 0, LCD_WIDTH, LCD_HEIGHT,
+                                   LCD_WIDTH);
+#endif
+            displaylcd_setup(0, 0, LCD_WIDTH, LCD_HEIGHT);
+            s5l_lcd_set_frame_mode();
+            commit_dcache();
+            dmac_ch_queue(&lcd_dma_ch, src[0],
+                          (void *)S5L8702_DADDR_PERI_LCD_WR,
+                          LCD_WIDTH * LCD_HEIGHT * 2, NULL);
+        }
+        mutex_unlock(&lcd_mutex);
+        return;
+    }
+
     z = stride * src_y;
     yuv_src[0] = src[0] + z + src_x;
     yuv_src[1] = src[1] + (z >> 2) + (src_x >> 1);
