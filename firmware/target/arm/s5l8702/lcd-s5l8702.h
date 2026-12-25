@@ -98,6 +98,23 @@ void lcd_read_display_id(int mupiface, uint8_t *lcd_id);
 bool lcd_te_wait_unboost(void);
 #endif
 
+#ifdef HAVE_HW_VIDEO_DISPLAY
+/* The LCD interface, alone and never for ever, for a display controller that
+   streams pictures to the panel. begin() takes lcd_mutex and waits for the
+   DMA and the FIFO; when it fails, it has given the mutex back. window() sets
+   the panel's window and the frame mode. Then end(), or release() while the
+   controller's transfer goes on: complete() runs once, with the mutex held,
+   before the LCD's next user or in finish(). It must not take the mutex, and
+   ends with restore(). */
+int lcd_video_begin(uint32_t *saved_mode);
+int lcd_video_window(int x, int y, int width, int height);
+int lcd_video_end(uint32_t saved_mode);
+void lcd_video_delay(void);
+void lcd_video_release(void (*complete)(void));
+void lcd_video_finish(void);
+int lcd_video_restore(uint32_t saved_mode);
+#endif
+
 extern struct lcd_info_rec* lcd_target_get_info(void);
 
 #endif /* __LCD_S5L8702_H__ */

@@ -26,7 +26,8 @@
 #define MAX_REFS    16
 #define MAX_MBW     40
 #define MAX_MBH     30
-#define MAX_PICS    (MAX_REFS + 20)
+#define MAX_LIST    (MAX_REFS + 20) /* the decoder's own */
+#define MAX_PICS    (MAX_LIST + SWH264_MAX_EXTRA)
 
 typedef uint32_t __attribute__((may_alias)) u32a;
 #define RD32(p) (*(const u32a *)(const void *)(p))
@@ -68,6 +69,7 @@ struct pic
     uint16_t uid;
     bool is_ref;
     bool wants_output;
+    bool held;              /* by the player: swh264_hold() */
     uint32_t tag;
     int order;
 };
@@ -650,19 +652,65 @@ static void *take(struct pool *m, size_t size)
     return m->p ? m->p + at : NULL;
 }
 
+/* the memory of picture i; with d NULL only its size */
+static void layout_pic(struct pool *m, const struct sps *s, struct swh264 *d,
+                       int i, bool chip)
+{
+    int mbs = s->mbw * s->mbh, k;
+    int stride = s->mbw * 16 + 2 * PAD, rows = s->mbh * 16 + 2 * PAD;
+    uint8_t *y = take(m, stride * rows);
+    uint8_t *cb = take(m, stride * rows / 4);
+    uint8_t *cr = take(m, stride * rows / 4);
+    void *v[5];
+    struct pic *p;
+
+    for (k = 0; k < 2; k++)
+    {
+        v[k] = take(m, mbs * 16 * sizeof(mv_t));
+        v[2 + k] = take(m, mbs * 4);
+    }
+    if (chip)
+        v[4] = take(m, mbs * 4);
+    if (!d)
+        return;
+    p = &d->pics[i];
+    p->y = y + PAD * stride + PAD;
+    p->cb = cb + PAD / 2 * (stride / 2) + PAD / 2;
+    p->cr = cr + PAD / 2 * (stride / 2) + PAD / 2;
+    for (k = 0; k < 2; k++)
+    {
+        p->mv[k] = v[k];
+        p->ref[k] = v[2 + k];
+    }
+    if (chip)
+    {
+        p->mv[2] = d->pk.made.mv[2];
+        p->ref[2] = d->pk.made.ref[2];
+        p->same = v[4];
+        for (k = 0; k < mbs; k++)
+            p->same[k] = d->pk.next_same++;
+    }
+    /* a picture that a damaged stream refers to first is grey */
+    memset(y, 128, stride * rows);
+    memset(cb, 128, stride * rows / 4);
+    memset(cr, 128, stride * rows / 4);
+    memset(p->ref[0], -1, mbs * 4);
+    memset(p->ref[1], -1, mbs * 4);
+}
+
 /* lay the decoder out from m; with m->p NULL only its size */
 static struct swh264 *layout(struct pool *m, const struct sps *s,
                              const struct swh264_chip *chip)
 {
-    int mbs = s->mbw * s->mbh, i, k;
+    int mbs = s->mbw * s->mbh, i;
     int stride = s->mbw * 16 + 2 * PAD, rows = s->mbh * 16 + 2 * PAD;
     int pics = s->num_refs + s->reorder + (chip ? 4 : 3);
     int rbsp = mbs * 400 + 1024;
     struct swh264 *d = take(m, sizeof(*d));
     void *t[14], *pk[8];
 
-    if (pics > MAX_PICS)
-        pics = MAX_PICS;
+    if (pics > MAX_LIST)
+        pics = MAX_LIST;
     if (d)
         memset(d, 0, sizeof(*d));
     t[0] = take(m, mbs);
@@ -729,46 +777,13 @@ static struct swh264 *layout(struct pool *m, const struct sps *s,
         d->rbsp = t[12];
         d->rbsp_size = rbsp;
     }
-    for (i = 0; i < pics; i++)
+    if (d && chip)
     {
-        uint8_t *y = take(m, stride * rows);
-        uint8_t *cb = take(m, stride * rows / 4);
-        uint8_t *cr = take(m, stride * rows / 4);
-        void *v[5];
-        for (k = 0; k < 2; k++)
-        {
-            v[k] = take(m, mbs * 16 * sizeof(mv_t));
-            v[2 + k] = take(m, mbs * 4);
-        }
-        if (chip)
-            v[4] = take(m, mbs * 4);
-        if (d)
-        {
-            struct pic *p = &d->pics[i];
-            p->y = y + PAD * stride + PAD;
-            p->cb = cb + PAD / 2 * (stride / 2) + PAD / 2;
-            p->cr = cr + PAD / 2 * (stride / 2) + PAD / 2;
-            for (k = 0; k < 2; k++)
-            {
-                p->mv[k] = v[k];
-                p->ref[k] = v[2 + k];
-            }
-            if (chip)
-            {
-                p->mv[2] = pk[3];
-                p->ref[2] = pk[4];
-                p->same = v[4];
-                for (k = 0; k < mbs; k++)
-                    p->same[k] = d->pk.next_same++;
-            }
-            /* a picture that a damaged stream refers to first is grey */
-            memset(y, 128, stride * rows);
-            memset(cb, 128, stride * rows / 4);
-            memset(cr, 128, stride * rows / 4);
-            memset(p->ref[0], -1, mbs * 4);
-            memset(p->ref[1], -1, mbs * 4);
-        }
+        d->pk.made.mv[2] = pk[3];
+        d->pk.made.ref[2] = (int8_t *)pk[4];
     }
+    for (i = 0; i < pics; i++)
+        layout_pic(m, s, d, i, chip != NULL);
     return d;
 }
 
@@ -815,6 +830,29 @@ struct swh264 *swh264_open(void *buf, size_t size, const uint8_t *avcc,
     }
     swh264_reset(d);
     return d;
+}
+
+size_t swh264_extra_size(const struct swh264 *d)
+{
+    struct pool m = { NULL, 0 };
+    layout_pic(&m, &d->sps, NULL, 0, d->chip != NULL);
+    return m.used;
+}
+
+void swh264_add_extra(struct swh264 *d, void *buf, int count)
+{
+    struct pool m = { buf, 0 };
+    while (count-- > 0 && d->num_pics < MAX_PICS)
+    {
+        struct pic *p = &d->pics[d->num_pics];
+        memset(p, 0, sizeof(*p));
+        layout_pic(&m, &d->sps, d, d->num_pics++, d->chip != NULL);
+    }
+}
+
+void swh264_hold(const struct swh264_frame *f, bool held)
+{
+    f->pic->held = held;
 }
 
 void swh264_set_row_callback(struct swh264 *d, void (*fn)(void *), void *arg)
@@ -3215,6 +3253,7 @@ static void sort_refs(struct pic **v, int n, int key, int poc)
     }
 }
 
+/* out: MAX_LIST at most, which only a damaged stream could go over */
 static int init_list(struct swh264 *d, struct pic **out, int list)
 {
     int i, n = 0, a, pass;
@@ -3222,7 +3261,7 @@ static int init_list(struct swh264 *d, struct pic **out, int list)
 
     if (d->slice_type == SLICE_P)
     {
-        for (i = 0; i < d->num_pics; i++)
+        for (i = 0; i < d->num_pics && n < MAX_LIST; i++)
             if (d->pics[i].is_ref && d->pics[i].long_idx < 0)
                 out[n++] = &d->pics[i];
         sort_refs(out, n, 0, 0);
@@ -3232,14 +3271,14 @@ static int init_list(struct swh264 *d, struct pic **out, int list)
         {
             bool before = (pass == 0) == (list == 0);
             a = n;
-            for (i = 0; i < d->num_pics; i++)
+            for (i = 0; i < d->num_pics && n < MAX_LIST; i++)
                 if (d->pics[i].is_ref && d->pics[i].long_idx < 0 &&
                     (d->pics[i].poc < poc) == before)
                     out[n++] = &d->pics[i];
             sort_refs(out + a, n - a, before ? 2 : 3, poc);
         }
     a = n;
-    for (i = 0; i < d->num_pics; i++)
+    for (i = 0; i < d->num_pics && n < MAX_LIST; i++)
         if (d->pics[i].is_ref && d->pics[i].long_idx >= 0)
             out[n++] = &d->pics[i];
     sort_refs(out + a, n - a, 1, 0);
@@ -3451,14 +3490,14 @@ static struct pic *free_pic(struct swh264 *d)
     for (i = 0; i < d->num_pics; i++)
     {
         struct pic *p = &d->pics[i];
-        if (!p->is_ref && !p->wants_output && p != d->out)
+        if (!p->is_ref && !p->wants_output && !p->held && p != d->out)
             return p;
     }
     /* only a damaged stream gets here: the oldest goes */
     for (i = 0; i < d->num_pics; i++)
     {
         struct pic *p = &d->pics[i];
-        if (p != d->out &&
+        if (p != d->out && !p->held &&
             (!old || (int16_t)(p->uid - old->uid) < 0))
             old = p;
     }
@@ -3582,7 +3621,7 @@ static int decode_slice(struct swh264 *d, const uint8_t *nal, int len,
         n = 0;
         for (l = 0; l <= b_slice; l++)
         {
-            struct pic *v[MAX_PICS];
+            struct pic *v[MAX_LIST];
             n = init_list(d, v, l);
             if (!n)
                 return -1;
@@ -3594,7 +3633,7 @@ static int decode_slice(struct swh264 *d, const uint8_t *nal, int len,
                 /* the whole lists are compared: the first is as long */
                 if (i == n || (i == d->num_ref[0] && i < n))
                 {
-                    struct pic *full[MAX_PICS];
+                    struct pic *full[MAX_LIST];
                     init_list(d, full, 0);
                     for (i = 0; i < n && v[i] == full[i]; i++)
                         ;
@@ -3784,5 +3823,6 @@ bool swh264_get_frame(struct swh264 *d, bool flush, struct swh264_frame *f)
     f->cr = p->cr + d->sps.crop_t / 2 * d->cstride + d->sps.crop_l / 2;
     f->tag = p->tag;
     f->order = p->order;
+    f->pic = p;
     return true;
 }

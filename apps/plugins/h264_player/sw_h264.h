@@ -19,6 +19,7 @@
 #include <stdbool.h>
 
 struct swh264;
+struct pic;
 
 struct swh264_frame
 {
@@ -27,6 +28,7 @@ struct swh264_frame
     int stride;                 /* of y; that of cb and cr is half */
     uint32_t tag;               /* as given to swh264_decode() */
     int order;                  /* place in display order after the last IDR */
+    struct pic *pic;            /* for swh264_hold() */
 };
 
 /* what swh264_decode() may leave out when late */
@@ -79,6 +81,15 @@ int swh264_decode(struct swh264 *d, const uint8_t *sample, int len,
  * flush: no more come. */
 bool swh264_get_frame(struct swh264 *d, bool flush,
                       struct swh264_frame *frame);
+
+/* To keep pictures as they are, not copies: one that is held stays valid till
+ * it's let go, also over swh264_reset(). The decoder needs its own for the
+ * others, so no more may be held at a time than were added: count, each of
+ * swh264_extra_size() bytes, in buf, aligned to 32. */
+#define SWH264_MAX_EXTRA        96
+size_t swh264_extra_size(const struct swh264 *d);
+void swh264_add_extra(struct swh264 *d, void *buf, int count);
+void swh264_hold(const struct swh264_frame *f, bool held);
 
 /* The time by stage, for the speed test: us of a timer that counts them. */
 enum { SWH264_REST, SWH264_PREDICT, SWH264_DEBLOCK, SWH264_EDGES,
