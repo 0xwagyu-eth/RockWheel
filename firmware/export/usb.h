@@ -112,6 +112,14 @@
 #define HAVE_USB_ASK
 #endif
 
+/* USB Audio Out (Settings > Connections, usbstack/usb_audio_out.h): over
+ * iAP's packets (iap/audio.c), on the classic, and in its simulator, to be
+ * seen */
+#if defined(HAVE_USB_ASK) && defined(IPOD_6G) \
+    && (defined(USB_ENABLE_IAP) || defined(SIMULATOR))
+#define HAVE_USB_AUDIO_OUT
+#endif
+
 /* The disk's buffers come out of the audio buffer (usb_storage.c). While a
  * plugin holds all of it the iPod only charges, and offers its disk once the
  * plugin gives the memory back. */
@@ -206,6 +214,9 @@ enum {
 #endif
 #ifdef USB_ENABLE_IAP
     USB_DRIVER_IAP,
+#endif
+#if defined(HAVE_USB_AUDIO_OUT) && defined(USB_ENABLE_IAP)
+    USB_DRIVER_AUDIO_OUT,
 #endif
     USB_NUM_DRIVERS
 };
@@ -409,6 +420,19 @@ void usb_host_configured(int config);
  * nothing without a host. From the UI thread. */
 void usb_car_changed(void);
 #endif
+#endif
+
+#ifdef HAVE_USB_AUDIO_OUT
+/* The USB Audio Out setting at boot and as a .cfg is loaded: the next
+ * connection goes by it */
+void usb_audio_out_apply(bool on);
+/* Its change in Settings: a cable that is in gets it at once, the iPod leaving
+ * the bus and coming back; not while a computer has the disk. UI thread. */
+void usb_audio_out_setting(bool on);
+/* this connection is USB Audio Out's (usbstack/usb_audio_out.h) */
+bool usb_audio_out_on(void);
+#else
+static inline bool usb_audio_out_on(void) { return false; }
 #endif
 
 #ifdef USB_FIREWIRE_HANDLING

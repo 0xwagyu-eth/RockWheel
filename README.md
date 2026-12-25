@@ -212,6 +212,8 @@ I don't have a car to test with, so I test each change with a simulated car ster
 
 If something doesn't work in your car or dock, please send me `accessory.log` from the iPod's `.rockbox` folder. It records what the stereo or dock requested, even if the connection failed early.
 
+On the iPod classic, the experimental **USB Audio Out** in Settings › Connections sends the music over USB to a speaker or computer that takes a USB audio input. See [USB Audio Out](docs/advanced.md#usb-audio-out).
+
 On the iPod Video, **Radio** appears in the main menu when you plug in Apple's Radio Remote.
 
 <img src="docs/screenshots/3.0/radio.png" width="320" alt="The radio at 101.9 MHz, with favorites marked on the dial"> <img src="docs/screenshots/3.0/car-setting.png" width="320" alt="Settings › Connections › Car with Standard (iAP), iPhone Mode (iAP 2) and USB Drive, and the hint for Standard">

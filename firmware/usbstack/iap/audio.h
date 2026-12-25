@@ -26,3 +26,14 @@ bool iap_audio_deinit(void);
 bool iap_audio_enable(void);
 bool iap_audio_disable(void);
 bool iap_audio_set_sampr(uint32_t sampr);
+
+/* The same stream for a host that isn't an accessory (usb_audio_out.c), from
+ * the USB thread, never while iAP has it: init to deinit is a configuration's
+ * time, open to close the stream's, when the music goes to it, not to the
+ * headphones. The host chooses the rate, 48000, 44100 or 32000, and the music
+ * is resampled to it; false for another. */
+bool plain_audio_init(int ep, uint32_t sampr);
+void plain_audio_deinit(void);
+bool plain_audio_open(void);
+bool plain_audio_close(void);
+bool plain_audio_set_sampr(uint32_t sampr);

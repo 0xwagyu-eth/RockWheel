@@ -714,6 +714,97 @@ static void test_announcement(void)
     stop();
 }
 
+/* USB Audio Out (usb_audio_out.c): the host, no accessory, sets the rate,
+   before it opens the stream, after it or as it plays, over any track; nothing
+   goes to libiap, the packets and the music are at the host's rate, and the
+   headphones have the music while the stream is closed. A car's session after
+   it has its own rates again. */
+static void test_plain(void)
+{
+    static const unsigned long rates[] = { SAMPR_48, SAMPR_44, SAMPR_32 };
+    static const unsigned long tracks[] = { SAMPR_44, SAMPR_48, SAMPR_32, 96000 };
+    check_case = "USB Audio Out";
+    for (size_t t = 0; t < ARRAYLEN(tracks); t++)
+        for (size_t r = 0; r < ARRAYLEN(rates); r++)
+            for (int when = 0; when < 3; when++)
+            {
+                play(tracks[t]);
+                const unsigned int own = mixer_get_frequency();
+                car.told = car.told2 = 0;
+                car.announced = car.notes = 0;
+                CHECK(plain_audio_init(0x81, SAMPR_48));
+                CHECK_EQ(pcm_current_sink(), PCM_SINK_BUILTIN);
+                check_headphones_play(own);
+                CHECK(!plain_audio_set_sampr(96000));
+                CHECK(!plain_audio_set_sampr(0));
+                if (when == 0)
+                    CHECK(plain_audio_set_sampr(rates[r]));
+                /* packets() goes by the rate the host set */
+                car.told = when == 0 ? rates[r] : SAMPR_48;
+                CHECK(plain_audio_open());
+                heard_reset();
+                packets(when == 2 ? 200 : 0);
+                if (when == 2)
+                    CHECK_EQ(heard.wrong_size, 0);
+                if (when != 0)
+                {
+                    CHECK(plain_audio_set_sampr(rates[r]));
+                    car.told = rates[r];
+                }
+                heard_reset();
+                packets(50); /* before the audio thread has the change */
+                CHECK_EQ(heard.wrong_size, 0);
+                audio_thread_runs();
+                heard_reset();
+                check_car_plays(rates[r], true);
+                CHECK_EQ(heard.jumps, 0);
+                /* the same again changes nothing */
+                CHECK(plain_audio_set_sampr(rates[r]));
+                CHECK_EQ(posted, 0);
+                next_track();
+                audio_thread_runs();
+                heard_reset();
+                check_car_plays(rates[r], true);
+                /* a pause sends silence of the same size */
+                pause_music();
+                packets(100);
+                heard_reset();
+                packets(100);
+                CHECK_EQ(heard.music, 0);
+                CHECK_EQ(heard.wrong_size, 0);
+                CHECK_EQ(heard.packets, 100);
+                resume();
+                /* closed: the headphones'; opened again: the host's */
+                CHECK(plain_audio_close());
+                CHECK_EQ(pcm_current_sink(), PCM_SINK_BUILTIN);
+                audio_thread_runs();
+                check_headphones_play(mixer_get_frequency());
+                CHECK(plain_audio_open());
+                audio_thread_runs();
+                heard_reset();
+                check_car_plays(rates[r], true);
+                plain_audio_deinit();
+                CHECK_EQ(pcm_current_sink(), PCM_SINK_BUILTIN);
+                CHECK(!stream_open);
+                CHECK_EQ(car.announced, 0);
+                CHECK_EQ(car.told2, 0);
+                audio_thread_runs();
+                stop();
+
+                /* and a car right after it */
+                play(SAMPR_48);
+                connect(IAP_SAMPR_BIT_48 | IAP_SAMPR_BIT_44);
+                audio_thread_runs();
+                happens(OPEN);
+                heard_reset();
+                check_car_plays(SAMPR_44, true);
+                CHECK_EQ(car.announced, 1);
+                disconnect();
+                audio_thread_runs();
+                stop();
+            }
+}
+
 /* A car that asks a hundred times a second for an hour */
 static void test_stream_notes(void)
 {
@@ -752,6 +843,7 @@ int main(void)
     test_second_list();
     test_set_cur();
     test_announcement();
+    test_plain();
     test_stream_notes();
     return check_done("iap audio");
 }

@@ -1299,6 +1299,11 @@ struct user_settings
        car given the plain drive): usb_iap2.h */
     int car_mode;
 #endif
+#ifdef HAVE_USB_AUDIO_OUT
+    /* Settings > Connections > USB Audio Out: the iPod a USB audio input to
+       what it is connected to, not a disk (usb.h) */
+    bool usb_audio_out;
+#endif
 #ifdef HAVE_LCD_TINT
     /* Night Mode's Night Shift: while the mode is on, the screen warmer, less
        blue (lcd_set_tint()), by this strength in percent, 10 to 100 by

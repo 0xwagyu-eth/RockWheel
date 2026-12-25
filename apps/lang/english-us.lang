@@ -29536,3 +29536,31 @@
     *: "Animations"
   </voice>
 </phrase>
+<phrase>
+  id: LANG_USB_AUDIO_OUT
+  desc: in Settings > Connections, its last row, On or Off: the iPod plays its music over USB to a speaker or computer that takes a USB audio input
+  user: core
+  <source>
+    *: "USB Audio Out"
+  </source>
+  <dest>
+    *: "USB Audio Out"
+  </dest>
+  <voice>
+    *: "U S B Audio Out"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HINT_USB_AUDIO_OUT
+  desc: the hint under USB Audio Out's row, two lines at most: what it is for, and that a computer can't sync meanwhile. No percent sign
+  user: core
+  <source>
+    *: "Plays over USB to a speaker or computer. Turn it off to sync."
+  </source>
+  <dest>
+    *: "Plays over USB to a speaker or computer. Turn it off to sync."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>

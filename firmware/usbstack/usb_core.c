@@ -55,6 +55,9 @@
 #include "usb_iap.h"
 #include "usb_iap2.h"
 #endif
+#ifdef HAVE_USB_AUDIO_OUT
+#include "usb_audio_out.h"
+#endif
 #include "iap-usb.h"
 #include "usb_acclog.h"
 #include "usb_fallback.h"
@@ -203,10 +206,27 @@ static const struct usb_string_descriptor usb_string_plain_product =
 USB_STRING_INITIALIZER(u"USB Drive");
 #endif
 
+#ifdef HAVE_USB_AUDIO_OUT
+static const struct usb_string_descriptor usb_string_audio_manufacturer =
+USB_STRING_INITIALIZER(u"RockWheel");
+
+static const struct usb_string_descriptor usb_string_audio_product =
+USB_STRING_INITIALIZER(u"iPod Audio");
+#endif
+
 /* a string below USB_STRING_INDEX_MAX, the plain drive's names in place of
-   the iPod's after USB Drive's fallback */
+   the iPod's after USB Drive's fallback, and USB Audio Out's in it */
 static const struct usb_string_descriptor* usb_string_at(int index)
 {
+#ifdef HAVE_USB_AUDIO_OUT
+    if(usb_audio_out_on()) {
+        if(index == USB_STRING_INDEX_MANUFACTURER)
+            return &usb_string_audio_manufacturer;
+        if(index == USB_STRING_INDEX_PRODUCT)
+            return &usb_string_audio_product;
+        return usb_strings[index];
+    }
+#endif
 #ifdef HAVE_USB_FALLBACK
     if(usb_fallback_plain()) {
         if(index == USB_STRING_INDEX_MANUFACTURER)
@@ -340,6 +360,9 @@ static struct usb_class_driver* drivers[USB_NUM_DRIVERS] =
 #endif
 #ifdef USB_ENABLE_IAP
     [USB_DRIVER_IAP] = &usb_cdrv_iap,
+#endif
+#ifdef HAVE_USB_AUDIO_OUT
+    [USB_DRIVER_AUDIO_OUT] = &usb_cdrv_audio_out,
 #endif
 };
 
@@ -535,6 +558,9 @@ void usb_core_init(void)
     if (initialized)
         return;
 
+#ifdef HAVE_USB_AUDIO_OUT
+    usb_drv_full_speed_only(usb_audio_out_on());
+#endif
     usb_drv_init();
 
     /* class driver init functions should be safe to call even if the driver
@@ -947,6 +973,13 @@ static void request_handler_device_get_descriptor(struct usb_ctrlrequest* req, u
             device_descriptor.bcdDevice = usb_fallback_plain()
                                           ? USB_PLAIN_BCD_DEVICE : BCD_DEVICE;
 #endif
+#ifdef HAVE_USB_AUDIO_OUT
+            if(usb_audio_out_on()) {
+                device_descriptor.idVendor = USB_AUDIO_OUT_VENDOR_ID;
+                device_descriptor.idProduct = USB_AUDIO_OUT_PRODUCT_ID;
+                device_descriptor.bcdDevice = USB_AUDIO_OUT_BCD_DEVICE;
+            }
+#endif
             ptr = &device_descriptor;
             size = sizeof(struct usb_device_descriptor);
             break;
@@ -957,6 +990,9 @@ static void request_handler_device_get_descriptor(struct usb_ctrlrequest* req, u
                 logf("invalid config dt index %u", index);
                 break;
             }
+            /* USB Audio Out has no other speed */
+            if(type == USB_DT_OTHER_SPEED_CONFIG && usb_audio_out_on())
+                break;
             int i, max_packet_size;
 
             if(type == USB_DT_CONFIG) {
@@ -968,7 +1004,8 @@ static void request_handler_device_get_descriptor(struct usb_ctrlrequest* req, u
                 config_descriptor.bDescriptorType = USB_DT_OTHER_SPEED_CONFIG;
             }
 #ifdef HAVE_USB_CHARGING_ENABLE
-            if (usb_charging_mode == USB_CHARGING_DISABLE) {
+            if (usb_charging_mode == USB_CHARGING_DISABLE
+                || usb_audio_out_on()) {
                 config_descriptor.bMaxPower = (100+1)/2;
                 usb_charging_current_requested = 100;
             }
@@ -1027,6 +1064,8 @@ static void request_handler_device_get_descriptor(struct usb_ctrlrequest* req, u
             break;
 
         case USB_DT_DEVICE_QUALIFIER:
+            if(usb_audio_out_on())
+                break;
             size = sizeof(struct usb_qualifier_descriptor);
             memcpy(reqdata, &qualifier_descriptor, size);
             ((struct usb_qualifier_descriptor *)reqdata)->bNumConfigurations =
@@ -1776,7 +1815,9 @@ int usb_charging_maxcurrent(void)
 {
     if (usb_adapter_there() && usb_charging_mode != USB_CHARGING_DISABLE)
         return 500;
-    if (!initialized || usb_charging_mode == USB_CHARGING_DISABLE)
+    /* a speaker's port isn't made to charge, whether it asks or not */
+    if (!initialized || usb_charging_mode == USB_CHARGING_DISABLE
+        || usb_audio_out_on())
         return 100;
     if (usb_state == CONFIGURED)
         return usb_charging_current_requested;

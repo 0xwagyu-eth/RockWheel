@@ -20,6 +20,16 @@ For a first install, follow the [installation instructions](../README.md#install
 
 If a car stereo can't see the iPod in **USB Drive** mode, turn off **Charge Only**. For other connection modes, see [Cars and docks](../README.md#cars-docks-and-the-radio-remote).
 
+### USB Audio Out
+
+With **Settings › Connections › USB Audio Out** on, an iPod classic is a stereo USB audio input to whatever it's connected to, as a line-in adapter is. The connected device chooses 32, 44.1 or 48 kHz. Set the volume there: the iPod sends the music at full level. **Effects in Car** decides whether the EQ and effects apply.
+
+- The computer can't see the iPod's disk while it's on. Turn it off to sync; the iPod reconnects by itself.
+- On a Mac, the iPod is **iPod Audio** in **System Settings › Sound › Input**.
+- The iPod draws 100 mA at most, so it charges slowly or not at all.
+- Music plays through the headphones until the connected device starts listening.
+- If a speaker stays silent, `accessory.log` has what it asked for.
+
 ### Startup and interrupted updates
 
 - **Interrupted update.** Reconnect the iPod and choose **Finish the Update** in the app. If the cable came out while the app was writing the bootloader, choose **Continue** so the app can finish or undo the change.
