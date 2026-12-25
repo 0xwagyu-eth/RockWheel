@@ -328,7 +328,7 @@ const struct pcm_sink_caps* pcm_current_sink_caps(void)
     return pcm_sink_caps(pcm_current_sink());
 }
 
-bool pcm_switch_sink(enum pcm_sink_ids sink)
+bool pcm_switch_sink(enum pcm_sink_ids sink, unsigned int samplerate)
 {
     logf("pcm_switch_sink %d to %d", cur_sink, sink);
     if(sink >= PCM_SINK_NUM) {
@@ -373,9 +373,7 @@ bool pcm_switch_sink(enum pcm_sink_ids sink)
 
     /* update sink index */
     cur_sink = sink;
-    /* synchronize frequency */
-    unsigned long cur_sampr = old_sink->caps.samprs[old_sink->pending_freq];
-    pcm_set_frequency(cur_sampr);
+    pcm_set_frequency(samplerate);
     pcm_apply_settings();
     /* when playing, continue playing on new sink */
     if(pcm_playing) {
@@ -444,13 +442,19 @@ void pcm_play_stop(void)
 
 /**/
 
+/* the index of samplerate among a sink's rates, or of its default without it */
+static int sampr_index(enum pcm_sink_ids sink, unsigned int samplerate)
+{
+    const struct pcm_sink_caps* caps = &sinks[sink]->caps;
+    const int index = round_value_to_list32(samplerate, caps->samprs, caps->num_samprs, false);
+    return samplerate == caps->samprs[index] ? index : caps->default_freq;
+}
+
 /* set frequency next frequency used by the audio hardware -
  * what pcm_apply_settings will set */
 void pcm_set_frequency(unsigned int samplerate)
 {
     logf("pcm_set_frequency %u", samplerate);
-
-    int index;
 
 #ifdef CONFIG_SAMPR_TYPES
     unsigned int type = samplerate & SAMPR_TYPE_MASK;
@@ -463,13 +467,12 @@ void pcm_set_frequency(unsigned int samplerate)
     samplerate = pcm_sampr_to_hw_sampr(samplerate, type);
 #endif /* CONFIG_SAMPR_TYPES */
 
-    struct pcm_sink* sink = sinks[cur_sink];
-    index = round_value_to_list32(samplerate, sink->caps.samprs, sink->caps.num_samprs, false);
+    sinks[cur_sink]->pending_freq = sampr_index(cur_sink, samplerate);
+}
 
-    if (samplerate != sink->caps.samprs[index])
-        index = sink->caps.default_freq; /* Invalid = default */
-
-    sink->pending_freq = index;
+unsigned int pcm_sink_frequency(enum pcm_sink_ids sink, unsigned int samplerate)
+{
+    return sinks[sink]->caps.samprs[sampr_index(sink, samplerate)];
 }
 
 /* return last-set frequency */

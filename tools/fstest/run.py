@@ -69,7 +69,7 @@ def export(rev, work):
     if not os.path.isdir(src):
         os.makedirs(src)
         root = sh("git", "-C", HERE, "rev-parse", "--show-toplevel").strip()
-        paths = ["firmware", "apps/settings.c"]
+        paths = ["firmware", "apps/settings.c", "apps/settings.h"]
         if subprocess.run(["git", "-C", root, "cat-file", "-e",
                            rev + ":apps/file_write.c"]).returncode == 0:
             paths += ["apps/file_write.c", "apps/file_write.h"]

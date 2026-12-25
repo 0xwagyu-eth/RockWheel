@@ -133,13 +133,11 @@ static vorbis_info_residue *res_unpack(vorbis_info *vi,oggpack_buffer *opb,
     if(ci->book_param[info->booklist[j]]->maptype==0)goto errout;
     /* The spec requires a partition to hold a whole number of each of its
        books' vectors (residue 2's partition is of the interleaved vector).
-       codebook.c's decoders for residues 1 and 2 rely on this upper-layer
-       guard and don't stop a vector at a partition's end: with any other
-       grouping they write past the partition, at the last one possibly
-       past the channel vectors, and vorbis_book_decodevv_add_2ch_even()'s
-       count wraps and decodes on to the packet's end. A book of dimension
-       0 never fits (vorbis_book_decodevs_add() divides by it). libvorbis
-       and Tremor clip in the decoders instead. */
+       codebook.c's decoders for residues 1 and 2 rely on this guard and
+       don't stop a vector at a partition's end: with any other grouping they
+       write past the partition, possibly past the channel vectors. A book of
+       dimension 0 never fits (vorbis_book_decodevs_add() divides by it).
+       libvorbis and Tremor clip in the decoders instead. */
     {
       int dim=ci->book_param[info->booklist[j]]->dim;
       if(dim<1 || info->grouping%dim)goto errout;

@@ -29,27 +29,21 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Between the parts of iAP2, all of them on one thread: usb_iap.c's
- * worker, "iap usb", without libiap's lock. link.c, control.c and the
- * protocol half of library.c touch no file and wait for nothing; what does
+/* Between the parts of iAP2, all on one thread, usb_iap.c's worker ("iap
+ * usb"), without libiap's lock: link.c (HID reports, link layer, framing),
+ * control.c (the control session, the iPod in an iPhone's place),
+ * library.c (the memory, the library on the database, the player) and
+ * artwork.c (the playing track's cover as a JPEG). link.c, control.c and
+ * library.c's protocol half touch no file and wait for nothing; what does
  * (starting playback) is a job, run after the reports and the tick are
- * answered (iap2_run_jobs()).
- *
- * - link.c: the HID reports, the link layer, the control session's framing;
- * - control.c: the control session's messages, the iPod in an iPhone's
- *   place;
- * - library.c: the memory, the library on the database, the player;
- * - artwork.c: the playing track's cover as a JPEG. */
+ * answered (iap2_run_jobs()). */
 
-/* ---- the memory ---------------------------------------------------------- */
-
-/* The longest packet the iPod sends, a file transfer's piece, if the car
- * takes one so long (its SYN says): a cover's go four times as fast in
- * as many packets a window. The control session's messages stay within
- * IAP2_CONTROL_PACKET, as the library's updates were tested so. And the
- * longest packet the iPod takes, offered in its SYN+ACK: a car's
- * certificate, about 950 bytes, comes in one, and an identification with
- * many languages outgrows that. */
+/* The longest packet the iPod sends, a file transfer's piece, if the car's
+ * SYN takes one so long: a cover goes four times as fast in as many packets
+ * a window. Control messages stay within IAP2_CONTROL_PACKET, as the
+ * library's updates were tested so. IAP2_RX_PACKET, offered in the SYN+ACK,
+ * is the longest the iPod takes: a car's certificate (about 950 bytes) comes
+ * in one, and an identification with many languages outgrows 1024 bytes. */
 #define IAP2_MAX_PACKET     4096
 #define IAP2_CONTROL_PACKET 1024
 #define IAP2_RX_PACKET      8192
@@ -104,11 +98,9 @@ struct mp3entry *iap2_reader_id3(void);
 bool iap2_session_begin(void);
 void iap2_session_end(void);
 
-/* ---- the link layer (link.c), for the control session -------------------- */
-
-/* A message is built in place in the next free packet: start returns where
- * it goes and how much fits, or NULL when the link is down or full; send
- * queues the n bytes built. */
+/* link.c: a message is built in place in the next free packet. start returns
+ * where it goes and how much fits, or NULL when the link is down or full;
+ * send queues the n bytes built. */
 uint8_t *iap2_message_start(size_t *room);
 void iap2_message_send(size_t n);
 /* As those, on the file transfer session, whose packets run to the car's
@@ -126,8 +118,7 @@ bool iap2_link_sent(void);
 bool iap2_link_tick(void);
 bool iap2_link_seen(void);
 
-/* ---- the control session (control.c), for the link layer ----------------- */
-
+/* control.c's entry points, for the link layer */
 void iap2_control_link_up(void);
 void iap2_control_reset(void);
 void iap2_control_receive(const uint8_t *msg, size_t len);
@@ -136,9 +127,7 @@ void iap2_control_file(const uint8_t *data, size_t len);
 void iap2_control_room(void);
 void iap2_control_tick(void);
 
-/* ---- the port (port.c) --------------------------------------------------- */
-
-/* An input report on the HID endpoint: 0, or the driver's error */
+/* port.c: an input report on the HID endpoint; 0, or the driver's error */
 int iap2_port_send(const uint8_t *report, size_t len);
 bool iap2_port_highspeed(void);
 /* a tick in that many ticks, ahead of the next tenth of a second */
@@ -157,10 +146,8 @@ unsigned long iap2_device_id(void);
 void iap2_log_packet(bool out, const uint8_t *p, size_t len);
 void iap2_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 
-/* ---- the library and the player (library.c), for the control session ----- */
-
-/* A track as iAP2 sends it. Its key is persistent: iTunesDB's dbid for a
- * song Finder synced, else a hash of its path (library.c says why). The
+/* library.c: a track as iAP2 sends it. Its key is persistent: iTunesDB's dbid
+ * for a song Finder synced, else a hash of its path (library.c says why). The
  * names are good until the next call; NULL when untagged. */
 struct iap2_track
 {
@@ -197,9 +184,7 @@ uint64_t iap2_lib_list_key(const struct iap2_list *l, uint32_t i);
 /* the playlists' songs, by their database entries */
 #define IAP2_POOL_MAX 4096
 
-/* ---- the table's copy on the disk (copy.c) ------------------------------- */
-
-/* The table as library.c holds it, and as its copy has it: a key by
+/* The table as library.c holds it and its copy (copy.c) has it: a key by
  * database entry, 0 for none; the songs' entries in order[], sorted by key,
  * each key once; the playlists, their songs in pool[], one list after
  * another. */
@@ -275,7 +260,7 @@ void iap2_player_resume(void);
  * start, at the connection's first and after a bus reset that paused it */
 void iap2_player_autoplay(void);
 void iap2_player_seek(uint32_t ms);
-/* the car took or left playback: for the connect guard */
+/* the car identified: the "car connected" state the UI reads (port.c) */
 void iap2_player_identified(void);
 /* the iPod's name, as Finder named it */
 void iap2_player_name(char *buf, size_t size);
@@ -304,8 +289,6 @@ void iap2_art_work(void);
 /* the reader in a step of a car's cover, using the reserved block's cover
  * room and tags: the block is given back only once it isn't (library.c) */
 bool iap2_cover_reading(void);
-
-/* ---- jobs ------------------------------------------------------------------ */
 
 /* Work that waits for playback or the disk, posted by the protocol and run
  * by iap2_run_jobs() (usb_iap2.h); forgotten as the session ends */

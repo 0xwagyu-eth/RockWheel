@@ -5,14 +5,14 @@
 #
 # make_fonts.sh runs it; alone, it needs what that does (a C compiler,
 # FreeType, fontTools). The frequency's digits and its "MHz", in Inter Bold
-# at the em of the radio's mockup (-X 72 makes -p the em in pixels): 76 and 28
-# px on the iPod Video, 52 and 20 on the iPod photo; and the digits at 69 for
-# Classic (7G), as tall as stock 2.0.5's. Each has only what it
-# shows, as 53-Inter-Letters: the digits, the point and a space; M, H, z and
-# a space. The digits are Inter's own, each as wide as it is (-w), as the
-# mockup sets them, a 1 narrower; the frequency is centred, so nothing has to
-# line up. Named after their line height, as the rest; the skins of the
-# radio (*.fms) load them as it opens, never while the music plays.
+# at ems (-X 72 makes -p the em in pixels) of 76 and 28 px on the iPod Video,
+# 52 and 20 on the iPod photo; and the digits at 69 for Classic, as tall as
+# stock 2.0.5's. Each has only what it shows, as 53-Inter-Letters: the
+# digits, the point and a space; M, H, z and a space. The digits are Inter's
+# own, each as wide as it is (-w), a 1 narrower; the frequency is centred, so
+# nothing has to line up. Named after their line height, as the rest; the
+# skins of the radio (*.fms) load them as it opens, never while the music
+# plays.
 set -e
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -50,7 +50,7 @@ d=open(sys.argv[1],"rb").read(); print(struct.unpack_from("<H",d,6)[0])' "$build
 }
 
 radio Digits Digits 76 57   # the Video's frequency
-radio Unit   Unit   28 122  # its "MHz", Classic (7G)'s too
-radio Digits Digits 69 57   # Classic (7G)'s frequency
+radio Unit   Unit   28 122  # its "MHz", Classic's too
+radio Digits Digits 69 57   # Classic's frequency
 radio Digits Digits 52 57   # the photo's
 radio Unit   Unit   20 122

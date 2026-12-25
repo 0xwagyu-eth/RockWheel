@@ -847,15 +847,17 @@ MAKE_MENU(equalizer_menu, ID2P(LANG_EQUALIZER), NULL, Icon_EQ,
         &eq_enable, &eq_graphical, &eq_precut, &gain_menu,
         &advanced_menu, &eq_save, &eq_browse, &eq_reset);
 
-/* The equalizer of the iPod settings: Off and iTunes' presets, as on a stock iPod,
-   each set by selecting it, and the user's own. The gains are iTunes' own, in
-   hundredths of a dB, for bands at 32 Hz to 16 kHz like the default bands here.
+/* The equalizer of the iPod settings: Off and iTunes' presets, as on a stock
+   iPod, each set by selecting it, and the user's own. The gains are iTunes'
+   own, in hundredths of a dB, for bands at 32 Hz to 16 kHz like the default
+   bands here.
 
-   Each preset's precut, in tenths of a dB, is its largest boost after the bands add
-   up, with the DSP's filters, which is more than any one band where they overlap. It's
-   in whole dB, up from that boost, as the volume makes up for it in steps of one: the
-   two are then the same, and a preset is as loud as no EQ while the amplifier has room
-   for it. Less than 0.1 dB over a whole dB is let pass. */
+   Each preset's precut, in tenths of a dB, is its largest boost after the
+   bands add up through the DSP's filters, which exceeds any one band where
+   they overlap. It is in whole dB, rounded up from that boost, as the volume
+   makes up for it in steps of one: the two are then equal, and a preset is as
+   loud as no EQ while the amplifier has room for it. Less than 0.1 dB over a
+   whole dB is let pass. */
 static const struct
 {
     int lang_id;
@@ -909,18 +911,18 @@ static const struct
       { -150, -300, -300, 150, 375, 375, 300, 150, 0, -150 } },
 };
 
-/* The presets for particular earphones that were built in until 2.1.1, ids 1 to
-   6 of the settings' eq_preset: now presets of the user's, written once into
-   /.rockbox/eqs (eq_phones_boot()) and listed, renamed and deleted as any other,
-   a model's several in a folder of its name. From measurements of several of
-   them, against the Harman target of their kind. Few bands, at their own
-   frequencies and the rest off, as each one takes time from the UI. Bands are
-   numbered as the defaults, and q and gain are in tenths. The precut is the
-   files' own, from the curve's peak (eq_files_load()), as for every preset */
+/* The earphone presets built in up to 2.1.1, ids 1 to 6 of the settings'
+   eq_preset: now user presets, written once into /.rockbox/eqs
+   (eq_phones_boot()) and listed, renamed and deleted as any other, a model's
+   several in a folder of its name. Tuned from measurements against the Harman
+   target of their kind. Few bands, at their own frequencies and the rest off,
+   as each one takes time from the UI. Bands are numbered as the defaults, and
+   q and gain are in tenths. The precut is the files' own, from the curve's
+   peak (eq_files_load()), as for every preset. */
 #define EQ_PHONES_BANDS 6
 static const struct
 {
-    int id;             /* eq_preset's, in a setting from before */
+    int id;             /* eq_preset's, in an older setting */
     const char *folder; /* in /.rockbox/eqs, "" for the top */
     const char *name;   /* the file's, without ".cfg", in English in every language */
     struct
@@ -930,7 +932,8 @@ static const struct
     } bands[EQ_PHONES_BANDS];
 } eq_phones[] =
 {
-    /* 7Hz Zero 2: 2 dB too much at 100-250 Hz, and 2 to 5 dB too little at 2.5-6.3 kHz */
+    /* 7Hz Zero 2: 2 dB too much at 100-250 Hz, and 2 to 5 dB too little at
+       2.5-6.3 kHz */
     { 1, "7Hz Zero 2", "7Hz Zero 2",
       { { 2, { EQ_FILTER_PEAK, 170, 10, -25 } },
         { 7, { EQ_FILTER_PEAK, 5000, 10, 40 } } } },
@@ -939,26 +942,25 @@ static const struct
       { { 2, { EQ_FILTER_PEAK, 170, 10, -30 } },
         { 6, { EQ_FILTER_PEAK, 3000, 12, 25 } },
         { 7, { EQ_FILTER_PEAK, 5500, 12, 30 } } } },
-    /* for strings, quiet sounds and cymbals: all of the bass hump gone but not the
-       lowest bass, 2-5 kHz a little ahead, and the dip around 10 kHz filled in.
-       Their peak at 8-8.5 kHz is cut, right after a dip it stands 6 to 10 dB over:
-       with it these made a lot of sibilance. So is some of the one at 12.5-13 kHz,
-       5 dB over the target. */
+    /* for strings, quiet sounds and cymbals: the bass hump gone but not the
+       lowest bass, 2-5 kHz a little ahead, the dip near 10 kHz filled; the
+       sibilant 8-8.5 kHz peak cut, and part of the one at 12.5-13 kHz */
     { 3, "7Hz Zero 2", "7Hz Zero 2 Detail",
       { { 2, { EQ_FILTER_PEAK, 170, 8, -35 } },
         { 5, { EQ_FILTER_PEAK, 4000, 8, 40 } },
         { 6, { EQ_FILTER_PEAK, 8300, 30, -50 } },
         { 7, { EQ_FILTER_PEAK, 10500, 40, 20 } },
         { 8, { EQ_FILTER_PEAK, 12800, 30, -30 } } } },
-    /* the same way, less far, for treble that's too much with the first */
+    /* the same, less far, for treble too much with the first */
     { 4, "7Hz Zero 2", "7Hz Zero 2 Soft",
       { { 2, { EQ_FILTER_PEAK, 170, 10, -20 } },
         { 7, { EQ_FILTER_PEAK, 5000, 10, 25 } } } },
-    /* Koss KPH30i, from 3 measurements against the over-ear target and then by ear: 10 dB
-       too little at 40 Hz, of which more is made up than the target asks, and 3 dB too
-       much at 125-250 Hz, of which half is cut, as all of it sounded dry. A notch of 8 to
-       12 dB at 4-4.5 kHz comes right before a peak at 5 kHz that a single wide band would
-       raise, then dips at 6.3 and 10 kHz. Voices wanted a little more around 3 kHz. */
+    /* Koss KPH30i, from 3 measurements against the over-ear target, then by
+       ear: 10 dB too little at 40 Hz, more than made up; half of the 3 dB
+       excess at 125-250 Hz cut, as all of it sounded dry; the 8-12 dB notch
+       at 4-4.5 kHz filled narrowly, as one wide band would raise the 5 kHz
+       peak after it; the dips at 6.3 and 10 kHz filled too; a little more
+       near 3 kHz for voices */
     { 5, "", "Koss KPH30i",
       { { 0, { EQ_FILTER_LOW_SHELF, 70, 10, 75 } },
         { 2, { EQ_FILTER_PEAK, 190, 11, -15 } },
@@ -966,12 +968,13 @@ static const struct
         { 5, { EQ_FILTER_PEAK, 4200, 40, 50 } },
         { 6, { EQ_FILTER_PEAK, 6300, 20, 35 } },
         { 7, { EQ_FILTER_PEAK, 10400, 40, 40 } } } },
-    /* Sony WH-1000XM4C by cable, switched on, with noise cancelling, from one measurement
-       against the target of its rig and then by ear: 3 to 5 dB too much from 20 to
-       250 Hz, cut further at 125-200 Hz, where it booms, than at 50-100 Hz, so that the
-       bass still punches. 3 dB too little at 2-2.5 kHz, filled for voices and guitars.
-       Sibilance, loudest at 8 kHz, and a peak at 10 kHz are cut only in part: more,
-       or anything off at 4 kHz or above 12 kHz, made the sound closed or dull. */
+    /* Sony WH-1000XM4C by cable, switched on, with noise cancelling, from one
+       measurement against its rig's target, then by ear: 3-5 dB too much at
+       20-250 Hz, cut further at 125-200 Hz, where it booms, than at
+       50-100 Hz, so the bass still punches; 3 dB too little at 2-2.5 kHz,
+       filled for voices and guitars; the sibilance at 8 kHz and the 10 kHz
+       peak cut only in part, as more, or any change at 4 kHz or above
+       12 kHz, made the sound closed or dull */
     { 6, "", "Sony WH-1000XM4C",
       { { 0, { EQ_FILTER_LOW_SHELF, 100, 6, -50 } },
         { 2, { EQ_FILTER_PEAK, 160, 10, -55 } },
@@ -980,7 +983,7 @@ static const struct
         { 8, { EQ_FILTER_PEAK, 10000, 50, -33 } } } },
 };
 
-/* Preset numbers: 0 is off, then iTunes' */
+/* Preset numbers: 0 is off, then iTunes'. */
 static struct eq_band_setting eq_preset_band(int preset, int band)
 {
     struct eq_band_setting setting = eq_defaults[band];
@@ -995,8 +998,8 @@ static int eq_preset_precut(int preset)
     return eq_presets[preset - 1].precut;
 }
 
-/* the id the settings keep for a preset: 101 on for iTunes', which never
-   change, as 1 to 6 were the earphones' (eq_phones) */
+/* The id the settings keep for a preset: from 101 for iTunes', which never
+   change, as 1 to 6 were the earphones' (eq_phones). */
 #define EQ_ITUNES_ID 101
 static int eq_preset_id(int preset)
 {
@@ -1005,7 +1008,7 @@ static int eq_preset_id(int preset)
 
 #define EQ_PRESETS ((int)ARRAYLEN(eq_presets))
 
-/* the preset whose bands the EQ's are, or 0 */
+/* Returns the preset whose bands the EQ's are, or 0. */
 static int eq_preset_of_bands(void)
 {
     for (int preset = 1; preset <= EQ_PRESETS; preset++)
@@ -1029,17 +1032,17 @@ static int eq_preset_of_bands(void)
 }
 
 /* Beyond the built-in presets' ids, those the settings keep for the EQ's own:
-   Custom (global_settings.eq_custom), and the user's preset at eq_preset_file.
-   An older firmware finds no preset of these and keeps the bands config.cfg
-   has, which are the EQ's */
+   Custom (global_settings.eq_custom), and the user's preset at
+   eq_preset_file. An older firmware finds no preset of these and keeps the
+   bands config.cfg has, which are the EQ's. */
 #define EQ_ID_CUSTOM 900
 #define EQ_ID_FILE   901
-/* and their numbers here, after the built-in presets' */
+/* And their numbers here, after the built-in presets'. */
 #define EQ_CUSTOM (EQ_PRESETS + 1)
 #define EQ_FILE   (EQ_PRESETS + 2)
 
-/* the preset the equalizer is set to, or Off (0) if none is: the one kept, or for
-   settings from before that, the one with its bands */
+/* Returns the preset the equalizer is set to, or Off (0) if none is: the one
+   kept, or for older settings, the one with its bands. */
 static int eq_get_preset(void)
 {
     if (!global_settings.eq_enabled)
@@ -1056,12 +1059,12 @@ static int eq_get_preset(void)
     return eq_preset_of_bands();
 }
 
-/* whether eq_take() has had the music decoded again, since it was cleared */
+/* Whether eq_take() has had the music decoded again since it was cleared. */
 static bool eq_sought;
 
-/* The EQ set to these bands and precut, by the id the settings keep and the
+/* Sets the EQ to these bands and precut, by the id the settings keep and the
    user's preset's path: heard at once if that changes the sound, and saved if
-   it changes anything */
+   it changes anything. */
 static void eq_take(const struct eq_band_setting *bands, int precut, int id,
                     const char *file)
 {
@@ -1090,7 +1093,7 @@ static void eq_take(const struct eq_band_setting *bands, int precut, int id,
         settings_save();
 }
 
-/* Off or a built-in preset */
+/* Sets Off or a built-in preset. */
 static void eq_set_preset(int preset)
 {
     if (preset > 0)
@@ -1098,7 +1101,7 @@ static void eq_set_preset(int preset)
         struct eq_band_setting bands[EQ_NUM_BANDS];
         for (int i = 0; i < EQ_NUM_BANDS; i++)
             bands[i] = eq_preset_band(preset, i);
-        /* down by the largest boost, so that loud music doesn't clip */
+        /* down by the largest boost, so loud music does not clip */
         eq_take(bands, eq_preset_precut(preset), eq_preset_id(preset), NULL);
         return;
     }
@@ -1122,7 +1125,7 @@ void eq_set_custom(void)
             EQ_ID_CUSTOM, NULL);
 }
 
-/* Custom made a copy of these, and the EQ set to it */
+/* Makes Custom a copy of these and sets the EQ to it. */
 static void eq_custom_from(const struct eq_band_setting *bands, int precut)
 {
     memmove(global_settings.eq_custom, bands, sizeof(global_settings.eq_custom));
@@ -1138,10 +1141,11 @@ static void eq_custom_from_preset(int preset)
     eq_custom_from(bands, eq_preset_precut(preset));
 }
 
-/* Bands as config.cfg gave them, which anything may have written: a band
-   outside the settings' ranges or that the DSP plays otherwise than the curve
-   shows is the default band, as a preset's file of it would not be taken; the
-   curve's maths overflow far outside them. Whether one was */
+/* Checks bands as config.cfg gave them, which anything may have written: a
+   band outside the settings' ranges, or one the DSP plays otherwise than the
+   curve shows, becomes the default band, as a preset's file of it would not
+   be taken; the curve's maths overflow far outside them. Returns whether one
+   was. */
 static bool eq_bands_check(struct eq_band_setting *bands)
 {
     bool reset = false;
@@ -1156,9 +1160,9 @@ static bool eq_bands_check(struct eq_band_setting *bands)
     return reset;
 }
 
-/* Custom's, and the EQ's own: those an older firmware or a config.cfg of
-   bands alone set, which no preset takes the place of (eq_get_preset()'s 0),
-   were played as they were */
+/* Checks Custom's and the EQ's own: those an older firmware or a config.cfg
+   of bands alone set, which no preset replaces (eq_get_preset()'s 0), play
+   as they were. */
 static void eq_config_check(void)
 {
     if (eq_bands_check(global_settings.eq_custom)
@@ -1172,17 +1176,15 @@ static void eq_config_check(void)
             eq_curve_precut(eq_curve_peak_of(global_settings.eq_band_settings));
 }
 
-/** the earphones' presets, from before **/
-
-/* There once eq_phones_boot() has written them all, or found a file or folder
-   of a name there instead: until then each boot tries again, so that one
+/* Present once eq_phones_boot() has written them all, or found a file or
+   folder of a name there instead: until then each boot tries again, so one
    deleted meanwhile may come back. A file of its own in /.rockbox, not in eqs
    or the settings: neither a settings reset nor deleting eqs brings them
-   back, and an update, whose zip has no such file, leaves it */
+   back, and an update, whose zip has no such file, leaves it. */
 #define EQ_PHONES_MARK ROCKBOX_DIR "/eq-headphones-written"
 static bool eq_phones_done;
-/* this boot's eq_phones_boot() left one unwritten: told once, by the first
-   eq_phones_move() after it */
+/* This boot's eq_phones_boot() left one unwritten: reported once, by the
+   first eq_phones_move() after it. */
 static bool eq_phones_unwritten;
 
 static void eq_phones_bands(int k, struct eq_band_setting *bands)
@@ -1190,14 +1192,14 @@ static void eq_phones_bands(int k, struct eq_band_setting *bands)
     memcpy(bands, eq_defaults, sizeof(eq_defaults));
     for (int i = 0; i < EQ_PHONES_BANDS; i++)
     {
-        /* unused entries are band 0 with gain 0, which is the default anyway */
+        /* unused entries are band 0 with gain 0, the default anyway */
         if (eq_phones[k].bands[i].setting.gain != 0)
             bands[eq_phones[k].bands[i].band] = eq_phones[k].bands[i].setting;
     }
 }
 
-/* member by member: the enum is a byte on ARM, and the padding after it
-   whatever a struct copy left there */
+/* Compares member by member: the enum is a byte on ARM, and the padding after
+   it is whatever a struct copy left there. */
 static bool eq_bands_equal(const struct eq_band_setting *a,
                            const struct eq_band_setting *b)
 {
@@ -1213,7 +1215,7 @@ static bool eq_bands_equal(const struct eq_band_setting *a,
 /* What its .cfg is, its path from /.rockbox/eqs into rel (EQ_PATH_MAX):
    EQ_PHONES_OWN, a preset of its bands, as a boot wrote it; EQ_PHONES_OTHER,
    another preset, as one of the user's; EQ_PHONES_BAD, a file that is no
-   preset; or EQ_PHONES_NONE */
+   preset; or EQ_PHONES_NONE. */
 enum { EQ_PHONES_NONE, EQ_PHONES_BAD, EQ_PHONES_OTHER, EQ_PHONES_OWN };
 static int eq_phones_file(int k, char *rel)
 {
@@ -1250,7 +1252,8 @@ void INIT_ATTR eq_phones_boot(void)
         switch (eq_files_write_new(eq_phones[k].folder, eq_phones[k].name, bands))
         {
             case EQ_NEW_TAKEN:
-                /* unless it's its own, from a boot that didn't get to the mark */
+                /* unless it is its own, from a boot that did not reach the
+                   mark */
                 if (eq_phones_file(k, rel) != EQ_PHONES_OWN)
                     health_note("eq: headphone preset %d not written, a file or "
                                 "folder of its name is there", eq_phones[k].id);
@@ -1274,14 +1277,14 @@ void INIT_ATTR eq_phones_boot(void)
         health_note("eq: headphone presets' mark not written, errno %d", errno);
 }
 
-/* The EQ on one of them by a setting from before: set to its file, if that
-   has its bands, and on. Else Off: for good, eq_preset 0, once the file is
-   another preset or no preset, or they are all in and its file gone; else
+/* Moves the EQ on one of them by an older setting to its file, if that has
+   its bands, and on. Else Off: for good, eq_preset 0, once the file is
+   another preset or no preset, or all are written and its file is gone; else
    until a boot has written it, eq_preset kept, and the boot that has sets it
    to the file and on again. Off with eq_preset 1 to 6 is that wait alone, as
-   2.1.0's lists cleared eq_preset with the EQ (eq_set_preset()): any choice in
-   the lists, Off too, or a settings reset ends the wait, the EQ staying as
-   chosen */
+   2.1.0's lists cleared eq_preset with the EQ (eq_set_preset()): any choice
+   in the lists, Off too, or a settings reset ends the wait, the EQ staying as
+   chosen. */
 static void eq_phones_move(void)
 {
     const int id = global_settings.eq_preset;
@@ -1290,7 +1293,7 @@ static void eq_phones_move(void)
         k++;
     if (k == (int)ARRAYLEN(eq_phones))
         return;
-    /* its path, which the EQ keeps only if it goes over to the file */
+    /* its path, which the EQ keeps only if it moves to the file */
     const int file = eq_phones_file(k, global_settings.eq_preset_file);
     if (file == EQ_PHONES_OWN)
     {
@@ -1337,8 +1340,8 @@ void eq_update_preset(bool read_files)
     }
     if (preset == EQ_FILE)
     {
-        /* as it is in the file now, at boot and after USB, and otherwise as it
-           was chosen; one gone gives Off. One there but not read, or no
+        /* as it is in the file now, at boot and after USB, and otherwise as
+           it was chosen; one gone gives Off. One there but not read, or no
            longer a preset, keeps the EQ at the bands it had, config.cfg's */
         int precut;
         if (!read_files)
@@ -1347,7 +1350,7 @@ void eq_update_preset(bool read_files)
                           global_settings.eq_band_settings, &precut))
         {
             global_settings.eq_precut = precut;
-            /* its name as it's listed, should it now be in other capitals */
+            /* its name as listed, in case its capitals changed */
             const int entry = eq_files_find(global_settings.eq_preset_file);
             if (entry >= 0)
                 eq_files_path(entry, global_settings.eq_preset_file,
@@ -1372,26 +1375,26 @@ void eq_update_preset(bool read_files)
     global_settings.eq_precut = eq_preset_precut(preset);
 }
 
-/* The first list: Off, iTunes' presets as one row, then the user's own, Custom
-   first. Start From in the editor's menu has the same rows without Off and
-   Custom, and copies the one chosen into Custom. The user's presets: the folders
-   of /.rockbox/eqs first, each a list of its own, then the presets, each by
-   name, as Playlists and the files' lists have their folders first */
+/* The first list: Off, iTunes' presets as one row, then the user's own,
+   Custom first. Start From in the editor's menu has the same rows without Off
+   and Custom, and copies the one chosen into Custom. The user's presets: the
+   folders of /.rockbox/eqs first, each a list of its own, then the presets,
+   each by name, as Playlists and the files' lists have their folders first. */
 #define EQ_ITUNES_FIRST 1
 #define EQ_ROW_ITUNES 1
 #define EQ_ROW_CUSTOM 3
 #define EQ_ROW_FIRST_MINE 4
 
 static int eq_current; /* the preset the first list opened with, and chose since */
-/* the user's preset it is, an entry of the table, or -1 (eq_level_build()) */
+/* The user's preset it is, an entry of the table, or -1 (eq_level_build()). */
 static int eq_active = -1;
 
-/* what the rows do: choose the EQ, or copy into Custom (Start From) */
+/* What the rows do: choose the EQ, or copy into Custom (Start From). */
 static enum { EQ_LIST_CHOOSE, EQ_LIST_START } eq_list_mode;
 
-/* A row's name, with a check mark at its end (MENU_CHECK) for the EQ's active
-   preset, in the lists that choose it; Start From's, which copy into Custom,
-   have none */
+/* Returns a row's name, with a check mark at its end (MENU_CHECK) for the
+   EQ's active preset in the lists that choose it; Start From's, which copy
+   into Custom, have none. */
 static char *eq_marked(const char *name, bool active, char *buffer, size_t len)
 {
     if (!active || eq_list_mode != EQ_LIST_CHOOSE)
@@ -1400,17 +1403,17 @@ static char *eq_marked(const char *name, bool active, char *buffer, size_t len)
     return buffer;
 }
 
-/* A row's function's return after a rename or a delete of one of the user's
-   presets: its list closes and opens again on eq_list_again, the row of the one
-   renamed or the nearest to the one deleted, as do_menu() would build it again
-   on the row it was on, now another's */
+/* A row's function's return after a rename or a delete of a user preset: its
+   list closes and reopens on eq_list_again, the row of the one renamed or the
+   nearest to the one deleted, as do_menu() would rebuild it on the row it was
+   on, now another's. */
 #define EQ_LIST_AGAIN 2
 static int eq_list_again = -1;
 
 /* Select held on a row of the user's presets. Only those have a menu of their
-   own: the list's callback turns the hold into Select with this set, so that the
-   row's function runs, which takes it first, and the list is built again after
-   it, as a rename or a delete changes its rows */
+   own: the list's callback turns the hold into Select with this set, so the
+   row's function runs, which takes it first, and the list is rebuilt after
+   it, as a rename or a delete changes its rows. */
 static bool eq_held;
 
 static bool eq_take_held(void)
@@ -1421,9 +1424,9 @@ static bool eq_take_held(void)
 }
 
 /* A preset chosen in the lists: the EQ from now on, heard at once, and the
-   list stays where it is, the cursor on its row, so that presets can be heard
-   one after another; Menu goes back (0, as the menu takes it). From Start
-   From, copied into Custom, back to the editor (1) */
+   list stays, the cursor on its row, so presets can be heard one after
+   another; Menu goes back (0, as the menu takes it). From Start From, copied
+   into Custom, back to the editor (1). */
 static int eq_chosen(const struct eq_band_setting *bands, int precut, int id,
                      const char *file)
 {
@@ -1438,7 +1441,7 @@ static int eq_chosen(const struct eq_band_setting *bands, int precut, int id,
     return 0;
 }
 
-/* the same for Off or a built-in preset */
+/* The same for Off or a built-in preset. */
 static int eq_chosen_preset(int preset)
 {
     if (eq_list_mode == EQ_LIST_START)
@@ -1452,16 +1455,14 @@ static int eq_chosen_preset(int preset)
     return 0;
 }
 
-/** the user's presets in lists of folders **/
-
 /* A level of the lists: the first list's or Start From's rows of the top
-   folder, at base, or a folder's list of its own */
+   folder, at base, or a folder's own list. */
 struct eq_level {
-    int folder;          /* its id, EQ_TOP */
+    int folder;          /* its id, or EQ_TOP */
     int folders, presets;
     int base;            /* the row of its first folder in its list */
 };
-/* each of the two lists' own, as Start From opens over the first one */
+/* Each of the two lists' own, as Start From opens over the first one. */
 static struct eq_nav {
     struct eq_level level[EQ_DEPTH_MAX + 1];
     int depth;           /* the level shown */
@@ -1474,8 +1475,8 @@ static struct eq_nav {
 _Static_assert(ARRAYLEN(eq_navs[0].top) <= MENU_MAX_ROWS,
                "the first list's rows, which do_menu() would cut");
 
-/* the row that ran, as the list had it selected: every folder's row is one
-   item, and every preset's another, as many times as there are rows */
+/* The row that ran, as the list had it selected: every folder's row is one
+   item, and every preset's another, repeated for each row. */
 static int eq_row;
 static int eq_entry_callback(int action, const struct menu_item_ex *this_item,
                              struct gui_synclist *this_list)
@@ -1486,7 +1487,7 @@ static int eq_entry_callback(int action, const struct menu_item_ex *this_item,
     return action;
 }
 
-/* the entry a row of the level shown is, -1 for none */
+/* Returns the entry a row of the shown level is, -1 for none. */
 static int eq_row_entry(int row, bool *folder)
 {
     const struct eq_level *l = &NAV->level[NAV->depth];
@@ -1509,17 +1510,18 @@ static char *eq_entry_name(int selected_item, void *data, char *buffer, size_t l
 
 static int eq_open_folder(void);
 static int eq_choose_entry(void);
-/* a folder's leads on; a preset's sets it, and has no arrow */
+/* A folder's row leads on; a preset's sets it and has no arrow. */
 MENUITEM_FUNCTION_DYNTEXT(eq_folder_row, MENU_FUNC_CHECK_RETVAL, eq_open_folder,
                           eq_entry_name, NULL, NULL, eq_entry_callback, Icon_NOICON);
 MENUITEM_FUNCTION_DYNTEXT(eq_entry_row, MENU_FUNC_CHECK_RETVAL|MENU_EXITAFTERTHISMENU,
                           eq_choose_entry, eq_entry_name, NULL, NULL, eq_entry_callback,
                           Icon_NOICON);
-/* a level's rows: its folders' from the end of the first half, then its
-   presets' */
+/* A level's rows: its folders' from the end of the first half, then its
+   presets'. */
 static const struct menu_item_ex *eq_level_rows[2 * EQ_FILES_MAX];
 
-/* the lists of the user's presets: Select held on a preset's row is its menu */
+/* The lists of the user's presets: Select held on a preset's row is its
+   menu. */
 static int eq_level_callback(int action, const struct menu_item_ex *this_item,
                              struct gui_synclist *this_list)
 {
@@ -1544,7 +1546,8 @@ static void eq_level_count(struct eq_level *l, int folder, int base)
     l->base = base;
 }
 
-/* a folder's list as the table has it now: false if nothing's left in it */
+/* Builds a folder's list as the table has it now; false if nothing is left
+   in it. */
 static bool eq_level_build(struct eq_nav *nav, int depth)
 {
     /* as the table may have changed since: a rename, a delete */
@@ -1594,14 +1597,15 @@ MENUITEM_FUNCTION_DYNTEXT(eq_off_row, MENU_FUNC_CHECK_RETVAL|MENU_EXITAFTERTHISM
 MENUITEM_FUNCTION_DYNTEXT(eq_itunes_row, MENU_FUNC_CHECK_RETVAL, eq_choose_itunes,
                           eq_itunes_row_name, NULL, NULL, NULL, Icon_NOICON);
 MENUITEM_GROUP(eq_mine_group, ID2P(LANG_EQ_MY_PRESETS));
-/* opens the editor: a row that leads on */
+/* Opens the editor: a row that leads on. */
 MENUITEM_FUNCTION_DYNTEXT(eq_custom_row, MENU_FUNC_CHECK_RETVAL, eq_choose_custom,
                           eq_custom_row_name, NULL, NULL, NULL, Icon_NOICON);
 
-/* the first list's or Start From's rows, with the top folder's as it is now */
+/* Builds the first list's or Start From's rows, with the top folder's as it
+   is now. */
 static void eq_top_build(struct eq_nav *nav, bool start)
 {
-    eq_level_build(nav, 0);   /* the rows' items made */
+    eq_level_build(nav, 0);   /* makes the rows' items */
     const struct menu_item_ex **r = nav->top;
     int n = 0;
     if (!start)
@@ -1629,7 +1633,8 @@ static void eq_top_build(struct eq_nav *nav, bool start)
     m->callback_and_desc = &nav->desc[0];
 }
 
-/* the row of the level that leads to the chosen preset, or is it; -1 */
+/* Returns the row of the level that leads to the chosen preset, or is it,
+   or -1. */
 static int eq_chosen_row(const struct eq_nav *nav, int depth)
 {
     if (eq_current != EQ_FILE)
@@ -1644,8 +1649,8 @@ static int eq_chosen_row(const struct eq_nav *nav, int depth)
     return l->base + (folder ? 0 : l->folders) + eq_files_child_pos(entry);
 }
 
-/* after a change in the level's rows: the nearest row to one at pos among its
-   presets, a folder's if none is left */
+/* Returns, after a change in the level's rows, the nearest row to one at pos
+   among its presets, a folder's if none is left. */
 static int eq_nearest_row(const struct eq_level *l, int pos)
 {
     if (l->presets)
@@ -1655,8 +1660,8 @@ static int eq_nearest_row(const struct eq_level *l, int pos)
     return l == &eq_navs[EQ_LIST_CHOOSE].level[0] ? EQ_ROW_CUSTOM : l->base;
 }
 
-/* the level of the depth, its list shown again on the row of the entry at
-   that path or the nearest to pos */
+/* Shows the level of the depth again, on the row of the entry at that path
+   or the nearest to pos. */
 static void eq_again_on(int depth, const char *rel, int pos)
 {
     struct eq_nav *nav = NAV;
@@ -1713,15 +1718,13 @@ static int eq_open_folder(void)
     return ret == GO_TO_PREVIOUS ? 0 : ret;
 }
 
-/** a preset's menu, Select held on its row **/
-
-/* the one whose menu is open, and its name as the menu's title */
+/* The preset whose menu is open, and its name as the menu's title. */
 static int eq_file_at;
 static char eq_file_title[EQ_NAME_MAX];
-/* a name being typed, the folder it's for and the entry it was */
+/* A name being typed, the folder it is for and the entry it was. */
 static char eq_name_buf[EQ_NAME_MAX];
 static int eq_name_folder = EQ_TOP, eq_name_except = -1;
-/* a path, out of the stack */
+/* A path, off the stack. */
 static char eq_path[EQ_PATH_MAX];
 
 static void eq_failed(void)
@@ -1729,7 +1732,7 @@ static void eq_failed(void)
     splash(HZ * 2, ID2P(LANG_FAILED));
 }
 
-/* without the spaces and dots at its start, which would hide its file */
+/* Skips the spaces and dots at its start, which would hide its file. */
 static const char *eq_name_start(const char *name)
 {
     while (*name == ' ' || *name == '.')
@@ -1737,14 +1740,15 @@ static const char *eq_name_start(const char *name)
     return name;
 }
 
-/* as it will be saved */
+/* True if taken, as it will be saved. */
 static bool eq_name_taken(const char *name)
 {
     return eq_files_taken(eq_name_folder, eq_name_start(name), eq_name_except);
 }
 
-/* A name typed with Search's ring, as a playlist's is: 1, 0 if given up, -1 for
-   USB. Taken is asked of it as it will be saved, from its first letter or digit */
+/* Types a name with Search's ring, as a playlist's is: 1, 0 if given up, -1
+   for USB. Taken is asked of it as it will be saved, from its first letter or
+   digit. */
 static int eq_type_name(const char *title, bool (*taken)(const char *name))
 {
     int ret;
@@ -1763,7 +1767,8 @@ static int eq_type_name(const char *title, bool (*taken)(const char *name))
     return ret;
 }
 
-/* a function of a menu, as the menu takes it: closed and back with the slide */
+/* A menu function's return, as the menu takes it: closed and back with the
+   slide. */
 static int eq_menu_result(int ret)
 {
     if (ret < 0)
@@ -1774,8 +1779,8 @@ static int eq_menu_result(int ret)
     return ret;
 }
 
-/* the preset Edit opened, kept apart from eq_path, which Start From in the
-   editor's menu uses as it reads a preset */
+/* The preset Edit opened, kept apart from eq_path, which Start From in the
+   editor's menu uses as it reads a preset. */
 static char eq_edited[EQ_PATH_MAX];
 
 static int eq_file_edit(void)
@@ -1814,8 +1819,8 @@ static int eq_file_rename(void)
         return eq_menu_result(1);
     const bool chosen = eq_get_preset() == EQ_FILE
         && !strcasecmp(global_settings.eq_preset_file, eq_path);
-    /* asked again just before the rename, of the name as it's saved, with the
-       spaces and dots at its start gone */
+    /* asked again just before the rename, of the name as saved, without the
+       spaces and dots at its start */
     if (eq_files_taken(eq_name_folder, eq_name_buf, at))
     {
         splash(HZ, ID2P(LANG_NAME_TAKEN));
@@ -1876,8 +1881,8 @@ MENUITEM_FUNCTION(eq_file_delete_row, MENU_FUNC_CHECK_RETVAL|MENU_EXITAFTERTHISM
 MAKE_MENU(eq_file_menu, eq_file_title, NULL, Icon_NOICON,
           &eq_file_edit_row, &eq_file_rename_row, &eq_file_delete_row);
 
-/* a preset's row: set it, its menu for Select held, copied into Custom from
-   Start From. Its bands are read from its file now */
+/* A preset's row: sets it, its menu for Select held, copied into Custom from
+   Start From. Its bands are read from its file now. */
 static int eq_choose_entry(void)
 {
     bool folder;
@@ -1909,9 +1914,7 @@ static int eq_choose_entry(void)
     return eq_chosen(bands, precut, EQ_ID_FILE, eq_path);
 }
 
-/** the other rows **/
-
-/* the list of some presets that's on the screen */
+/* The list of some presets that is on the screen. */
 static int eq_list_first;
 static const unsigned char **eq_list_names;
 static bool eq_list_chosen;
@@ -1925,8 +1928,8 @@ static const char *eq_list_name(int selected_item, void *data, char *buffer,
 }
 
 /* Select, or held, chooses as in the first list (eq_chosen_preset()): the
-   list stays, on its row, or from Start From it closes, back to the editor.
-   Play held goes on to Now Playing, as in the first list (do_menu()) */
+   list stays on its row, or from Start From it closes, back to the editor.
+   Play held goes on to Now Playing, as in the first list (do_menu()). */
 static int eq_list_action(int action, struct gui_synclist *lists)
 {
     /* its rows drawn as a menu's, for the check mark (simplelist_show_list()
@@ -1947,9 +1950,9 @@ static int eq_list_action(int action, struct gui_synclist *lists)
 }
 
 /* A list of some presets, its own: 1 if one was copied into Custom from Start
-   From, GO_TO_PREVIOUS_MUSIC for Now Playing (Play held, or Play with no music
-   loaded, which otherwise pauses or plays on), MENU_ATTACHED_USB, else 0 for
-   Menu, back to the first list with the EQ as it was last chosen */
+   From, GO_TO_PREVIOUS_MUSIC for Now Playing (Play held, or Play with no
+   music loaded, which otherwise pauses or plays on), MENU_ATTACHED_USB, else
+   0 for Menu, back to the first list with the EQ as last chosen. */
 static int eq_choose_from(int lang_id, int first, int count, const unsigned char **names)
 {
     struct simplelist_info info;
@@ -1987,7 +1990,7 @@ static int eq_choose_itunes(void)
     return eq_choose_from(LANG_EQ_GENERAL, EQ_ITUNES_FIRST, ARRAYLEN(names), names);
 }
 
-/* Custom, the EQ from now on, in the editor; back to the list after it */
+/* Custom, the EQ from now on, in the editor; back to the list after it. */
 static int eq_choose_custom(void)
 {
     if (eq_take_held())
@@ -2013,10 +2016,8 @@ static char *eq_itunes_row_name(int selected_item, void *data,
     return buffer;
 }
 
-/** the editor's menu, Select held in it **/
-
-/* Custom kept as a preset of the user's at the top: a free "Preset N" offered;
-   a name taken asks whether to replace that one */
+/* Keeps Custom as a user preset at the top: a free "Preset N" offered; a name
+   taken asks whether to replace that one. */
 static int eq_save_custom(void)
 {
     eq_name_folder = EQ_TOP;
@@ -2059,7 +2060,7 @@ MENUITEM_FUNCTION(eq_save_row, MENU_FUNC_CHECK_RETVAL|MENU_EXITAFTERTHISMENU,
                   ID2P(LANG_EQ_SAVE_PRESET_DOTS), eq_save_custom, NULL, Icon_NOICON);
 MENUITEM_FUNCTION(eq_flat_row, MENU_FUNC_CHECK_RETVAL|MENU_EXITAFTERTHISMENU,
                   ID2P(LANG_EQ_RESET_FLAT), eq_reset_custom, NULL, Icon_NOICON);
-/* Start From: Start From's list of the user's presets, built as it opens */
+/* Start From: its list of the user's presets, built as it opens. */
 MAKE_MENU(eq_editor_menu_list, ID2P(LANG_EQ_CUSTOM), NULL, Icon_EQ,
           &eq_save_row, &eq_navs[EQ_LIST_START].menu[0], &eq_flat_row);
 
@@ -2117,7 +2118,7 @@ static int eq_choose_preset(void)
     return ret == GO_TO_PREVIOUS_MUSIC ? ret : 0;
 }
 
-/* the name of the preset, Off, or NULL if on and set to none */
+/* Returns the preset's name, Off, or NULL if on and set to none. */
 static char *eq_setting_name(void)
 {
     static char shown[EQ_NAME_MAX];
@@ -2134,7 +2135,7 @@ static char *eq_setting_name(void)
     return str(!preset ? LANG_OFF : eq_presets[preset - 1].lang_id);
 }
 
-/* in the settings list, and on the Control Center's page 2 */
+/* In the settings list, and on the Control Center's page 2. */
 static char *eq_row_name(int selected_item, void *data,
                          char *buffer, size_t buffer_len)
 {
@@ -2146,6 +2147,6 @@ static char *eq_row_name(int selected_item, void *data,
     return buffer;
 }
 
-/* Play held in its lists goes on to Now Playing (eq_choose_preset()) */
+/* Play held in its lists goes on to Now Playing (eq_choose_preset()). */
 MENUITEM_FUNCTION_DYNTEXT(ipod_eq_row, MENU_FUNC_CHECK_RETVAL, eq_choose_preset,
                           eq_row_name, NULL, NULL, lowlatency_callback, Icon_EQ);

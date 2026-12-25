@@ -70,8 +70,8 @@ struct menu_func {
 #define MENU_FUNC_OPENS_SCREEN 0x200 /* stays open with MENU_EXITAFTERTHISMENU, \
                                         but still leads to more */
 
-/* the rows one menu shows at most, the rest not: the EQ's lists have as many
-   as 256 of the user's presets in one, beside their own few rows */
+/* The rows one menu shows at most, the rest not: the EQ's lists have as many
+   as 256 of the user's presets in one, beside their own few rows. */
 #define MENU_MAX_ROWS 272
 #define MENU_COUNT_MASK 0xFFF
 #define MENU_COUNT_SHIFT 12
@@ -139,8 +139,9 @@ void do_setting_screen(const struct settings_list *setting, const char * title,
                      This is always set, even if the menu was cancelled.
                      If NULL it is ignored and the firs item starts selected
 */
-/* The row of the main menu that's selected, as far as it has a panel of its own beside
-   it. These numbers are also the order of the options of %LS in a skin. */
+/* The row of the main menu that's selected, as far as it has a panel of its
+   own beside it. These numbers are also the order of %LS's options in a
+   skin. */
 enum menu_panel {
     MENU_PANEL_SETTINGS = 1,
     MENU_PANEL_EXTRAS,
@@ -153,25 +154,26 @@ enum menu_panel {
     MENU_PANEL_NONE,
 };
 enum menu_panel menu_selected_panel(void);
-/* For a screen that isn't a menu and keeps a row's panel beside it, as Photos'
-   own menu: the theme has it when it's next drawn, and it isn't drawn here.
+/* For a screen that isn't a menu and keeps a row's panel beside it, as
+   Photos' own menu: the theme has it when it's next drawn, not here. Set
    MENU_PANEL_NONE after it, as a menu leaves it. */
 void menu_set_selected_panel(enum menu_panel panel);
-/* Whether a screen is taking the whole width, with nothing of the theme beside it */
+/* Whether a screen is taking the whole width, with nothing of the theme
+   beside it. */
 bool menu_wide(void);
 #ifdef HAVE_CAR_SETTING
-/* a value of Car's, its hint (menu.c) */
+/* Returns the hint of a value of Car's. */
 const char *car_value_hint(int value);
 #endif
-/* a value of Shuffle's, its hint (menu.c) */
+/* Returns the hint of a value of Shuffle's. */
 const char *shuffle_value_hint(int value);
 #ifdef HAVE_USB_ASK
-/* a value of USB's, its hint (menu.c) */
+/* Returns the hint of a value of USB's. */
 const char *usb_value_hint(int value);
 #endif
-/* and as the theme lays it out (%LW, a wide backdrop): every screen in a
-   theme without the pane (UI_METRIC_NO_PANE); on the iPod photo the main
-   menu too with Cover Beside Menu off */
+/* Whether the theme lays the screen out wide (%LW, a wide backdrop): every
+   screen in a theme without the pane (UI_METRIC_NO_PANE), and with
+   UI_MAIN_MENU_PANE the main menu too while Cover Beside Menu is off. */
 bool menu_theme_wide(void);
 /* the screen (GO_TO_...) a row of the menu shown leads to, -1 if it is of
    another kind */
@@ -182,55 +184,58 @@ bool menu_home(void);
    skin's "home" viewport from then on, where it has one */
 bool menu_set_home(bool on);
 void menu_set_wide(bool wide);
-/* the same, the theme drawn so when it next is: for Now Playing next, which
-   has the screen without it. Drawn at once, it took 110-230 ms then. */
+/* The same, the theme drawn so when it next is: for Now Playing next, which
+   has the screen without it, so the theme isn't drawn once more for nothing. */
 void menu_set_wide_later(bool wide);
 void menu_draw_value_line(struct list_putlineinfo_t *info);
-/* the same, the value beside the name drawn as a setting's whatever the
-   list, in the theme's colour for them, or the text's where that is no
-   colour beside the grey, and on a bar of colour in the name's; or else grey
-   as another value: a smart playlist's conditions, set and at their
-   defaults (smart_editor.c) */
+/* The same, with the value beside the name drawn as a setting's whatever the
+   list (in the theme's colour for them, or the text's where that is no colour
+   beside the grey, and on a bar of colour in the name's), or else grey as
+   another value, as for a smart playlist's conditions, set and at their
+   defaults (smart_editor.c). */
 void menu_draw_value_line_as(struct list_putlineinfo_t *info, bool setting);
-/* the colour of a value under its name in Settings' rows of two lines, not
-   selected: grey; in the lists of settings, Settings' own and those of the
-   menu over Now Playing, the theme's for them (ui_theme_settings_value()). A
-   value beside its name goes by row_is_setting() (menu_draw_value_line()) */
+/* Returns the colour of a value under its name in Settings' rows of two
+   lines, not selected: grey, but in the lists of settings, Settings' own and
+   those of the menu over Now Playing, the theme's for them
+   (ui_theme_settings_value()). A value beside its name goes by
+   row_is_setting() (menu_draw_value_line()). */
 unsigned menu_value_colour(const struct gui_synclist *list);
-/* in a row's text for that, before a lighter text drawn right after the
-   name, as an album's artist in Search's list */
+/* In a row's text, before a lighter text drawn right after the name, as an
+   album's artist in Search's list. */
 #define MENU_LIGHT_SEP '\x1f'
-/* before a row's value that is one of On and Off and changes in place: a
-   theme with switches draws one for it, another the text after it */
+/* Before a row's value that is one of On and Off and changes in place: a
+   theme with switches draws one for it, another the text after it. */
 #define MENU_SWITCH_OFF '\x1d'
 #define MENU_SWITCH_ON  '\x1e'
 #define MENU_SWITCH(on) ((on) ? MENU_SWITCH_ON : MENU_SWITCH_OFF)
-/* a row's value: a check mark at its end, for the one chosen among the rows,
-   as the EQ's active preset; the themes' fonts have no ✓, so it's drawn */
+/* A row's value: a check mark at its end, for the one chosen among the rows,
+   as the EQ's active preset; the themes' fonts have no ✓, so it's drawn. */
 #define MENU_CHECK      '\x1c'
-/* From a screen a menu has opened: Menu has been held, so leave for the main menu */
+/* From a screen a menu has opened: Menu has been held, so leave for the main
+   menu. */
 void menu_request_root(void);
-/* Whether Settings is open: the outermost menu open is it, and whatever is
+/* Whether Settings is open: it is the outermost menu open, and whatever is
    made now is in its tree, its folders' lists and the lists of values opened
-   from them */
+   from them. */
 bool menu_in_settings(void);
-/* Whether the menu over Now Playing is open, as menu_in_settings(), and
-   none of the screens its rows open (menu_now_playing_away()) is */
+/* Whether the menu over Now Playing is open, as menu_in_settings(), and none
+   of the screens its rows open (menu_now_playing_away()) is. */
 bool menu_in_now_playing(void);
-/* a screen a row of the menu over Now Playing opens over it, as Chapters,
+/* A screen a row of the menu over Now Playing opens over it, as Chapters,
    Add to Playlist's catalogue or a hotkey's, opened (true) and closed
-   (false): its own menus aren't that menu's */
+   (false): its own menus aren't that menu's. */
 void menu_now_playing_away(bool away);
-/* The Control Center's lists, opened inside another list's get_action()
-   (control_center.c): what this file keeps of the lists open (the rows the
-   list on the screen shows, the tree, the menu over Now Playing's, the
-   panel) kept aside, and no list open, until it's given back. One at a
-   time */
+/* For the Control Center's lists, opened inside another list's get_action()
+   (control_center.c): keeps aside what this file keeps of the lists open
+   (the rows the list on the screen shows, the tree, the menu over Now
+   Playing's, the panel), with no list open, until it's given back. A row
+   whose function was running isn't opened again meanwhile: do_menu() gives
+   GO_TO_ROOT. One at a time. */
 void menu_state_save(void);
 void menu_state_restore(void);
 struct gui_synclist;
-/* the item of its menu the row selected in a list of do_menu()'s is: its
-   index in the menu, its hidden rows counted */
+/* Returns the item of its menu that the row selected in a list of
+   do_menu()'s is: its index in the menu, its hidden rows counted. */
 int menu_selected_row(struct gui_synclist *lists);
 int do_menu(const struct menu_item_ex *menu, int *start_selected,
             struct viewport parent[NB_SCREENS], bool hide_theme);
@@ -364,7 +369,7 @@ int do_menu(const struct menu_item_ex *menu, int *start_selected,
 /* As above, except the text is dynamic: a folder whose row shows a value
    beside its name, as Settings' Backlight ("Backlight\t10 s"); it opens and
    closes with a slide as any folder. text_callback gets -1 for the folder's
-   title, which is its name alone */
+   title, which is its name alone. */
 #define MAKE_MENU_DYNTEXT( name, text_callback, callback, icon, ... )          \
     static const struct menu_item_ex *name##_[]  = {__VA_ARGS__};              \
     static const struct menu_get_name_and_icon name##__ =                      \

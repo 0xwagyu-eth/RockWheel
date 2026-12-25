@@ -173,13 +173,8 @@
 #define CURRENT_MAX_DRAW  500
 /* The battery's current as the level shown models it, the 4G measuring
    none, in mA: awake dark (playing), lit, and added at 80 MHz. About 0.85 of
-   the currents estimated, 50, 70 and 30, from no measurement of the 4G's.
-   With Battery Capacity set to the battery's, a part of the load's sag is
-   left in rather than a level read high; left at the default under a large
-   replacement, the resistance taken from it is 1.5 to 2 times the
-   battery's, and the level reads up to about 5 to 7 % high in use
-   (powermgmt.c, level_current(), level_r_mohm()). PROVISIONAL, as the
-   estimates are */
+   the currents estimated, 50, 70 and 30, from no measurement of the 4G's
+   (powermgmt.c, level_current()). PROVISIONAL, as the estimates are */
 #define LEVEL_COMP_DARK_MA  42
 #define LEVEL_COMP_LIT_MA   60
 #define LEVEL_COMP_BOOST_MA 25
@@ -224,6 +219,44 @@
 #define USB_PRODUCT_ID 0x1203
 #define HAVE_USB_HID_MOUSE
 
+#if !defined(SIMULATOR) && !defined(BOOTLOADER)
+/* The USB controller, its PHY and the memory bus are set up as in Apple's
+   firmware for the 4G (3.1.1). A switch without a comment is described in
+   ipodvideo.h. */
+#define USB_KEEP_XMB_RAM_CFG
+#define USB_ONE_TD_PER_PRIME
+#define USB_READ_IN_IRAM
+/* the two halves take all the internal RAM above the core's */
+#define USB_READ_BUFFER_SIZE (1024*24)
+#define USB_WRITE_IN_IRAM
+#define USB_KEEP_7000002C
+#define USB_CLEAR_HALT_ENDS_TRANSFER
+#define USB_ERROR_ENDS_TRANSFER
+#define USB_HALT_SHORT_DATA
+#define USB_CBW_AFTER_CSW
+#define USB_OVERLAP_FROM (128*512)
+#define USB_BULK_RESET_WAIT
+#define USB_DISK_IN_FROM_TOP
+#define USB_NO_INT_THRESHOLD
+#define USB_WORK_IN_THREAD
+#define USB_SESSION_END_INT
+#define USB_KEEP_SETUP_AT_RESET
+#define USB_FLUSH_ALL_AGAIN
+#define USB_APPLE_POWER_ORDER
+/* the PHY gets its two pulses, and its trim after each reset of the
+   controller, on this PP5020 too; Apple's firmware for the other PP iPods
+   does that on a PP5022 alone (usb-fw-pp502x.c, usb-drv-arc.c). Needs
+   USB_APPLE_POWER_ORDER */
+#define USB_PHY_TRIM_ALWAYS
+/* the chip's supply DCDC1 is a step higher while USB's clocks are on
+   (usb-fw-pp502x.c). Needs USB_APPLE_POWER_ORDER */
+#define USB_RAISES_DCDC1
+#define USB_SILENT_RECONNECT
+#define USB_PIN_STEADY (2*HZ/5)
+#define USB_LOOKS_FOR_ADAPTER
+#define USB_LOGS_PLUGS
+#endif
+
 /* Define this if you have adjustable CPU frequency */
 #define HAVE_ADJUSTABLE_CPU_FREQ
 
@@ -231,6 +264,17 @@
 #define HAVE_WHEEL_POSITION
 
 #define HAVE_HARDWARE_CLICK
+
+#ifndef BOOTLOADER
+/* 19 thread slots with the 17, the most in use at once. 14 threads are made
+   at boot: main, the second core's, backlight, storage, USB, USB driver,
+   scroll, power, database, audio, buffering, codec, playlist, serial iAP. 5
+   come on demand: MP3's on the second core, a voice file's, the iAP worker of
+   a car or dock over USB, the dircache's while it builds, a resident
+   plugin's. A thread that can't be made costs MP3 its second core or a car
+   its iAP */
+#define TARGET_EXTRA_THREADS 2
+#endif
 
 #define BOOTFILE_EXT "ipod"
 #define BOOTFILE "rockbox." BOOTFILE_EXT
@@ -244,11 +288,13 @@
 // #define IRAM_LCDFRAMEBUFFER IBSS_ATTR /* put the lcd frame buffer in IRAM */
 
 
-/* DMA is used only for reading on PP502x because although reads are ~8x faster
- * writes appear to be ~25% slower.
- */
+/* reads and writes by DMA, as in Apple's firmware */
 #ifndef BOOTLOADER
 #define HAVE_ATA_DMA
+/* bits 16-18 of the disk's DMA control (ata-pp5020.c), from Apple's 3.1.1 */
+#define ATA_DMA_RANGE 5
+/* a hard disk is written by DMA too, not flash alone */
+#define ATA_DMA_WRITES_ANY_DISK
 #endif
 
 /* Define this, if you can switch on/off the lineout */

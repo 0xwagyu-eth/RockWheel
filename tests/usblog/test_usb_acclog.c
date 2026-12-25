@@ -65,9 +65,7 @@ bool valid_time(const struct tm *tm)
 
 const char rbversion[] = "test";
 
-static bool verbose; /* the logs written, printed */
-
-/* ---- the host's side ----------------------------------------------------- */
+static bool verbose; /* print the logs written */
 
 enum { ACK, STALL, DATA, NONE };
 
@@ -87,7 +85,7 @@ static void request(uint8_t type, uint8_t req, uint16_t value, uint16_t index,
 }
 
 /* What every host asks: the device, the configurations, the strings 0 to 3
- * (answered, so not kept), then the configuration it chooses */
+ * (answered, so not kept), then the configuration it chooses. */
 static void enumerate(int config)
 {
     static const uint8_t device[18] = {0x12, 0x01};
@@ -100,8 +98,6 @@ static void enumerate(int config)
     request(0x00, 0x09, config, 0, 0, ACK, NULL, 0);
 }
 
-/* ---- the log ------------------------------------------------------------- */
-
 /* the iPod's path, which file.h's remove() takes, and the host's */
 #define LOG_FILE ROCKBOX_DIR "/accessory.log"
 static char log_path[MAX_PATH * 2];
@@ -112,7 +108,7 @@ static bool log_exists(void)
     return stat(log_path, &st) == 0;
 }
 
-/* the file's text, "" if there is none */
+/* Returns the file's text, "" if there is none. */
 static const char *log_text(void)
 {
     static char text[16384];
@@ -134,11 +130,10 @@ static int count_of(const char *text, const char *what)
     return n;
 }
 
-/* ---- the cases ----------------------------------------------------------- */
-
 /* A Mac syncing, or a Linux computer with apple-mfi-fastcharge: 0x40, the
- * strings 0 to 3, configuration 1. Its notes are dropped, no file. Windows
- * asks for the string 0xEE too, which is noted, and still marks nothing. */
+ * strings 0 to 3, configuration 1. Its notes are dropped, and there is no
+ * file. Windows asks for the string 0xEE too, which is noted, and still marks
+ * nothing. */
 static void computer(void)
 {
     enumerate(1);
@@ -148,7 +143,7 @@ static void computer(void)
             12);
     acclog_flush();
     CHECK(!log_exists());
-    /* the cable out: the repeats noted, still nothing to write */
+    /* The cable out notes the repeats, and there is still nothing to write. */
     usb_acclog_ended();
     acclog_flush();
     CHECK(!log_exists());
@@ -177,7 +172,7 @@ static void car(void)
     CHECK_EQ(count_of(t, "usb setup 80 06 v=0304 i=0409 l=255: 38 bytes 26 03 69 00 50 00 6f 00\n"), 1);
     CHECK_EQ(count_of(t, "usb setup 80 06 v=0f00 i=0000 l=5: STALL"), 1);
     CHECK_EQ(count_of(t, "usb setup 40 51 v=0001 i=0000 l=0: STALL"), 1);
-    /* the strings 0 to 3 and the answered standard requests not at all */
+    /* the strings 0 to 3 and the answered standard requests: not at all */
     CHECK_EQ(count_of(t, "v=0303"), 0);
     CHECK_EQ(count_of(t, "usb setup 00 09"), 0);
     if (check_failed || verbose)
@@ -185,7 +180,7 @@ static void car(void)
 }
 
 /* A car that asks for nothing but a vendor request other than 0x40, never
- * taking configuration 2: that marks the log too */
+ * taking configuration 2, marks the log too. */
 static void vendor_only(void)
 {
     remove(LOG_FILE);
@@ -197,7 +192,7 @@ static void vendor_only(void)
     usb_acclog_ended();
 }
 
-/* At most eight distinct requests noted a connection, the rest counted */
+/* At most eight distinct requests are noted a connection, the rest counted. */
 static void bounded(void)
 {
     remove(LOG_FILE);
@@ -211,9 +206,9 @@ static void bounded(void)
     CHECK_EQ(count_of(t, "usb setup: 4 more requests, not noted"), 1);
 }
 
-/* A SET_REPORT too long for the stack, refused in the interrupt handler:
- * counted there and marked, noted by the USB thread at its next event; a
- * flush between them takes the mark, and the note marks the log again */
+/* A SET_REPORT too long for the stack, refused in the interrupt handler, is
+ * counted there and marked, and noted by the USB thread at its next event; a
+ * flush between them takes the mark, and the note marks the log again. */
 static void too_long(void)
 {
     remove(LOG_FILE);
@@ -239,9 +234,9 @@ static void too_long(void)
         fputs(t, stdout);
 }
 
-/* A car that marked the log, then took the disk: the flush at the
- * handover writes and takes the mark; what the car asks after it marks the
- * log again, and is written at the next flush */
+/* A car that marked the log, then took the disk: the flush at the handover
+ * writes and takes the mark; what the car asks after it marks the log again,
+ * and is written at the next flush. */
 static void after_handover(void)
 {
     remove(LOG_FILE);
@@ -261,9 +256,9 @@ static void after_handover(void)
         fputs(t, stdout);
 }
 
-/* A computer after a car, the cable out between: the car's log is written
- * at the computer's connection, the computer's notes with it, and the next
- * computer's alone are not */
+/* A computer after a car, the cable out between: the car's log is written at
+ * the computer's connection, the computer's notes with it, and the next
+ * computer's alone are not. */
 static void computer_after_car(void)
 {
     remove(LOG_FILE);

@@ -56,23 +56,23 @@
 #include "macros.h"
 #include "platform.h"
 
-/* All of this runs on the USB iAP's worker thread (usb_iap.c), the
- * accessory's requests one at a time under the context's lock, but for
- * iap_usb_resume_ui(), on the UI thread, which shares only the resume flags
- * with it. Its memory is static: nothing is allocated as an accessory
- * connects or browses, which it may do while music plays. */
+/* All of this runs on the USB iAP's worker thread (usb_iap.c), one
+ * accessory request at a time under the context's lock, except
+ * iap_usb_resume_ui(), which runs on the UI thread and shares only the
+ * resume flags. Its memory is static: nothing is allocated as an accessory
+ * connects or browses, which may be while music plays. */
 
 extern bool iap_initialized; /* usb_iap.c: the session is live */
 
-/* the play and selection commands of an accessory that has just identified
+/* An accessory's play and selection commands just after it identifies
  * resume the music where it was rather than replace it: cars send Play, or
- * select a song, as they connect */
+ * select a song, as they connect. */
 #define PLAY_GUARD      (6 * HZ)
 /* a PlayControl waiting for the music to start is answered by then */
 #define PENDING_TIMEOUT (5 * HZ)
-/* a stream of records' search let go once the accessory stops reading, and
- * held at most this long before it is let go and opened again at the same
- * place, so a commit or a power-off waiting on it gets in */
+/* A record stream's search is let go once the accessory stops reading
+ * (CURSOR_IDLE), and after at most CURSOR_MAX_AGE it is let go and opened
+ * again at the same place, so a commit or a power-off waiting on it gets in. */
 #define CURSOR_IDLE     (HZ)
 #define CURSOR_MAX_AGE  (HZ)
 /* songs queued from a selection, and from all of the songs */
@@ -274,11 +274,10 @@ static void cursor_close(void) {
     }
 }
 
-/* the database a kept list was read from: its commit; the changes that
- * make lists again without one, a song's Delete among them
- * (tagcache_states_generation()); and whether it was in memory, as the
- * lists are of the kinds and names' marks it has there, which its load
- * brings without either of the others */
+/* The database a kept list was read from: its commit; its changes that make
+ * no commit, a song's Delete among them (tagcache_states_generation()); and
+ * whether it was in memory, as the kinds and name marks the lists use live
+ * there and its load changes neither of the others. */
 struct db_stamp {
     int  commitid;
     long states;
@@ -547,10 +546,9 @@ static int32_t pass_song(uint32_t k) {
     return -1;
 }
 
-/* db_query() of a list read in passes (pass): its record target's song
- * found in the marks, marked again from the list's start or on from them
- * as it needs, and the name it gives read by a walk of each song's, which
- * a stream keeps as the cursor its next record goes on from */
+/* db_query() for a list read in passes: finds record target's song in the
+ * marks, marking again from the list's start or onward as needed, and reads
+ * its name by a walk of the songs, which a stream keeps as its cursor. */
 static int pass_query(const struct IAPDBSelection* sel, int tag, int kind, int32_t target, uint32_t* out_count, char* out_name,
                       size_t out_name_size, int32_t* out_seek, bool stream, const struct db_stamp* stamp, long since) {
     if(!pass_known(sel, tag, kind)) {
@@ -1583,11 +1581,10 @@ static uint32_t ahead_place(uint32_t start) {
 }
 #endif
 
-/* the catalogue's playlist pl_idx queued from its file and played from its
- * song start, the file's own order: not the file played itself, whose load
- * shows a splash on a long one and takes memory from playback. From its
- * index, in the order its file will have, if that is ahead of it
- * (plcur_open()). */
+/* Queues the catalogue's playlist pl_idx from its file, in the file's order,
+ * and plays from song start; playing the file itself would show a splash for
+ * a long one and take memory from playback. Reads its index instead when
+ * that is ahead of the file (plcur_open()). */
 static bool play_playlist_file(struct Platform* plt, uint32_t pl_idx, uint32_t start) {
     static struct pl_add d;
     plcur_close();
@@ -1825,9 +1822,9 @@ void iap_platform_run_job(void) {
             ok = skip_playlist_catalog(job_plt, j.arg);
             break;
         case JOB_REORDER:
-            /* not a list in that order already, Except Albums restored on
-             * one it shuffled by songs, say, nor a show's or a book's own
-             * but to sort it, as the iPod's own Shuffle row */
+            /* Not for a list in that order already (Except Albums restored
+             * on one shuffled by songs, say), nor for a show's or a book's
+             * own list except to sort it, as the iPod's own Shuffle row. */
             playlist_reorder_asked(j.arg, false);
             break;
         case JOB_NONE:
@@ -2237,6 +2234,16 @@ IAPBool iap_platform_on_acc_samprs_received(struct IAPContext* iap_ctx, struct I
     iap_audio_configure_samprs(mask);
     check_act(mixer_switch_sink(PCM_SINK_IAP), return false);
     return iap_true;
+}
+
+/* the ack itself is logged by iap_platform_log_packet() */
+void iap_platform_on_audio_attrs_ack(struct IAPContext* iap_ctx, int status) {
+    (void)iap_ctx;
+    if(status < 0) {
+        acclog_note("iap: no ack of the rate announced");
+    } else if(status != IAPAckStatus_Success) {
+        acclog_note("iap: the rate announced refused, status %d", status);
+    }
 }
 
 /* ---- the extended interface's database ----------------------------- */

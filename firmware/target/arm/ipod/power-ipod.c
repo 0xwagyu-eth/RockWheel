@@ -28,6 +28,9 @@
 #include "usb.h"
 #include "lcd.h"
 #include "string.h"
+#ifdef HAVE_ACCESSORY_SUPPLY_SLEEP
+#include "powermgmt.h"
+#endif
 #ifdef HAVE_USB_CHARGING_ENABLE
 #include "usb_core.h"   /* for usb_charging_maxcurrent_change */
 #endif
@@ -183,6 +186,12 @@ void power_off(void)
     memset((void*)0x4000c000, 0, 0x14000);
 #elif CONFIG_CPU == PP5020
     memset((void*)0x4000c000, 0, 0xc000);
+#endif
+#ifdef HAVE_ACCESSORY_SUPPLY_SLEEP
+    /* The accessory was told 100 ms before or more, as by Apple's 5.5G:
+       iap-core.c does so at SYS_POWEROFF, and shutdown_hw() then waits a
+       quarter of a second. */
+    accessory_supply_set_state(ACCESSORY_SUPPLY_POWEROFF);
 #endif
     pcf50605_standby_mode();
 #endif

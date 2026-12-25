@@ -22,6 +22,7 @@
  ****************************************************************************/
 
 #include <stdbool.h>
+#include <string.h>
 #include "config.h"
 #include "system.h"
 #include "lcd.h"
@@ -141,6 +142,7 @@ void lcd_shutdown(void)
 /* no panel here: the test iPod's, so that health.log's line reads as there */
 void lcd_get_panel_info(struct lcd_panel_info *info)
 {
+    memset(info, 0, sizeof(*info));
     info->type = 0;
     info->hw_revision = 0x60000;
 }

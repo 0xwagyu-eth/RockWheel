@@ -1155,7 +1155,7 @@ static void prev_day(struct shown *shown, int step)
 
 enum plugin_status plugin_start(const void* parameter)
 {
-    extras_lang_init(); /* its words: the language files' Extras section */
+    extras_lang_init();
     struct shown shown;
     bool exit = false;
     int button;

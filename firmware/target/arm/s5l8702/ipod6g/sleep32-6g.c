@@ -27,6 +27,7 @@
 #include "lcd.h"
 #include "rtc.h"
 #include "timer.h"
+#include "usb.h"
 #include "pcm.h"
 #include "pcm-internal.h"
 #include "backlight.h"
@@ -113,7 +114,8 @@ static int sleep32_why(bool hold)
 {
     if (cpu_frequency != CPUFREQ_DEFAULT || get_cpu_boost_counter() != 0)
         return SLEEP32_WHY_CLOCK;
-    if (power_input_status() != POWER_INPUT_NONE)
+    /* until an unplug is handled USB's controller is still on */
+    if (power_input_status() != POWER_INPUT_NONE || usb_inserted())
         return SLEEP32_WHY_POWER;
     if (ide_powered())
         return SLEEP32_WHY_DISK;

@@ -91,9 +91,6 @@ MENUITEM_SETTING(treble_cutoff, &global_settings.treble_cutoff, NULL);
 
 
 MENUITEM_SETTING_SHARED(balance, &global_settings.balance, NULL);
-MENUITEM_SETTING(channel_config, &global_settings.channel_config,
-    lowlatency_callback
-);
 MENUITEM_SETTING(stereo_width, &global_settings.stereo_width,
     lowlatency_callback
 );
@@ -114,14 +111,17 @@ MENUITEM_SETTING(hp_lo_select, &global_settings.hp_lo_select,NULL);
 MENUITEM_SETTING(power_mode, &global_settings.power_mode, NULL);
 #endif
 
-    /* Stereo Crossfeed and Surround, by levels, Crossfeed Delay, and Analog
-       Effect (tape_kind), by kinds, in Settings > Effects (main_menu.c) */
+    /* Stereo Crossfeed and Surround, by levels, Crossfeed Delay, Analog
+       Effect (tape_kind), by kinds, and Mono Audio, in Settings > Effects
+       (main_menu.c) */
     MENUITEM_SETTING_SHARED(crossfeed, &global_settings.crossfeed, lowlatency_callback);
     MENUITEM_SETTING_SHARED(crossfeed_delay, &global_settings.crossfeed_delay,
                             lowlatency_callback);
     MENUITEM_SETTING_SHARED(surround, &global_settings.surround_level,
                             lowlatency_callback);
     MENUITEM_SETTING_SHARED(tape, &global_settings.tape_kind,
+                            lowlatency_callback);
+    MENUITEM_SETTING_SHARED(mono_audio, &global_settings.channel_config,
                             lowlatency_callback);
 
 #ifdef HAVE_PITCHCONTROL
@@ -203,7 +203,7 @@ MAKE_MENU(sound_settings, ID2P(LANG_SOUND_SETTINGS), NULL, Icon_Audio,
 #ifdef AUDIOHW_HAVE_EQ
           ,&audiohw_eq_tone_controls
 #endif
-          ,&balance,&channel_config,&stereo_width
+          ,&balance,&mono_audio,&stereo_width
 #ifdef AUDIOHW_HAVE_DEPTH_3D
           ,&depth_3d
 #endif

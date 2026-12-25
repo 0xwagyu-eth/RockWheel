@@ -29,7 +29,7 @@
 
 #define BUTTON_NONE   0x00000000
 #define BUTTON_REPEAT 0x04000000
-/* the base's button.h had it, today's wheel_policy.h */
+/* in BASE's button.h; the tree has it in wheel_policy.h */
 #define WHEEL_DATA_STAGED (1u << 23)
 
 void button_init_device(void);

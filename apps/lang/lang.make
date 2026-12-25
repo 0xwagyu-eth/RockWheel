@@ -32,10 +32,10 @@ $(BUILDDIR)/lang/lang_core.o: $(BUILDDIR)/lang/lang.h $(BUILDDIR)/lang/lang_core
 # lang/lang_core.c and lang_enum.h. Only a pattern rule with several targets
 # tells make (3.81 has no grouped targets) that one run of the recipe makes
 # them all: genlang runs once, never twice or in parallel, and make takes the
-# new time of each. lang_enum.h used to have a rule without a recipe: when
-# make 3.81 had read its time before genlang rewrote it, it kept that time,
-# and what includes only lang_enum.h (plugin.h, so every plugin and the core
-# files that include it; usb.c) and lang-enum.txt kept the old string IDs
+# new time of each. Keep it so: given a rule for lang_enum.h without a recipe,
+# make 3.81 keeps the time it read before genlang rewrote the file, and what
+# includes lang_enum.h but not lang.h (plugin.h, so every plugin and the core
+# files that include it; usb.c), and lang-enum.txt, keep the old string IDs
 # until a second make. The stem is the "g" of "lang": no other file of the
 # build matches the pattern.
 $(BUILDDIR)/lan%/lang.h $(BUILDDIR)/lan%/lang_core.c $(BUILDDIR)/lan%_enum.h: $(APPSDIR)/lang/$(ENGLISH).lang $(BUILDDIR)/apps/genlang-features $(TOOLSDIR)/genlang

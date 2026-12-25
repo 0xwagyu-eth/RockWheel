@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-# Make the Control Center's pictures in Classic (7G) (apps/gui/control_center.c):
+# Make the Control Center's pictures in Classic (apps/gui/control_center.c):
 #
 #     themes/tools/make_control_center_glyphs.py > apps/gui/control_center_glyphs.h
 #
-# Classic (7G)'s pages put their controls in dark boxes on the grey ground of the
+# Classic's pages put their controls in dark boxes on the grey ground of the
 # theme's screens of Settings, as stock 2.0.5's Brightness and Volume Limit put
 # their bars. All of it is the theme's own models (classic7g_settings.py,
 # classic7g_radio.py, classic7g_np.py), at the sizes the Control Center needs;
@@ -22,8 +22,10 @@
 # A sign's alpha is as an anti-aliased font's glyphs have it (0 all ink, 15 none,
 # two pixels a byte, the first in the low half, a row's width the stride). The
 # colours are RGB565, each a level the theme's dither keeps. The Video's and the
-# iPod classic's 320x240 alone: the iPod photo has no Classic (7G). Needs numpy
-# and Pillow, as the theme's generator does.
+# iPod classic's 320x240 alone: control_center.c draws Classic's own page 1
+# (CC_7G) only where ui_theme.h defines UI_CLASSIC_5G_POWER, which it doesn't on
+# the iPod photo's 220x176. Needs numpy and Pillow, as the theme's generator
+# does.
 import os
 import sys
 

@@ -78,8 +78,8 @@ static bool splash_plaque(const struct screen *screen, int *pad_x, int *pad_y)
 /* The splash's area: the lists' rows under the status line, across the whole
    screen. Beside the main menu's pane the lists' viewport is only its left
    part (the themes' "half"), and a splash shown from there, as Shuffle Songs
-   reads the library, was centred in that part. Wider than it, what's beside
-   the list is put back before a list is drawn next
+   reads the library, would be centred in that part. Wider than it, what's
+   beside the list is put back before a list is drawn next
    (viewportmanager_outside_restore()) */
 static void splash_viewport(struct viewport *vp, struct screen *screen)
 {
@@ -330,9 +330,9 @@ static bool splash_internal(struct screen * screen, const char *fmt, va_list ap,
                 if (*nxp != ' ' && !end) /* split on space or EOL */
                     continue;
                 /* to the space, or all of it at its end: measured one
-                   character short there, a line that went over only by its
-                   last word's last letter lost that letter rather than the
-                   word going on the next line */
+                   character short there, a line over only by its last
+                   word's last letter would lose that letter rather than put
+                   the word on the next line */
                 newlen = *nxp == ' ' ? nxp - next : nx - next;
                 nw = font_getstringnsize(next, newlen, NULL, NULL, fontnum);
 
@@ -525,8 +525,8 @@ void splashf(int ticks, const char *fmt, ...)
     fmt = P2STR((unsigned char *)fmt);
 #ifdef HAVE_POPUPS
     /* the main screen's as a popup, a symbol over the messages that have
-       one by their phrase (gui/popup.c); a text too long for one as
-       before */
+       one by their phrase (gui/popup.c); a text too long for one as a
+       splash */
     va_start(ap, fmt);
     vsnprintf(splash_buf, sizeof(splash_buf), fmt, ap);
     va_end(ap);

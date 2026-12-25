@@ -21,15 +21,14 @@
 #include <stdbool.h>
 #include "gcc_extensions.h"
 
-/* What went wrong, in ROCKBOX_DIR "/health.log", for someone whose iPod
-   misbehaves to send: no song's name or path goes in a line, but for its
-   owner to find that of a song whose tags the library couldn't read, or one
-   deleted on the iPod whose entry in the database couldn't be written
-   (tagcache.c), or one that didn't play (health_note_song()), or where an
-   import's scan couldn't read Finder's folder, whose names are the sync
-   app's (itunesdb.c, "import: songs of Finder's "); no album's name, but
-   those whose covers were found to be noise (itunesdb.c); nor anything
-   that tells the very iPod. */
+/* ROCKBOX_DIR "/health.log" records what went wrong, for someone whose iPod
+   misbehaves to send. A line names no song, path or album, except for its
+   owner to find a song whose tags the library couldn't read, one deleted on
+   the iPod whose database entry couldn't be written (tagcache.c), one that
+   didn't play (health_note_song()), a folder of Finder's, named by the sync
+   app, that an import's scan couldn't read (itunesdb.c, "import: songs of
+   Finder's "), and albums whose covers were found to be noise (itunesdb.c).
+   Nothing in it identifies the iPod itself. */
 
 /* The RockWheel app reads health.log and health.old.log: its report of the
    damaged files, and Send Logs' hiding of names, go by these lines, by how
@@ -68,81 +67,88 @@
    which the app reads too: tagcache.c, at DAMAGED_FILE. Unlike these
    lines, it names each file by its whole path. */
 
-/* A line, kept in memory with the seconds since boot. From threads of the
-   CPU only, never from an interrupt or the COP; allocates nothing and
-   touches no file. */
+/* Adds a line, kept in memory with the seconds since boot. Call it from the
+   CPU's threads only, never from an interrupt or the COP; it allocates
+   nothing and touches no file. */
 void health_note(const char *fmt, ...) ATTRIBUTE_PRINTF(1, 2);
 
-/* A line of a song that didn't play: fmt's text, then ": " and the end of
-   its path. Once a song, as many as 8, in 640 bytes of lines, until the
-   next flush, the rest of the notes keeping their room; the flush counts
-   the failed plays of songs past that, and of any whose line found the
-   notes full, each play, on a line of its own. True for one named, now or
-   before; false for one counted instead. As health_note(). */
+/* Adds a line of a song that didn't play, as health_note(): fmt's text, then
+   ": " and the end of its path. Each song is named once until the next flush,
+   8 songs at most in 640 bytes of lines, so the other notes keep their room;
+   the flush counts the failed plays of songs past that, or whose line found
+   the notes full, on a line of its own. Returns true for a song named, now or
+   before, false for one counted instead. */
 bool health_note_song(const char *path, const char *fmt, ...)
     ATTRIBUTE_PRINTF(2, 3);
 
-/* One more of a kind of event, by its name, a string that lasts (a
-   literal): the kinds counted since boot go on one line at the flush when
-   one has grown. From threads of the CPU only; HEALTH_TALLIES kinds at most,
-   any more dropped. Allocates nothing and touches no file. */
+/* Counts one more of a kind of event, by its name, a string that lasts (a
+   literal). The kinds counted since boot go on one line at the flush when
+   one has grown. CPU threads only; HEALTH_TALLIES kinds at most, any more
+   dropped; it allocates nothing and touches no file. */
 #define HEALTH_TALLIES 6
 void health_tally(const char *name);
 
-/* A clock in microseconds for health_step_time(): its differences are right
-   across its wrap */
+/* A clock in microseconds for health_step_time(), whose differences are
+   right across its wrap. */
 unsigned long health_usec(void);
-/* One more step of a kind, from since (health_usec()) to now, by its kind's
-   name, a string that lasts (a literal): each kind's count and least,
-   average and most time since the last flush go in the notes as the flush
-   begins, as "<name>: <count>, <least> to <most> ms, <average> ms on
-   average". From threads of the CPU only; HEALTH_STEP_KINDS kinds at most,
-   any more dropped. Allocates nothing and touches no file. */
+/* Counts one more step of a kind, from since (health_usec()) to now, by its
+   name, a string that lasts (a literal). Each kind's count and least, average
+   and most time since the last flush go in the notes as the flush begins, as
+   "<name>: <count>, <least> to <most> ms, <average> ms on average". CPU
+   threads only; HEALTH_STEP_KINDS kinds at most, any more dropped; it
+   allocates nothing and touches no file. */
 #define HEALTH_STEP_KINDS 4
 void health_step_time(const char *name, unsigned long since);
 
-/* The FAT's sectors read from the disk one at a time since boot, and their
-   time in microseconds, 0 where the target can't tell: a step's are those
-   after it less those before (fat.c). Both 0 without fat.c, as in the
-   simulator. */
+/* Gets the FAT's sectors read from the disk one at a time since boot and
+   their time in microseconds, 0 where the target can't tell; a step's are
+   those after it less those before (fat.c). Both are 0 without fat.c, as in
+   the simulator. */
 void health_fat_reads(unsigned long *reads, unsigned long *us);
-/* A line of each step's of those, as "<what>, FAT sectors read one at a time:
-   <name> <reads> in <seconds> s, ...", for the n steps with any; none
-   without. For Updating Library's steps: what Cover Flow's slides and the
-   covers cost on an iPod whose card is slow at small reads. */
+/* Adds a line of the n steps' counts, as "<what>, FAT sectors read one at a
+   time: <name> <reads> in <seconds> s, ...", for the steps with any; none
+   without. It shows what Updating Library's steps cost on an iPod whose card
+   is slow at small reads. */
 void health_note_fat_reads(const char *what, const char *const *names,
                            const unsigned long *reads,
                            const unsigned long *us, int n);
 
-/* A line of the volume's free clusters: as USB connects, before the flush;
-   the first flush since boot adds one itself if none came before */
+/* Adds a line of the volume's free clusters, as USB connects, before the
+   flush; the first flush since boot adds one itself if none came before. */
 void health_note_free(void);
 
-/* The lines since the last time, written: from system_flush(), so as USB
+/* Writes the lines since the last flush: from system_flush(), so as USB
    connects and at power off, and as the iPod falls asleep (SYS_SLEEP_FLUSH,
-   misc.c); not during use */
+   misc.c); not during use. */
 void health_flush(void);
 #ifdef HAVE_SLEEP_LOG
-/* SYS_SLEEP_FLUSH's: health_flush(), the sleep just begun not written as
-   going on (powermgmt_sleep_log()) */
+/* SYS_SLEEP_FLUSH's flush: health_flush(), without writing the sleep just
+   begun as going on (powermgmt_sleep_log()). */
 void health_sleep_flush(void);
 #endif
 
-/* As the computer lets the disk go, the volume mounted again: the time it
-   had it is left out of the next line of the CPU's clocks, the USB stack's
-   boost being no use of the iPod's; and a line when it wrote and gave the
-   disk back without an eject, or left FAT[1] marked in use or with a disk
-   error, or FAT[1] couldn't be read, with what the marks read
-   (usb_storage_session_ended(), fat_host_marks()) */
+/* Called as the computer lets the disk go and the volume is mounted again.
+   The computer's time is left out of the next line of the CPU's clocks, the
+   USB stack's boost being no use of the iPod's. A line tells, with what the
+   marks read, when it wrote and gave the disk back without an eject, left
+   FAT[1] marked in use or with a disk error, or FAT[1] couldn't be read
+   (usb_storage_session_ended(), fat_host_marks()). */
 void health_usb_ended(void);
 
-/* At boot, after restart_mark_boot(): two lines, "restart: ", if a reset
+/* At boot, once the disk has been read: adds a line with the disk DMA's
+   registers as they were before this firmware set them */
+#ifdef ATA_DMA_RANGE
+void health_note_set_up(void);
+#else
+static inline void health_note_set_up(void) {}
+#endif
+
+/* At boot, after restart_mark_boot(): adds two "restart: " lines if a reset
    ended the last boot in a USB session's record (restart_mark.h): in the
-   session, after its end, on the way into a new firmware or in that
-   firmware's start, or ROLO's own when the COP didn't answer; or of this
-   boot, if it came by that restart's ROLO.
-   Its times "after the eject" count from the session's end if no eject came
-   first; none without HAVE_RESTART_MARK */
+   session, after its end, on the way into a new firmware or in its start, or
+   ROLO's own when the COP didn't answer; or of this boot, if it came by that
+   restart's ROLO. Its times "after the eject" count from the session's end
+   if no eject came first. Nothing without HAVE_RESTART_MARK. */
 void health_note_restart(void);
 
 #endif

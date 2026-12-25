@@ -661,15 +661,13 @@ bool queue_post_unless_last(struct event_queue *q, long id, intptr_t data)
 }
 
 /* As queue_post(), from an interrupt too, unless the newest unread event
-   whose id isn't 'over' has this id: that one then takes data in its place,
-   nothing is posted, and false is returned. For a level of which only the
-   last value matters, set in turn with 'over' events that fold at the tail
-   themselves (queue_post_unless_last()): a run of both keeps a slot each.
-   Nothing is moved, and only 'over' events are passed over, so the event
-   stays before and after every other one as it was. An event sent with
-   queue_send() is never changed. Looked at and changed or posted under the
-   queue's lock, as queue_post() is; full, it drops the oldest as
-   queue_post() does. */
+   whose id isn't 'over' has this id: that one then takes data in its place
+   and false is returned. For a level of which only the last value matters,
+   set in turn with 'over' events that fold at the tail themselves
+   (queue_post_unless_last()): a run of both keeps a slot each. Nothing is
+   moved, so the order of events stays; a queue_send() event is never
+   changed. Under the queue's lock; full, it drops the oldest as queue_post()
+   does. */
 bool queue_post_or_update(struct event_queue *q, long id, intptr_t data,
                           long over)
 {

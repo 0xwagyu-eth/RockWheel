@@ -472,9 +472,7 @@ pga_process:
  * Two samples a pass, the second with the history registers the other way
  * round: the new input and output go where the oldest were, so the history
  * is never moved. A peaking filter is worked out as its correction to the
- * input, on three multiplies rather than five; see PK_STEP. A sample was 50
- * cycles of a filter on an ARM7TDMI, and is 46 of a shelf here and 31 of a
- * peak (the iPod Video, 2026).
+ * input, on three multiplies rather than five; see PK_STEP.
  */
 #if defined(CPU_PP)
     .section    .icode,"ax",%progbits
@@ -728,7 +726,7 @@ filter_process:
  * Its code is in SDRAM, through the cache, also on the PortalPlayer, where
  * filter_process() is in IRAM. The bands' state is in IRAM there, and often
  * their samples are too, so with filter_process() every instruction of the
- * bands was fetched from IRAM between their loads and stores there.
+ * bands is fetched from IRAM between their loads and stores there.
  *
  * Fewer cycles than filter_process() for the same arithmetic: a shelf's loop
  * does four samples a pass rather than two, and a peak's a1 and a2 multiply
@@ -968,9 +966,8 @@ filter_process_chain:
  *  void sample_output_dither_channel(const int32_t *s, int16_t *d, int count,
  *                                    struct dither_state *dither, int scale)
  *
- * The same samples as the C version, which this runs in about 60% of the time
- * as its state stays in registers. d goes on by 2 samples at a time and count
- * can't be 0.
+ * The same samples as the C version, faster as its state stays in
+ * registers. d goes on by 2 samples at a time and count can't be 0.
  */
     .section    .text, "ax",%progbits
     .global sample_output_dither_channel

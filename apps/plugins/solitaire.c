@@ -2255,7 +2255,7 @@ static int solitaire( int skipmenu )
 
 enum plugin_status plugin_start(const void* parameter )
 {
-    extras_lang_init(); /* its words: the language files' Extras section */
+    extras_lang_init();
     int result;
 
     /* plugin init */

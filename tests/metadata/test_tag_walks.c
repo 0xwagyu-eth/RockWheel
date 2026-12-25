@@ -51,7 +51,8 @@
 
 #include "check.h"
 
-/* the CPU time a file may take: the files are read in milliseconds */
+/* the CPU time a file may take, in seconds; the files are read in
+   milliseconds */
 #define TIME_LIMIT 10
 #define MAX_CASES 1024
 
@@ -121,7 +122,7 @@ static const struct parser {
     { "wave64", get_wave64_metadata, AFMT_WAVE64 },
 };
 
-/* what a file read: a line for each field that isn't 0 or NULL */
+/* What a file read: a line for each field that isn't 0 or NULL. */
 struct dump {
     char text[32768];
     size_t len;
@@ -264,8 +265,8 @@ static void dump_entry(struct dump *d, int fd, const struct mp3entry *id3)
     }
 }
 
-/* what rm.c leaves the RealMedia codecs, in id3v2buf as get_rm_metadata()
-   places it: a lost DATA object shows as its packets and place gone */
+/* What rm.c leaves the RealMedia codecs, in id3v2buf as get_rm_metadata()
+   places it: a lost DATA object shows as its packets and place gone. */
 static void dump_rm_context(struct dump *d, const struct mp3entry *id3)
 {
     const RMContext *rmctx =
@@ -282,7 +283,7 @@ static void dump_rm_context(struct dump *d, const struct mp3entry *id3)
     NUM(d, "@rm.data_offset", rmctx->data_offset);
 }
 
-/* the file read as get_metadata_afmt() reads it, with flags */
+/* Reads the file as get_metadata_afmt() reads it, with flags. */
 static bool read_file(const char *name, const struct parser *p, int flags,
                       struct dump *d)
 {
@@ -331,7 +332,7 @@ static bool has_line(const char *text, const char *line, size_t len)
     return false;
 }
 
-/* the lines of a not in b, each after mark */
+/* Puts the lines of a not in b, each after mark. */
 static void put_missing(struct dump *out, const char *a, const char *b,
                         char mark)
 {
@@ -345,9 +346,9 @@ static void put_missing(struct dump *out, const char *a, const char *b,
     }
 }
 
-/* The child: the file read without the flags and with them all, written
- * to out: "read" or "refused", the fields indented, then those the flags
- * add ("+") or take away ("-") */
+/* The child: the file read without the flags and with them all, written to
+ * out: "read" or "refused", the fields indented, then those the flags add
+ * ("+") or take away ("-"). */
 static void read_case(const char *name, const struct parser *p, FILE *out)
 {
     static struct dump plain, flagged, all;
@@ -381,7 +382,7 @@ struct result {
     char *text;     /* what the child wrote, or why it ended */
 };
 
-/* the file read in a child, whose end is reported where it isn't its own */
+/* Reads the file in a child, and reports its end where it isn't its own. */
 static char *run_case(const char *name, const struct parser *p)
 {
     int fds[2];

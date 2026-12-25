@@ -39,6 +39,25 @@ static char name_tmp[MAX_PATH], name_new[MAX_PATH], name_old[MAX_PATH];
 static struct mutex fw_mutex;
 static bool fw_mutex_ready;
 
+bool file_gone(const char *path)
+{
+    errno = 0;
+    return !file_exists(path) && !file_unread();
+}
+
+bool file_reads(const char *path, char *buf, size_t size)
+{
+    errno = 0;
+    const int fd = open(path, O_RDONLY);
+    if (fd < 0)
+        return !file_unread();
+    ssize_t n;
+    while ((n = read(fd, buf, size)) > 0)
+        ;
+    close(fd);
+    return n == 0;
+}
+
 static void fw_lock(void)
 {
     /* at the first use, which settings_load() makes: tested and set without
@@ -56,7 +75,7 @@ static void fw_unlock(void)
     mutex_unlock(&fw_mutex);
 }
 
-/* path with a suffix after it, false if that doesn't fit */
+/* Makes path with a suffix after it in buf; false if that doesn't fit. */
 static bool fw_name(char *buf, const char *path, const char *suffix)
 {
     const size_t len = strlen(path);
@@ -67,15 +86,15 @@ static bool fw_name(char *buf, const char *path, const char *suffix)
     return true;
 }
 
-/* path's three, under the lock */
+/* Makes path's three names, under the lock. */
 static bool fw_names(const char *path)
 {
     return fw_name(name_tmp, path, ".tmp") && fw_name(name_new, path, ".new")
            && fw_name(name_old, path, ".old");
 }
 
-/* No file has the name: renamed onto one, a file has it twice until the
-   one it replaces is gone, and a cut between leaves both (fat.c) */
+/* Removes any file of the name first: a file renamed onto one has it twice
+   until the one it replaces is gone, and a cut between leaves both (fat.c). */
 static bool name_free(const char *name)
 {
     return remove(name) == 0 || errno == ENOENT;
@@ -101,7 +120,8 @@ static inline __attribute__((always_inline)) bool keep_raise(const char *path)
     return true;
 }
 
-/* .tmp, written and closed: whole once it is .new */
+/* Renames .tmp, written and closed, to .new, which marks it whole, then
+   raises it. */
 static inline __attribute__((always_inline)) bool keep_place(const char *path)
 {
     if (!name_free(name_new) || rename(name_tmp, name_new) < 0)
@@ -115,7 +135,7 @@ static inline __attribute__((always_inline)) bool keep_place(const char *path)
     return false;
 }
 
-/* A write of a file failed: told, unless the file is FW_OPTIONAL */
+/* Tells a failed write of a file, unless the file is FW_OPTIONAL. */
 static void write_failed(bool quiet)
 {
     if (!quiet)
@@ -150,7 +170,7 @@ bool place(const char *path, bool keep, bool quiet, bool ok)
     return ok;
 }
 
-/* under the lock */
+/* Opens .tmp to write, under the lock. */
 static int open_tmp(const char *path, bool quiet)
 {
     if (!fw_name(name_tmp, path, ".tmp"))
@@ -163,7 +183,7 @@ static int open_tmp(const char *path, bool quiet)
     return fd;
 }
 
-static void recover_locked(const char *path);
+static bool recover_locked(const char *path);
 
 bool fw_open(struct fw *w, const char *path, enum fw_policy policy,
              void *buf, size_t size)
@@ -306,33 +326,40 @@ static bool copy_raise(const char *from, const char *path, char *block)
     return false;
 }
 
-static void recover_locked(const char *path)
+static bool recover_locked(const char *path)
 {
     if (!fw_names(path))
-        return;
+        return true;
     remove(name_tmp);
+    errno = 0;
     const bool named = file_exists(path);
+    const bool unread = file_unread();
+    const bool raise = file_exists(name_new);
+    /* the newest isn't known, so all stay for the next time */
+    if (unread || file_unread())
+        return false;
     /* the new one was whole: it takes the name, the file before kept
        until it has */
-    if (file_exists(name_new))
+    if (raise)
     {
         if (named || file_exists(name_old))
-            keep_raise(path);
-        else
-            copy_raise(name_new, path, name_old);
+            return keep_raise(path);
+        return copy_raise(name_new, path, name_old);
     }
-    else if (named)
+    if (named)
         remove(name_old);
     /* cut as the new one took the name: the one before */
     else if (file_exists(name_old))
-        copy_raise(name_old, path, name_new);
+        return copy_raise(name_old, path, name_new);
+    return named || !file_unread();
 }
 
-void fw_recover(const char *path)
+bool fw_recover(const char *path)
 {
     fw_lock();
-    recover_locked(path);
+    const bool ok = recover_locked(path);
     fw_unlock();
+    return ok;
 }
 
 bool fw_leftover(const char *name, char *file, size_t size)
@@ -383,7 +410,7 @@ void fw_recover_files(const char *dir, const char *const *files, int count,
     fw_unlock();
 }
 
-/* The FW_CACHE writer for a descriptor of the caller's (plugins have it) */
+/* The FW_CACHE writer for a descriptor of the caller's, which plugins have. */
 int whole_file_open(const char *path)
 {
     fw_lock();

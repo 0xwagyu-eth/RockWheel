@@ -18,14 +18,13 @@
  *
  * ****************************************************************************/
 
-/* apps/genres.c with the genre-table.dat tools/genretable made of the tree's
-   table: its crc as the firmware's crc_32() has it; each case of cases.txt
-   split and looked up as the research's genres.py and genre_b.py do it;
-   every name of the table found as its own genre and kept whole; and the
-   table cut short or with a byte changed never read past its end.
+/* Tests apps/genres.c with the genre-table.dat tools/genretable makes of the
+   tree's table: its crc as the firmware's crc_32() has it; each case of
+   cases.txt split and looked up as the file gives it; every name of the table
+   found as its own genre and kept whole; and the table cut short or with a
+   byte changed never read past its end.
 
-       test_genres <genre-table.dat> <cases.txt> <genre-table.txt>
-                   <id3tags.c>
+       test_genres <genre-table.dat> <cases.txt> <genre-table.txt> <id3tags.c>
 
    genre-table.txt is the text table the .dat was made of; ID3v1's names are
    id3tags.c's own, read from its genres[]. */
@@ -107,7 +106,7 @@ static const char *family_name(const struct genre_table *t, int family)
     return family <= GENRE_NOT_MUSIC ? names[family] : "-";
 }
 
-/* cases.txt's escapes undone in place: its length */
+/* Undoes cases.txt's escapes in place; returns the length. */
 static size_t unescape(char *s)
 {
     char *d = s;
@@ -127,7 +126,7 @@ static size_t unescape(char *s)
 
 static struct genre_work work;
 
-/* one case: raw, len bytes, and its lines of genres */
+/* Checks one case, raw of len bytes, against its lines of genres. */
 static void check_split(const struct genre_table *t, const char *raw,
                         size_t len, char **lines, int count)
 {
@@ -189,8 +188,8 @@ static int run_cases(const struct genre_table *t, char *text)
     return cases;
 }
 
-/* every name of the text table: kept whole, but for the quotes split()
-   strips off a value (Jerkin'), and its own genre */
+/* Checks every name of the text table: kept whole, but for the quotes split()
+   strips off a value (Jerkin'), and found as its own genre. */
 static int check_names(const struct genre_table *t, char *text)
 {
     int names = 0;

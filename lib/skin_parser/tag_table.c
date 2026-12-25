@@ -169,7 +169,7 @@ static const struct tag_info legal_tags[] =
     TAG(SKIN_TOKEN_PLAYBACK_STATUS,       "mp", "", SKIN_REFRESH_DYNAMIC),
     TAG(SKIN_TOKEN_BUTTON_VOLUME,         "mv", "|D", SKIN_REFRESH_DYNAMIC),
     TAG(SKIN_TOKEN_WPS_DISPLAY_MODE,      "mw", "", SKIN_REFRESH_DYNAMIC),
-    /* "3 Songs", what a stock iPod shows for the library when nothing plays */
+    /* the library's song count, "3 Songs" */
     TAG(SKIN_TOKEN_DB_SONG_COUNT,         "ns", "", SKIN_REFRESH_DYNAMIC),
     TAG(SKIN_TOKEN_PHOTOS_CAPTION,        "nP", "", SKIN_REFRESH_DYNAMIC),
     /* the format and bitrate of the track, at the top left of the viewport */
@@ -195,8 +195,7 @@ static const struct tag_info legal_tags[] =
        its foot, where the viewport cuts off what leaves the line's rows
        (skin_render.c), at most 64 px */
     TAG(SKIN_TOKEN_LINE_TEXT_DY,          "ny", "I", 0),
-    /* beside Settings in the main menu, as on a stock iPod: "116 GB Free"
-       and the bar of what's used */
+    /* the disk's free space as text, "116 GB Free", and a bar of what's used */
     TAG(SKIN_TOKEN_DISK_FREE,             "nf", "", SKIN_REFRESH_DYNAMIC),
     TAG(SKIN_TOKEN_DISK_USED,             "nu", BAR_PARAMS, SKIN_REFRESH_DYNAMIC),
     /* the disk's size as text; its use as a ring in the middle of its
@@ -208,8 +207,8 @@ static const struct tag_info legal_tags[] =
     TAG(SKIN_TOKEN_VOLUME_KNOB,           "nK", "", SKIN_REFRESH_DYNAMIC|SKIN_REFRESH_VOLUME),
     /* %nL(speaker,lock): in its viewport the picture of the first label, the
        right speaker, or with the volume at a limit under the most the second's,
-       a lock, as a stock iPod has it; the viewport cleared first, so that a
-       picture with alpha isn't laid on itself at each step. "-" for no speaker */
+       a lock; the viewport cleared first, so that a picture with alpha isn't
+       laid on itself at each step. "-" for no speaker */
     TAG(SKIN_TOKEN_VOLUME_LOCK,           "nL", "sS", SKIN_REFRESH_DYNAMIC|SKIN_REFRESH_VOLUME),
     /* its viewport's corners rounded as the theme rounds a cover of that
        place, in the screen's ground: a tile where a cover is missing */
@@ -303,7 +302,7 @@ static const struct tag_info legal_tags[] =
     TAG(SKIN_TOKEN_RDS_TEXT,              "tz", "", SKIN_REFRESH_DYNAMIC),
     TAG(SKIN_TOKEN_TUNER_VIEW,            "tv", "", SKIN_REFRESH_DYNAMIC),
     /* %?tu(2.0)<...>: tuned in the last 2 s, by any step, a favourite or the
-       search, or searching now: a stock iPod classic shows its dial so */
+       search, or searching now */
     TAG(SKIN_TOKEN_TUNER_TUNING,          "tu", "|D", SKIN_REFRESH_DYNAMIC),
 
     TAG(SKIN_TOKEN_SUBLINE_SCROLL,        "s", "", SKIN_REFRESH_SCROLL),
@@ -315,12 +314,11 @@ static const struct tag_info legal_tags[] =
 
     TAG(SKIN_TOKEN_LOAD_FONT,             "Fl" , "IF|I", 0|NOBREAK),
     /* the cover of the %Cl before it with its reflection under it, and angled
-       if the setting says, as Now Playing on a stock iPod has it. With the
-       reflection's rows and its strength of 256 at its top, the theme's own:
-       only with Angled Cover, its corners square, and plain without, as
-       without the tag. A third number, the rows over which it fades as a
-       stock iPod classic's does, has it run on under the skin's other
-       viewports (skin_display.c draw_cover()) */
+       if the setting says. With the reflection's rows and its strength of 256
+       at its top, the theme's own: only with Angled Cover, its corners square,
+       and plain without, as without the tag. A third number, the rows over
+       which it fades, has it run on under the skin's other viewports
+       (skin_display.c draw_cover()) */
     TAG(SKIN_TOKEN_ALBUMART_REFLECT,      "Cr" , "|III", 0|NOBREAK),
     TAG(SKIN_TOKEN_ALBUMART_LOAD,         "Cl" , "[iP][iP][iP][iP]|ss", 0|NOBREAK),
     TAG(SKIN_TOKEN_ALBUMART_DISPLAY,      "Cd" , "", SKIN_REFRESH_STATIC),
@@ -333,13 +331,13 @@ static const struct tag_info legal_tags[] =
        viewport. A theme gives a longer title another place by it */
     TAG(SKIN_TOKEN_LIST_TITLE_FITS,       "Lf" , "S", SKIN_REFRESH_DYNAMIC),
     /* %?LK<the time|the title>: the time once the screen's name has shown
-       2 s with Time in Title on, as a stock iPod classic (apps/gui/title_time.c) */
+       2 s with Time in Title on (apps/gui/title_time.c) */
     TAG(SKIN_TOKEN_TITLE_TIME,            "LK" , "", SKIN_REFRESH_DYNAMIC),
     /* %?LP<%Vd(the slideshow)|the pane without>: the main menu's Music or
-       Photos pane, as a stock iPod classic's, and the one beside Photos'
-       own menu, has its slideshow's picture to show, or for Photos one to
-       come, black till it's read (apps/gui/skin_engine/menu_slideshow.c);
-       the second for Photos with no photo to come, its icon and count */
+       Photos pane, and the one beside Photos' own menu, has its slideshow's
+       picture to show, or for Photos one to come, black till it's read
+       (apps/gui/skin_engine/menu_slideshow.c); the second for Photos with no
+       photo to come, its icon and count */
     TAG(SKIN_TOKEN_MENU_SLIDESHOW,        "LP" , "", SKIN_REFRESH_DYNAMIC),
     TAG(SKIN_TOKEN_LIST_ITEM_TEXT,        "LT", "|IS",  SKIN_REFRESH_DYNAMIC),
     TAG(SKIN_TOKEN_LIST_ITEM_ROW,         "LR", "",  SKIN_REFRESH_DYNAMIC),
@@ -425,8 +423,9 @@ int find_escape_character(char lookup)
  * Finds a tag by name and returns its parameter list, or an empty
  * string if the tag is not found in the table
  */
-/* The tags by their first character: finding one is asked for again and again as a
-   skin's lines are scanned ahead, and going through the table took most of the parsing */
+/* The tags by their first character: finding one is asked for again and again
+   as a skin's lines are scanned ahead, and a walk of the table would take most
+   of the parsing */
 #define TAG_COUNT (sizeof(legal_tags) / sizeof(legal_tags[0]))
 static unsigned short tags_by_first[128]; /* index in the table + 1 */
 static unsigned short next_with_first[TAG_COUNT];

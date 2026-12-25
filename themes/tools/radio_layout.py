@@ -1,25 +1,26 @@
 # The radio screen's places and colours in every theme, for the pictures
-# (make_radio_art.py) and the skins that place things over them: Classic's,
-# written by hand, take these numbers; Modern's, Neo's and Dieter's are
-# written by their scripts from them (radio_fms()). The layout is the stock
-# iPod 5G's, measured on photos of it (the radio mockup, 2.2.0) and drawn
-# anew: a faux LCD under the status line with the clock (Classic only) and
-# the frequency, and a strip under it with the dial, or the station's text
-# (Select), or the volume while it changes. The firmware draws the frequency
-# and the dial into the skins' viewports "freq" and "dial" (apps/radio/
-# radio_skin.c), in the colours of those and of "unit", "fav" and "needle".
+# (make_radio_art.py) and the skins that place things over them:
+# themes/iClassic-Square's, written by hand, take these numbers; Modern's,
+# Neo's and Dieter's are written by their scripts from them (radio_fms()).
+# The layout is the stock iPod 5G's, measured on photos of it and drawn anew:
+# a faux LCD under the status line with the clock (only in
+# themes/iClassic-Square's skins and those made from them) and the frequency,
+# and a strip under it with the dial, or the station's text (Select), or the
+# volume while it changes. The firmware draws the frequency and the dial into
+# the skins' viewports "freq" and "dial" (apps/radio/radio_skin.c), in the
+# colours of those and of "unit", "fav" and "needle".
 
 # Each screen: (x0, y0, x1, y1) of the LCD and of the strip, inclusive; the
 # digits' baseline; the volume bar's box in the strip and its speakers'.
 SCREENS = {
     "video": dict(
         W=320, H=240,
-        CLASSIC_STATUS=24,  # rows of the status line in Classic's backdrops
+        CLASSIC_STATUS=24,  # rows of the status line in themes/iClassic-Square's backdrops
         LCD=(9, 30, 310, 166), STRIP=(9, 186, 310, 229), RADIUS=4,
         # the other themes' cards: from under their status line to these
         CARD_GAP=8, CARD=(10, 166), CARD_STRIP=(10, 182, 309, 228),
         BASE=142, CARD_BASE=146,
-        CLOCK=(200, 34, 99),            # its viewport: x, y, width (Classic)
+        CLOCK=(200, 34, 99),            # its viewport: x, y, width (themes/iClassic-Square)
         DIGITS="93-Inter-Digits", UNIT="35-Inter-Unit", UNIT_ASCENT=28,
         DIGITS_ASCENT=74, DIGITS_H=93,
         LABELS="12-Inter-SemiBold",
@@ -45,8 +46,8 @@ SCREENS = {
     ),
 }
 
-# Classic's LCD, light and dark (cream to yellow-green; dark with cream ink),
-# its metal; the needle red, paler in standby
+# themes/iClassic-Square's LCD, light and dark (cream to yellow-green; dark with
+# cream ink), its metal; the needle red, paler in standby
 CLASSIC = {
     False: dict(top="f8fbe6", end="d4e094", rim="8d927a", shade="b9be9f",
                 ink="3c3f33", dim="b4bb8e", strip_top="f4f8e1", strip_end="d6e298",
@@ -209,10 +210,11 @@ def card_top(theme, screen):
 
 def themed_pane(screen, pane_x, pane_w, big_font, mhz_font, station_font, text_font,
                 ink, grey, ground, inset=2):
-    """The main menu's pane on the Radio row, as Classic's in the theme's own
-    fonts and colours (role names, which the theme's script fills in): the
-    frequency large, "MHz", the station and its RDS text, each in the middle
-    of its box, which the firmware draws into "radiopane" over the pane's
+    """The main menu's pane on the Radio row, as themes/iClassic-Square's, in
+    the theme's own fonts and colours (role names, which the theme's script
+    fills in): the frequency large, "MHz", the station and its RDS text, each
+    in the middle of its box, which the firmware draws into "radiopane" over
+    the pane's
     ground, past its edge by inset (apps/radio/radio_skin.c); on the Video
     as far from the screen's edge, so that the lines are centred on the
     pane's middle as its captions and pictures are. big_font: a font's

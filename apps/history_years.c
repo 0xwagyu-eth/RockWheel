@@ -17,30 +17,14 @@
  * KIND, either express or implied.
  *
  ****************************************************************************/
-/* The years of Listening History's report and All Time, from the plays and
-   the estimates, as history_cache.h has them. The rules, each in one place:
-   - a play: a record of the plays file, and a CUT one with the next record
-     of its key if that is CONTINUED (year_records()); its seconds count
-     whether it was counted or skipped, its play only if counted;
-   - its time: its start, if in the year; else the dated record before it,
-     else the one after, else none: it then counts in the totals and tops
-     but in no bar (year_records());
-   - Last.fm's plays the history doesn't have (history_build.c): counted,
-     at their time, among the year's records after those of the same time;
-     seconds = length x Last.fm's ratio (year_records());
-   - estimates: the Mac's plays at the year of their sync (mac_year()), and
-     the plays a song had before the history knew it, spread from its date
-     added to its last play, half of them in the first 30 days
-     (first_milli()); seconds = plays x length x the ratio (est_seconds());
-   - songs, podcasts and books left out (music[]);
-   - songs Finder added again count as one where artist, title and album
-     match and the lengths are within 2 s (group());
-   - order: songs by plays then seconds, artists and albums by seconds;
-   - genres: each song's seconds in equal shares among its genres, a song
-     without its own taking its artist's top genre of the scope (genre
-     rows; GENRE_ROW_PERMILLE).
-   A year's stamp holds everything it is made of (year_stamp()), and the
-   year before's: All Time holds every year's. */
+/* The years of Listening History and All Time, from the plays and the
+   estimates, laid out as history_cache.h says. Each rule is at its function:
+   plays and their times (year_records()), Last.fm's plays the history lacks
+   (year_records(), history_build.c), the Mac's plays (mac_year()), plays
+   from before the history knew a song (first_milli()), music only (music),
+   songs added again (group()), order (cmp_song(), cmp_artist()), genres
+   (song_genres(), genre_rows()). A year's stamp holds everything it is made
+   of and the year before's (year_stamp()); All Time's holds every year's. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -58,15 +42,15 @@
 
 #ifdef HAVE_LISTENING_HISTORY
 
-/* of the making: another makes every cache again */
+/* The making's version: another makes every cache again. */
 #define HB_VERSION            1
-/* open point 17: a genre under this many thousandths of the minutes goes
-   into its family's row, and a family row under it into Other */
+/* A genre under this many thousandths of the minutes goes into its
+   family's row, and a family row under it into Other. */
 #define GENRE_ROW_PERMILLE    10
-/* open point 16: songs added again count as one within this (ms) */
+/* Lengths within this, in ms, make songs added again one (group()). */
 #define SAME_SONG_MS          2000
-/* On Repeat: the days before the last play; Forgotten Favourites: plays
-   at least, and the days since */
+/* On Repeat takes the days before the last play; Forgotten Favourites
+   takes songs of this many plays at least, not heard for this many days. */
 #define ON_REPEAT_DAYS        30
 #define FORGOTTEN_PLAYS       5
 #define FORGOTTEN_DAYS        180
@@ -80,7 +64,8 @@ static const struct hb_songs *songs;
 static const struct hb_genres *gen;
 static uint32_t n_songs;
 
-/* each song's, once */
+/* Per song, made once: whether it is music, not a podcast or book, and
+   its artist, album and names' keys. */
 static uint8_t *music;
 static uint32_t *art_of, *alb_of, *k_artist, *k_title, *k_album;
 /* artists by key, albums by keys */
@@ -103,8 +88,7 @@ static struct year_sum
 static uint32_t last_dated;
 /* all time, each song's */
 static uint32_t *t_sec, *t_cnt, *t_milli, *t_est, *t_last;
-/* the fixed arrays below are the phase's memory too, taken by hb_years():
-   T_BARS each */
+/* Fixed arrays, taken by hb_years() for the whole phase: T_BARS each. */
 static uint32_t *t_bar_sec, *t_bar_cnt;
 static struct milestone
 {
@@ -138,9 +122,9 @@ static uint32_t *bar_sec, *bar_cnt;    /* BARS each */
 #define T_BARS    BAR_DAY               /* months, hours, weekdays */
 #define BARS      (BAR_DAY + 366)       /* and days */
 
-/* The song numbers the files hold: a song's own here, or, as a build on
-   the disk lays out the songs of a scope's lists (hd_years()), each one's
-   in songs.dat */
+/* Song numbers as the files hold them: NULL for a song's own; a build on
+   the disk lays out a scope's songs (hd_years()) and maps each to its
+   number in songs.dat. */
 static const uint32_t *gsong;
 
 static uint32_t gs(uint32_t s)
@@ -148,7 +132,7 @@ static uint32_t gs(uint32_t s)
     return gsong && s < n_songs ? gsong[s] : s;
 }
 
-/* that build's lists, which the writers take from it */
+/* A build on the disk; the writers take its lists from it. */
 struct hy_disk;
 static struct hy_disk *disk;
 static void disk_time_list(int what, int which, uint32_t *list, uint32_t *n);
@@ -159,7 +143,7 @@ static uint32_t *rec_song, *rec_t, *rec_heard;
 static uint8_t *rec_cnt;
 static uint32_t n_rec;
 
-/* sorts with a comparison of the build's tables: qsort() through these */
+/* Sorts compare by the build's tables through these, with qsort(). */
 static int cmp_u32(const void *a, const void *b)
 {
     const uint32_t x = *(const uint32_t *)a, y = *(const uint32_t *)b;
@@ -216,7 +200,7 @@ static uint32_t song_len(uint32_t s)
     return hb_le32(hb_song(songs, s) + HB_S_LENGTH);
 }
 
-/* The year of a sync's Mac plays (open point 12): the sync's own */
+/* The year a sync's Mac plays count in: the sync's own. */
 static int mac_year(const uint8_t *row)
 {
     const uint32_t to = hb_le32(row + 12), from = hb_le32(row + 8);
@@ -230,9 +214,10 @@ static uint32_t overlap(uint32_t a, uint32_t b, uint32_t y0, uint32_t y1)
     return hi >= lo ? hi - lo + 1 : 0;
 }
 
-/* its plays in thousandths that fall in the year: half in its first
-   FIRST_DAYS days and half across all of them, or all across them if
-   fewer */
+/* A firstseen row's plays from before the history knew the song, in
+   thousandths falling in the year: spread from its date added to its last
+   play, half in its first FIRST_DAYS days and half across all, or all
+   across them if fewer. */
 static uint32_t first_milli(const uint8_t *row, int year)
 {
     uint32_t d0, d1;
@@ -252,13 +237,15 @@ static uint32_t first_milli(const uint8_t *row, int year)
     return total * overlap(d0, d1, y0, y1) / n;
 }
 
+/* Seconds heard: milli, plays in thousandths, x the length in ms x the
+   song's ratio (x 32768, as ratios.dat has it). */
 static uint32_t est_seconds(uint32_t s, uint32_t milli)
 {
     const uint32_t len = song_len(s) ? song_len(s) : HB_UNKNOWN_LENGTH;
     return (uint64_t)milli * len / 1000 * in->ratio[s] / 32768000u;
 }
 
-/* firstseen rows: the first of each id, with a song */
+/* Marks each id's first firstseen row that has a song. */
 static uint8_t *first_use;
 
 static uint32_t first_song(uint32_t i)
@@ -268,9 +255,7 @@ static uint32_t first_song(uint32_t i)
     return in->song_of_id(hb_le64(in->first + i * 24));
 }
 
-/* The plays file's records of a year, merged and dated, into rec_*: the
-   music's. Every record dates its neighbours, music or not. */
-/* Last.fm's plays of the year, music only, into rec_* from lf_at on */
+/* Last.fm's plays of the year, music only, go into rec_* from lf_at on. */
 static uint32_t lf_at, lf_n, lf_max;
 
 static void lf_rec(uint32_t t, uint32_t s, void *data)
@@ -286,6 +271,12 @@ static void lf_rec(uint32_t t, uint32_t s, void *data)
     rec_cnt[i] = 1;
 }
 
+/* Reads a year's plays into rec_*, music only. A CUT record takes the next
+   record of its key if that is CONTINUED; seconds count whether a play was
+   counted or skipped, the play only if counted. An undated play takes the
+   time of the record before it, else after, music or not; with none it
+   counts in no bar. Last.fm's plays (length x its ratio) follow the
+   history's of the same time. */
 static bool year_records(int year, bool milestones)
 {
     n_rec = 0;
@@ -306,7 +297,7 @@ static bool year_records(int year, bool milestones)
     uint32_t *m_start = hb_take((n + 1) * sizeof(uint32_t));
     uint32_t *m_heard = hb_take((n + 1) * sizeof(uint32_t));
     uint8_t *m_flags = hb_take(n + 1);
-    /* and room for Last.fm's twice: read in after the merged ones' room */
+    /* Room for Last.fm's plays twice: read in past the merged ones' room. */
     rec_song = hb_take((n + nl * 2 + 1) * sizeof(uint32_t));
     rec_t = hb_take((n + nl * 2 + 1) * sizeof(uint32_t));
     rec_heard = hb_take((n + nl * 2 + 1) * sizeof(uint32_t));
@@ -347,7 +338,7 @@ static bool year_records(int year, bool milestones)
         m_flags[m] = flags;
         m++;
     }
-    /* undated: the dated one before, else after */
+    /* An undated record takes the dated one before, else after. */
     uint32_t prev = 0;
     for (uint32_t i = 0; i < m; i++)
     {
@@ -367,7 +358,7 @@ static bool year_records(int year, bool milestones)
         else if (!rec_t[i])
             rec_t[i] = next;
     }
-    /* the music's */
+    /* Keep the music's. */
     for (uint32_t i = 0; i < m; i++)
     {
         const uint32_t s = in->resolve(hb_le64(r0 + m_key[i] * HB_RECORD));
@@ -379,9 +370,8 @@ static bool year_records(int year, bool milestones)
         rec_cnt[n_rec] = (m_flags[i] & HISTORY_COUNTED) ? 1 : 0;
         n_rec++;
     }
-    /* Last.fm's, by time, past the room of both (n_rec <= n, lf_n <= nl),
-       then the two merged from the end: of the same time, the history's
-       first */
+    /* Last.fm's go by time past both rooms (n_rec <= n, lf_n <= nl), then
+       both merge from the end, the history's first at the same time. */
     if (nl)
     {
         lf_at = n + nl;
@@ -416,7 +406,7 @@ static bool year_records(int year, bool milestones)
     }
     if (!milestones)
         return true;
-    /* the milestones, as the plays go */
+    /* Milestones, in the order of the plays. */
     static const uint32_t plays_at[] = { 100, 250, 500, 1000 };
     static const uint32_t minutes_at[] = { 10000, 50000, 100000 };
     for (uint32_t i = 0; i < n_rec; i++)
@@ -447,11 +437,11 @@ static bool year_records(int year, bool milestones)
     return true;
 }
 
-/* A year's stamp: every source of it, and the year before's. Its terms:
-   the plays file, the Mac's plays, firstseen's, the songs it names (each
-   one's entry, genres and ratio, and which song each record is), and the
-   rest (the making's version, the year, whether it is the current one,
-   the genre table, songs.dat's beginning, Last.fm's plays and ratio) */
+/* A year's stamp covers every source of it and the year before's stamp.
+   Its terms: the plays file; the Mac's plays; firstseen's; the songs it
+   names (each one's entry, genres and ratio, and which song each record
+   is); and the rest (the making's version, the year, whether it is the
+   current one, the genre table, in->created, Last.fm's plays and ratio). */
 #define TERMS 5
 static uint8_t *stamp_ref;
 
@@ -516,7 +506,7 @@ static uint32_t year_stamp(int year, uint32_t prev, uint32_t *terms,
             ref[s / 8] |= 1 << (s % 8);
     }
     terms[2] = fc;
-    /* Last.fm's: none, as a year without */
+    /* Last.fm's term: 0 for a year without its plays. */
     uint32_t lc = 0;
     const uint32_t nl = in->lastfm_plays ? in->lastfm_plays[yi] : 0;
     if (nl)
@@ -554,8 +544,8 @@ static uint32_t year_stamp(int year, uint32_t prev, uint32_t *terms,
     return stamp ? stamp : 1;
 }
 
-/* The output file, at the bottom of the memory as it grows: nothing else
-   is taken from the bottom meanwhile */
+/* The output file grows at the bottom of the memory: nothing else is taken
+   from the bottom meanwhile. */
 static struct
 {
     uint8_t *base;
@@ -592,7 +582,7 @@ static uint8_t *out_reserve(size_t n)
     return p;
 }
 
-/* Sections, each its entries and then its strings */
+/* Sections: each holds its entries, then its strings. */
 #define SECTIONS_MAX 4096
 static struct dir_entry
 {
@@ -685,7 +675,7 @@ static void sec_end(void)
     hb_top_release(sec.top);
 }
 
-/* The scope's accumulators, emptied */
+/* Empties the scope's accumulators. */
 static void scope_clear(void)
 {
     memset(a_sec, 0, n_songs * sizeof(uint32_t));
@@ -708,7 +698,7 @@ static uint32_t sec_of(uint32_t s)
     return a_sec[s] + a_est[s];
 }
 
-/* songs: plays, then seconds, then the first in songs.dat */
+/* Orders songs by plays, then seconds, then the first in songs.dat. */
 static int cmp_song(const void *pa, const void *pb)
 {
     const uint32_t a = *(const uint32_t *)pa, b = *(const uint32_t *)pb;
@@ -721,7 +711,7 @@ static int cmp_song(const void *pa, const void *pb)
     return a < b ? -1 : a > b;
 }
 
-/* songs a list counts its own plays and seconds of: list_* by song */
+/* The plays and seconds a list counts of its songs itself, by song. */
 static uint32_t *l_cnt, *l_sec;
 
 static int cmp_list_song(const void *pa, const void *pb)
@@ -754,7 +744,7 @@ static int cmp_album(const void *pa, const void *pb)
     return alb_key[a] < alb_key[b] ? -1 : alb_key[a] > alb_key[b];
 }
 
-/* shares: by a value table, then the key */
+/* cmp_share() orders by a value table, then by the key. */
 static uint32_t *share;
 static const uint32_t *share_key32;
 static const uint64_t *share_key64;
@@ -773,8 +763,6 @@ static int cmp_share(const void *pa, const void *pb)
     return a < b ? -1 : a > b;
 }
 
-/* Songs Finder added again: one leader for each, which takes the others'
-   plays (open point 16) */
 static int cmp_group(const void *pa, const void *pb)
 {
     const uint32_t a = *(const uint32_t *)pa, b = *(const uint32_t *)pb;
@@ -793,10 +781,13 @@ static bool same_names(uint32_t a, uint32_t b)
            && k_album[a] == k_album[b];
 }
 
+/* Songs Finder added again count as one where artist, title and album
+   match and the lengths are within SAME_SONG_MS: one leader takes the
+   others' plays. */
 static bool group(void)
 {
-    /* every song its own, those of no play of the scope too, as the lists
-       by time read them */
+    /* Every song leads itself, those without a play of the scope too, as
+       the lists by time read them. */
     for (uint32_t s = 0; s < n_songs; s++)
         leader[s] = s;
     const size_t top = hb_top_mark();
@@ -810,8 +801,8 @@ static bool group(void)
         uint32_t j = i + 1;
         while (j < n_touched && same_names(order[i], order[j]))
             j++;
-        /* a run of the same names: each not yet taken leads those within
-           SAME_SONG_MS of it */
+        /* A run of the same names: each song not yet taken leads those
+           within SAME_SONG_MS of it. */
         if (*song_str(order[i], HB_S_TITLE))
         {
             for (uint32_t a = i; a < j; a++)
@@ -847,11 +838,9 @@ static bool group(void)
     return true;
 }
 
-/* The scope's songs, leaders, artists and albums, once its plays are in
-   a_* */
 static uint32_t *disc;          /* per song: still a discovery of the year */
 
-/* the artists and albums of any seconds or plays, in order */
+/* Ranks the artists and albums with any seconds or plays. */
 static void entities_rank(void)
 {
     n_art_ranked = n_alb_ranked = 0;
@@ -865,6 +854,8 @@ static void entities_rank(void)
     qsort(alb_ranked, n_alb_ranked, sizeof(uint32_t), cmp_album);
 }
 
+/* Ranks the scope's songs, leaders, artists and albums once its plays are
+   in a_*. */
 static bool scope_finish(void)
 {
     n_touched = 0;
@@ -878,7 +869,7 @@ static bool scope_finish(void)
         if (leader[touched[i]] == touched[i])
             ranked[n_ranked++] = touched[i];
     qsort(ranked, n_ranked, sizeof(uint32_t), cmp_song);
-    /* artists and albums: named by their first song of the scope */
+    /* Artists and albums are named by their first song of the scope. */
     memset(as_sec, 0, n_art * sizeof(uint32_t));
     memset(as_milli, 0, n_art * sizeof(uint32_t));
     memset(al_sec, 0, n_alb * sizeof(uint32_t));
@@ -920,7 +911,9 @@ static bool scope_finish(void)
     return true;
 }
 
-/* Genres: each leader's own, else its artist's top genre of the scope */
+/* Genres: a song's seconds go in equal shares to its genres (share_of()),
+   a song without its own taking its artist's top genre of the scope
+   (song_genres()). */
 static uint32_t *gkey;          /* each shown genre's genre_hash() */
 static uint8_t *gfamily;        /* and family */
 static uint32_t *pair_start, *pair_n, *pair_song, *pair_share;
@@ -1083,8 +1076,8 @@ static bool scope_genres(void)
     return true;
 }
 
-/* rows: genres of GENRE_ROW_PERMILLE or more, then families, then Other,
-   of the scope's g_sec */
+/* Makes the rows of the scope's g_sec: genres of GENRE_ROW_PERMILLE or
+   more, then families, then Other. */
 static void genre_rows(void)
 {
     uint32_t n_order = 0;
@@ -1182,7 +1175,7 @@ static void genre_rows(void)
     }
 }
 
-/* the year before's seconds of a set of genres */
+/* The year before's seconds of a shown genre. */
 static uint32_t prev_genre(int yi, uint32_t g)
 {
     return yi > 0 && g < n_shown ? gen_sec_y[(size_t)(yi - 1) * n_shown + g] : 0;
@@ -1200,13 +1193,13 @@ static void put_song_row(uint8_t *p, uint32_t s, uint32_t sec, uint32_t milli)
     hb_put32(p + 16, sec_str(song_str(s, HB_S_ARTIST)));
 }
 
-/* songs of list[], at most max, ON_IPOD only if mix; their own figures, or
-   l_cnt and l_sec's */
 static bool on_ipod(uint32_t s)
 {
     return hb_le16(hb_song(songs, s) + HB_S_FLAGS) & HISTORY_SONG_ON_IPOD;
 }
 
+/* Writes the songs of list[], at most max, only those on the iPod with mix;
+   with own, their l_cnt and l_sec, else their own sums. */
 static void write_songs(int type, int key, const uint32_t *list, uint32_t n,
                         uint32_t max, bool mix, bool own)
 {
@@ -1269,8 +1262,8 @@ static void write_artists(int type, int key, const uint32_t *list, uint32_t n,
     sec_end();
 }
 
-/* a genre's songs (in the songs' order), artists and albums (by its share
-   of their seconds) */
+/* A genre's songs in the songs' order, and its artists and albums by its
+   share of their seconds. */
 static uint32_t *tmp_sec, *tmp_milli, *tmp_cover;
 
 static uint32_t genre_group(uint32_t g, bool albums, uint32_t *list)
@@ -1420,7 +1413,7 @@ static void write_genre_rows(int yi)
     for (int f = 0; f < GENRE_FAMILIES; f++)
         if (fam_sec[f])
             fams[nf++] = f;
-    /* by seconds, then family: few, so in place */
+    /* By seconds, then family: an insertion sort, as they are few. */
     for (uint32_t i = 1; i < nf; i++)
         for (uint32_t j = i; j > 0; j--)
         {
@@ -1574,7 +1567,7 @@ static void highlights(int yi, bool all_time)
                     last = y;
             if (last >= 0)
             {
-                /* eight pages: a comeback takes the milestone's place */
+                /* A comeback takes the milestone's place. */
                 hl_add(HISTORY_HL_COMEBACK, art_cover[a], as_sec[a],
                        in->first_year + last, song_str(as_name[a], HB_S_ARTIST),
                        "");
@@ -1614,10 +1607,11 @@ static void write_highlights(void)
     sec_end();
 }
 
-/* the songs of the records of a month (what 0), an hour (1), or a time
-   span (from, to], by leader, into l_cnt and l_sec: appended to list */
 static uint8_t *l_mark;
 
+/* Adds the songs of the records of a month (what 0), an hour (1) or, with
+   what -1, the span (from, to] to list by leader, their own plays and
+   seconds into l_cnt and l_sec. */
 static void time_collect(uint32_t *list, uint32_t *n, int what, int which,
                          uint32_t from, uint32_t to)
 {
@@ -1684,8 +1678,8 @@ static void write_bars(int key, const uint32_t *secs, const uint32_t *cnts,
     sec_end();
 }
 
-/* The file: its head, the directory and the head's pool before the
-   sections written */
+/* The file: its head, the directory and the head's pool, then the sections
+   written. */
 static uint8_t *file_data;
 static size_t file_size;
 
@@ -1751,8 +1745,8 @@ static bool file_finish(uint32_t magic, const uint32_t *head_fields,
 }
 
 #ifdef ITUNESDB_HAVE_ART
-/* A cell of the collage: the slide's middle square, each pixel the mean of
-   those it covers */
+/* Draws a cell of the collage: the slide's middle square, each pixel the
+   mean of those it covers. */
 static void draw_cell(uint16_t *dst, int side, int cx, int cy, int cell,
                       const uint16_t *src, int w, int h)
 {
@@ -1791,7 +1785,7 @@ static uint32_t art_size_of(void)
 
 static const char *disk_cover_path(uint32_t b);
 
-/* the path of an album's cover song, NULL if it isn't on the iPod */
+/* The path of an album's cover song, NULL if it isn't on the iPod. */
 static const char *album_cover_path(uint32_t b)
 {
     const uint32_t s = alb_cover[b];
@@ -1817,7 +1811,7 @@ static bool art_write(const char *path, uint32_t stamp)
     int drawn = 0;
     for (uint32_t i = 0; i < n_alb_ranked && drawn < 4; i++)
     {
-        /* asked at each album: on the disk its cover song's path is a read */
+        /* Asked at each album: a build on the disk reads its cover's path. */
         if (in->stop && in->stop())
         {
             hb_top_release(top);
@@ -1857,10 +1851,10 @@ static bool art_write(const char *path, uint32_t stamp)
 }
 #endif
 
-/* the art's stamp: its year's, the slides' colours, which change as Cover
+/* The art's stamp: its year's, the slides' colours, which change as Cover
    Flow's slides are made again, and the slides' size, the only one
-   history_art_get() takes: art of another size is made again, rather than
-   taken away at its first read, also where no colours file changes */
+   history_art_get() takes. Art of another size is made again rather than
+   dropped at its first read, also where no colours file changes. */
 static uint32_t art_stamp(uint32_t stamp)
 {
     uint32_t crc = hb_crc32(hb_crc32(0xffffffff, stamp), in->colours_crc);
@@ -1870,13 +1864,11 @@ static uint32_t art_stamp(uint32_t stamp)
     return crc | 1;
 }
 
-/* What a year is: its plays, estimates and lists, and its file if it is
-   to be written */
 static uint32_t *disc_list;
 
 static uint32_t n_new;          /* of disc_list */
 
-/* the year's artists, into what the years after and All Time take */
+/* Records the year's artists for the years after and All Time. */
 static void year_artists(int yi)
 {
     const int year = in->first_year + yi;
@@ -1909,6 +1901,8 @@ static bool all_est;            /* the scope's plays all estimates */
 static bool year_finish(int yi, bool write, bool write_art, uint32_t stamp,
                         uint32_t *size_out, uint32_t *art_size_out);
 
+/* Makes a year: its plays, estimates and lists, and its file if it is to
+   be written. */
 static bool year_aggregate(int yi, bool write, bool write_art,
                            uint32_t stamp, uint32_t *size_out,
                            uint32_t *art_size_out)
@@ -2028,8 +2022,8 @@ static bool year_aggregate(int yi, bool write, bool write_art,
     return ok;
 }
 
-/* the songs of a month (what 0) or an hour (1) by their own plays, into
-   list, l_cnt and l_sec; and those let go */
+/* Lists the songs of a month (what 0) or an hour (1) by their own plays,
+   into list, l_cnt and l_sec; time_done() lets them go. */
 
 static void time_list(int what, int which, uint32_t *list, uint32_t *n)
 {
@@ -2043,7 +2037,7 @@ static void time_list(int what, int which, uint32_t *list, uint32_t *n)
     qsort(list, *n, sizeof(uint32_t), cmp_list_song);
 }
 
-/* A year's highlights, art and file, of what its scope holds */
+/* Writes a year's highlights, art and file from what its scope holds. */
 static bool year_finish(int yi, bool write, bool write_art, uint32_t stamp,
                         uint32_t *size_out, uint32_t *art_size_out)
 {
@@ -2183,7 +2177,8 @@ static void alltime_sums(void)
         at.flags |= HISTORY_YF_ALL_ESTIMATED;
 }
 
-/* the decades of release, of the ranked songs: first, a song's year */
+/* The ranked songs' decades of release: the first and their count;
+   decades_add() takes a song's year. */
 static int dec_first, n_dec;
 
 static void decades_add(uint32_t s, int y)
@@ -2269,7 +2264,7 @@ static bool alltime_aggregate(bool write, bool write_art, uint32_t stamp,
     return ok;
 }
 
-/* All Time's highlights, art and file, of what its scope holds */
+/* Writes All Time's highlights, art and file from what its scope holds. */
 static bool alltime_finish(bool write, bool write_art, uint32_t stamp,
                            uint32_t *size_out, uint32_t *art_size_out,
                            uint32_t *repeat, uint32_t n_repeat,
@@ -2453,12 +2448,11 @@ static bool alltime_finish(bool write, bool write_art, uint32_t stamp,
 /** The years made on the disk (hd_years()) **/
 
 /* hb_years() for a build on the disk (history_disk.c): each scope's songs,
-   leaders and lists through sorted records (history_sort.h) in the build's
-   buffers, by the rules above; then only the songs its lists and
-   highlights name, a few thousand at most, laid out as the scope's songs
-   (n_songs, songs, gen, a_*), each with its number in songs.dat (gsong),
-   for the writers above. Its memory past the buffers: the artists',
-   albums' and genres' tables, as above, and a bit a song. */
+   leaders and lists come from sorted records (history_sort.h) in its
+   buffers. Only the songs its lists and highlights name, a few thousand at
+   most, are laid out as the scope's (n_songs, songs, gen, a_*, gsong). Past
+   the buffers it takes the artists', albums' and genres' tables and a bit a
+   song. */
 
 #define HY_BUCKETS 36           /* the time lists: 12 months, 24 hours */
 
@@ -2531,13 +2525,13 @@ static bool yread(struct xs_seq *q, int i)
     return xs_seq_unpark(q, dh->buf[i], dh->bsize);
 }
 
-/* a sequence read, parked again: its buffer and descriptor let go */
+/* Parks a sequence read, letting go of its buffer and descriptor. */
 static bool yrest(struct xs_seq *q)
 {
     return xs_seq_park(q) && !xs_failed();
 }
 
-/* a sort's records into a parked sequence through buffer i */
+/* Ends a sort's records into a parked sequence through buffer i. */
 static bool ysorted(struct xs_sort *s, struct xs_seq *q, int i)
 {
     if (!xs_sort_end(s))
@@ -2567,8 +2561,8 @@ static int cmp_y_u64(const void *pa, const void *pb)
     return YCMP(a, b);
 }
 
-/* each value once, of a sorted stream of values, into a table of the
-   build's memory */
+/* Puts each value of a sorted stream once into a table of the build's
+   memory. */
 static void *unique_table(struct xs_sort *s, uint32_t *n_out)
 {
     struct xs_seq once;
@@ -2607,7 +2601,7 @@ static void *unique_table(struct xs_sort *s, uint32_t *n_out)
     return xs_failed() ? NULL : t;
 }
 
-/* YS from SR, the music's bits, and the artists' and albums' keys */
+/* Makes YS from SR, the music's bits, and the artists' and albums' keys. */
 static bool songs_setup(void)
 {
     struct xs_sort ak, bk;
@@ -2718,8 +2712,8 @@ static void row_put(const uint8_t *r, uint32_t i, void *data)
     xs_sort_put(data, &x);
 }
 
-/* the rows of a source, each with its id's song (byid), to fn in the order
-   of their ids: first, the first row of its id */
+/* Gives fn a source's rows, each with its id's song (byid), in the order of
+   their ids; first is set for the first row of its id. */
 static bool rows_songs(const char *name, uint32_t magic,
                        void (*fn)(struct hy_row *x, bool first, void *data),
                        void *data)
@@ -2790,8 +2784,8 @@ static void mac_row_got(struct hy_row *x, bool first, void *data)
     xs_sort_put(&t->a, &m);
 }
 
-/* firstseen's first rows of each id with their songs (FR, FI), the Mac's
-   (MR, MI), and the years they and the plays files have */
+/* Sets up firstseen's first rows of each id with their songs (FR, FI), the
+   Mac's (MR, MI), and the years they and the plays files have. */
 static bool sources_setup(int *first, int *last)
 {
     struct hy_two t;
@@ -2850,8 +2844,8 @@ static void rec_put(const uint8_t *r, void *data)
     xs_sort_put(data, &x);
 }
 
-/* a year's records, each its song (into raw, by record), and its plays
-   with a CUT one's rest merged in (into plays, by record) */
+/* Resolves a year's records, each to its song (into raw, by record), and
+   its plays with a CUT one's rest merged in (into plays, by record). */
 static bool year_resolve(int year, struct xs_sort *raw, struct xs_sort *plays)
 {
     const int yi = year - 2000;
@@ -2914,7 +2908,7 @@ static bool year_plays(int year, struct xs_seq *out, uint32_t *n_out)
     if (!year_resolve(year, NULL, &plays) || !ysorted(&plays, &m, 3)
         || !yread(&m, 3))
         return false;
-    /* the first dated: the time of those before it */
+    /* The first dated play's time goes to those before it. */
     uint32_t t0 = 0;
     const struct hy_play *p;
     while ((p = xs_seq_get(&m)))
@@ -3006,7 +3000,7 @@ static bool rows_stamp(const char *name, uint32_t magic, struct xs_seq *songs,
     return yrest(songs);
 }
 
-/* year_stamp() of the build on the disk: 0 if it couldn't be read */
+/* year_stamp() for the build on the disk: 0 if it couldn't be read. */
 static uint32_t disk_stamp(int year, uint32_t prev, uint32_t *terms,
                            uint8_t *ref)
 {
@@ -3062,7 +3056,7 @@ static uint32_t disk_stamp(int year, uint32_t prev, uint32_t *terms,
     if (!yrest(&dh->sr))
         return 0;
     terms[3] = sc;
-    /* Last.fm's: none, as a year without */
+    /* The rest, Last.fm's term 0 as for a year without. */
     uint32_t x4 = 0xffffffff;
     x4 = hb_crc32(x4, HB_VERSION);
     x4 = hb_crc32(x4, year);
@@ -3088,8 +3082,8 @@ static int cmp_hy_part(const void *pa, const void *pb)
     return YCMP(a->i, b->i);
 }
 
-/* the year's plays (R): its sums, bars and milestones, as year_records()
-   and year_aggregate() count them, and each song's part into parts */
+/* Counts the year's plays (R) into its sums, bars and milestones, as
+   year_records() and year_aggregate() do, and each song's part into parts. */
 static bool plays_pass(int year, struct xs_seq *r, struct xs_sort *parts)
 {
     struct year_sum *ys = &ysum[year - in->first_year];
@@ -3200,10 +3194,10 @@ static int cmp_hy_rank(const void *pa, const void *pb)
     return YCMP(a->s, b->s);
 }
 
-/* The scope's songs with their sums: a year's from its plays' parts (by
-   song), the Mac's (MR) and firstseen's (FR) estimates, or All Time's
-   (year 0) from AT; into group, and All Time's sums with the year's into
-   at_out; each artist's and album's first song into as_name, al_name */
+/* Sums the scope's songs into group: a year's from its plays' parts (by
+   song), the Mac's (MR) and firstseen's (FR) estimates, or All Time's (year
+   0) from AT. All Time's sums with the year's go into at_out, each artist's
+   and album's first song into as_name and al_name. */
 static bool scope_songs(int year, struct xs_sort *parts, struct xs_sort *group,
                         struct xs_seq *at_out)
 {
@@ -3331,8 +3325,8 @@ static bool sc_on(const struct hy_sc *x)
     return x->flags & HISTORY_SONG_ON_IPOD;
 }
 
-/* a leader with its group's sums: into the artists' and albums' sums and
-   the ranked */
+/* Adds a leader with its group's sums to the artists' and albums' sums and
+   to the ranked. */
 static void lead_out(const struct hy_sc *d, struct xs_sort *ranked)
 {
     if (d->art != NO_INDEX)
@@ -3349,11 +3343,11 @@ static void lead_out(const struct hy_sc *d, struct xs_sort *ranked)
 }
 
 /* group()'s leaders, of the scope's songs (group, by names): in a run of
-   the same names, each song taken by the first leader before it within
-   SAME_SONG_MS, else a leader. The leaders ranked into RK by cmp_song()'s
-   order, every song's leader into LM, the artists' and albums' sums
-   ranked. A run's leaders are held in a buffer: short of memory past it,
-   as they are of lengths SAME_SONG_MS apart. */
+   the same names, a song is taken by the first leader before it within
+   SAME_SONG_MS, else it leads. Leaders go into RK in cmp_song()'s order,
+   every song's leader into LM, and the artists' and albums' sums are
+   ranked. A run's leaders are held in a buffer; more is a shortage of
+   memory (hb_short), unlikely as their lengths are SAME_SONG_MS apart. */
 static bool scope_leaders(struct xs_sort *group, int year)
 {
     memset(as_sec, 0, n_art * sizeof(uint32_t));
@@ -3467,9 +3461,9 @@ static int cmp_hy_gg(const void *pa, const void *pb)
     return YCMP(a->j, b->j);
 }
 
-/* The leaders in order, once: the artists' and albums' covers (and the
-   albums' paths), the decades' span (All Time) and the artists' genres'
-   shares (tri) */
+/* Goes through the leaders in order once: the artists' and albums' covers
+   (and the albums' paths), the decades' span (All Time) and the artists'
+   genres' shares (tri). */
 static bool rk_first(bool decades, int *dec_last, struct xs_sort *tri)
 {
     for (uint32_t a = 0; a < n_art; a++)
@@ -3521,7 +3515,7 @@ static bool rk_first(bool decades, int *dec_last, struct xs_sort *tri)
     return yrest(&hyd.rk);
 }
 
-/* scope_genres()'s artists' top genres, of the shares */
+/* Picks the artists' top genres of the shares, as scope_genres() does. */
 static bool art_genres(struct xs_sort *tri)
 {
     if (!xs_sort_end(tri))
@@ -3553,8 +3547,8 @@ static bool art_genres(struct xs_sort *tri)
     return !xs_failed();
 }
 
-/* The leaders in order again: each one's shares of its genres (song_genres())
-   into gg and g_sec, and the decades' sums (decades_add()) */
+/* Goes through the leaders again: each one's shares of its genres
+   (song_genres()) into gg and g_sec, and the decades' sums (decades_add()). */
 static bool rk_second(bool decades, struct xs_sort *gg)
 {
     if (decades)
@@ -3608,8 +3602,8 @@ static bool rk_second(bool decades, struct xs_sort *gg)
     return yrest(&hyd.rk);
 }
 
-/* The scope's ranks: covers, genres (scope_genres()) and decades; gg the
-   leaders' genres, open if the genre table is */
+/* Ranks the scope's covers, genres (as scope_genres()) and decades; gg
+   holds the leaders' genres, open if the genre table is. */
 static bool scope_ranks(bool decades, struct xs_sort *gg, bool *have_gg)
 {
     for (uint32_t a = 0; a < n_art; a++)
@@ -3635,8 +3629,8 @@ static bool scope_ranks(bool decades, struct xs_sort *gg, bool *have_gg)
     return true;
 }
 
-/* a genre's entity: its share of the genre's seconds, the plays of its
-   songs there, and its first song there */
+/* Adds to a genre's entity its share of the genre's seconds, its songs'
+   plays there and its first song there. */
 static void ent_add(uint32_t *list, uint32_t *n, uint32_t *sec,
                     uint32_t *milli, uint32_t *cover, uint32_t x,
                     const struct hy_gg *p)
@@ -3651,7 +3645,7 @@ static void ent_add(uint32_t *list, uint32_t *n, uint32_t *sec,
     milli[x] += p->milli;
 }
 
-/* genre_group()'s first max of a genre's entities, into gg_* */
+/* Takes the first max of a genre's entities into gg_*, as genre_group(). */
 static uint32_t ent_take(uint32_t g, int kind, uint32_t *list, uint32_t n,
                          uint32_t *sec, uint32_t *milli, uint32_t *cover,
                          uint32_t max, uint32_t at)
@@ -3676,9 +3670,9 @@ static uint32_t ent_take(uint32_t g, int kind, uint32_t *list, uint32_t n,
     return at + k;
 }
 
-/* The genres' lists: the first songs of each row's genre (pair_*, as the
+/* Makes the genres' lists: each row's genre's first songs (pair_*; the
    writers take 25 of a big one and 10 of a small one), its first albums
-   (10, big) and artists (25 big, 10 small) */
+   (10, big) and artists (25 big, 10 small). */
 static bool gg_lists(struct xs_sort *gg)
 {
     memset(hyd.gkind, 0, n_shown + 1);
@@ -3765,9 +3759,9 @@ static int cmp_hy_ts(const void *pa, const void *pb)
     return YCMP(a->leader, b->leader);
 }
 
-/* time_collect()'s lists of the records (rs, hy_part by song): by month
-   and hour (by_time), else one; each bucket's first 25 (months), 10
-   (hours) or 50 of those on the iPod (On Repeat) into tl_* */
+/* Makes time_collect()'s lists from the records (rs, hy_part by song): by
+   month and hour (by_time), else one; each bucket's first 25 (months), 10
+   (hours) or 50 of those on the iPod (On Repeat) go into tl_*. */
 static bool own_lists(struct xs_sort *rs, bool by_time)
 {
     const int buckets = by_time ? HY_BUCKETS : 1;
@@ -3843,7 +3837,7 @@ static bool own_lists(struct xs_sort *rs, bool by_time)
     return !xs_failed();
 }
 
-/* the year's dated records of a song, by song, for its time lists */
+/* Sorts the year's dated records by song for its time lists. */
 static bool year_lists(struct xs_seq *r)
 {
     struct xs_sort rs;
@@ -3861,8 +3855,8 @@ static bool year_lists(struct xs_seq *r)
     return yrest(r) && own_lists(&rs, true);
 }
 
-/* On Repeat: the songs of the days before the last play, by All Time's
-   leaders */
+/* Makes On Repeat: the songs of the days before the last play, by All
+   Time's leaders. */
 static bool repeat_list(void)
 {
     hyd.n_tl = 0;
@@ -3912,10 +3906,10 @@ static void cand_put(struct xs_sort *cs, uint32_t s)
     xs_sort_put(cs, &c);
 }
 
-/* The leaders the lists take, in order (sel): the first 100, those of
-   the writers' lists of songs on the iPod (500 and 501 of a year; 511
+/* Selects the leaders the lists take, in order (sel): the first 100, those
+   of the writers' lists of songs on the iPod (500 and 501 of a year; 511
    and 600 on of All Time), and the genres' (pair_*): into cs with their
-   sums */
+   sums. */
 static bool rk_select(bool all_time, struct xs_sort *cs)
 {
     const uint32_t most = 100 + 150 + (all_time ? 50 * n_dec : 0);
@@ -3971,8 +3965,8 @@ static bool rk_select(bool all_time, struct xs_sort *cs)
     return yrest(&hyd.rk);
 }
 
-/* every other song the writers name: the artists' and albums' of their
-   lists, the genres' covers, the time lists', the milestones' */
+/* Adds every other song the writers name: the artists' and albums' of
+   their lists, the genres' covers, the time lists' and the milestones'. */
 static void names_put(bool all_time, struct xs_sort *cs)
 {
     for (uint32_t i = 0; i < MIN(100u, n_art_ranked); i++)
@@ -4014,7 +4008,7 @@ static void names_put(bool all_time, struct xs_sort *cs)
     }
 }
 
-/* a name read into the scope's pool, at its song's field */
+/* Puts a name read into the scope's pool, at its song's field. */
 static void name_got(const struct hd_name *r, const char *str, size_t len,
                      void *data)
 {
@@ -4044,8 +4038,8 @@ static void name_got(const struct hd_name *r, const char *str, size_t len,
     hb_put32(e + HB_S_TITLE + r->f * 4, hyd.name_at);
 }
 
-/* The songs of cs laid out as the scope's: n_songs, songs and gen, their
-   sums in a_*, disc; gsong their numbers in songs.dat */
+/* Lays out the songs of cs as the scope's: n_songs, songs and gen, their
+   sums in a_* and disc; gsong their numbers in songs.dat. */
 static bool layout(struct xs_sort *cs)
 {
     if (!xs_sort_end(cs))
@@ -4129,14 +4123,15 @@ static bool layout(struct xs_sort *cs)
     return true;
 }
 
-/* a song of songs.dat as laid out, NO_INDEX if it isn't */
+/* A songs.dat song's index as laid out, NO_INDEX if it isn't. */
 static uint32_t cix(uint32_t s)
 {
     return s == NO_INDEX ? NO_INDEX : find_u32(gsong, n_songs, s);
 }
 
-/* The scope's lists, as laid out: what the writers take; ms and the
-   years' artists' songs saved in keep, as they are again after */
+/* Maps the scope's lists to the songs as laid out, for the writers. The
+   milestones' songs are saved in hyd.ms_song and the years' top artists'
+   songs in keep, which lists_back() puts back. */
 static bool lists_laid(bool all_time, uint32_t *keep)
 {
     if (!(ranked = hb_take((hyd.n_sel + 1) * sizeof(uint32_t))))
@@ -4193,8 +4188,8 @@ static void lists_back(bool all_time, const uint32_t *keep)
     hyd.songs.count = 0;
 }
 
-/* the lists of a scope ranked (gg its genres', if have_gg): laid out as
-   the writers take them; keep for lists_back() */
+/* Makes a ranked scope's lists (gg its genres', if have_gg) and lays them
+   out as the writers take them; keep is for lists_back(). */
 static bool scope_lists(bool all_time, bool tl, struct xs_seq *r,
                         struct xs_sort *gg, bool have_gg, uint32_t **keep)
 {
@@ -4258,7 +4253,7 @@ static void cover_got(const struct hd_name *r, const char *str, size_t len,
         memcpy(hyd.cover_path, str, len + 1);
 }
 
-/* the path of a ranked album's cover song past those laid out */
+/* The path of a ranked album's cover song past those laid out. */
 static const char *disk_cover_path(uint32_t b)
 {
     if (b >= n_alb || !hyd.alb_on[b])
@@ -4404,7 +4399,7 @@ bool hd_years(struct hd *h, struct hb_input *in_)
     return ok && !xs_failed();
 }
 
-/* the disk's tables of the whole phase, past those of both */
+/* Takes the disk's tables for the whole phase, past those of both. */
 static bool disk_tables(uint32_t nx)
 {
 #define TAKE(p, n) ((p) = hb_take((size_t)(n) * sizeof(*(p))))
@@ -4421,8 +4416,8 @@ static bool disk_tables(uint32_t nx)
     return true;
 }
 
-/* A cache as written before: whole, of this stamp and size; without the
-   memory to tell, made again */
+/* A cache as written before: whole, of this stamp and size. Without the
+   memory to tell, it is made again. */
 static bool cache_ok(const char *path, uint32_t magic, uint16_t head,
                      uint32_t stamp, int stamp_at, uint32_t size)
 {
@@ -4486,7 +4481,7 @@ static int cmp_first(const void *pa, const void *pb)
     return a[1] < b[1] ? -1 : a[1] > b[1];
 }
 
-/* the sources' years, and firstseen's first row of each id (first_use) */
+/* Finds the sources' years and each id's first firstseen row (first_use). */
 static bool memory_sources(int *first_out, int *last_out)
 {
     int first = 0, last = 0;
@@ -4539,7 +4534,7 @@ static bool memory_sources(int *first_out, int *last_out)
     return true;
 }
 
-/* each song's names' keys, artist, album and whether it is music */
+/* Makes each song's names' keys, artist, album, and whether it is music. */
 static bool songs_tables(void)
 {
     music = hb_take(n_songs + 1);
@@ -4631,7 +4626,7 @@ bool hb_years(struct hb_input *in_)
     }
     else if (!memory_sources(&first, &last))
         return false;
-    /* caches of years no longer in the range, and of none */
+    /* Caches of years outside the range, and of none. */
     if (in->state)
     {
         const uint32_t n = hb_le32(in->state + 8);

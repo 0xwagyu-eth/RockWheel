@@ -83,14 +83,11 @@ int wheel_event_steps(unsigned int data)
     return 1;
 }
 
-/* A short list, as a menu, goes a row a step, without the steps the UI was
-   too busy for, through which the main menu went two and three at once, and
-   faster not either: Apple's patent (US 7,312,785) doesn't speed up a list of
-   twenty or fewer, four of its screens; two screens here. A long one goes as
-   far as the wheel did, and further: by the square root of how many times
-   LONG_LIST it is, 13000 songs five times, 1700 albums twice; with the
-   wheel's stages, they double on to that many times their most. Turned
-   slowly, the wheel still goes a row a step. */
+/* A list of two screens or fewer goes a row a step, without the steps the UI
+   was too busy for; Apple's patent (US 7,312,785) doesn't speed up one of
+   four of its screens. Turned fast, a list over LONG_LIST goes further by
+   the square root of how many times LONG_LIST it is (13000 songs 5 times,
+   1700 albums twice), the stages' most too. */
 #define LONG_LIST 500
 
 struct wheel_rows wheel_list_rows(unsigned int data, int items, int lines)
@@ -127,38 +124,33 @@ struct wheel_rows wheel_list_rows(unsigned int data, int items, int lines)
 #define WHEEL_REPEAT_TIMEOUT     250000 /* timeout for button repeat = 250ms */
 #define WHEEL_UNTOUCH_TIMEOUT    150000 /* timeout for untouching wheel = 150ms */
 #define USEC_TICKS(usec)         ((usec) / (1000000 / HZ))
-/* degree/sec: no thumb is faster, but the position can jump by a quarter of the wheel
-   as a finger lifts, which would make the list leap */
+/* degrees a second: no thumb is faster, but the place can jump a quarter of
+   a turn as a finger lifts, which would make the list leap */
 #define WHEEL_SPEED_MAX          2160
-/* A reading after none for longer, of a wheel touched all the while: from where
-   the finger is then, and not a jump of all it went meanwhile. The wheel's link
-   was reset, or the finger was off it a moment: then the list went 5 rows at
-   once, turned slowly */
+/* A reading after none for longer, the wheel touched all the while, counts
+   from where the finger is then: the wheel's link was reset, or the finger
+   was off it a moment, and that jump isn't a turn */
 #define WHEEL_GAP_USEC 60000
-/* Over accel_start (WHEEL_ACCEL_START), a turn a second, each stage_usec
-   (WHEEL_STAGE_USEC) of it doubles the rows a step goes, to 1 << WHEEL_STAGES,
-   as far as a list lets it; slower, a turn the other way or a pause, and it's
-   a row again. The doubling and its eight rows a step at most are Apple's
-   patent's (US 7,312,785), which gives no speed or time: the speed and the
-   time are RockWheel's, and the pause's 250 ms Rockbox's (FS#7738) */
+/* Over accel_start, a turn a second, each stage_usec of it doubles the rows
+   a step goes, to 1 << WHEEL_STAGES as far as a list lets it; slower, a turn
+   the other way or a pause, and it's a row again. The doubling and its eight
+   rows at most are Apple's patent's (US 7,312,785); the pause's 250 ms is
+   Rockbox's (FS#7738) */
 #define WHEEL_STAGES     6
-/* The steps held back while the queue is full, a turn at most: after the UI
-   stood a second, all of them at the stage it was at went thousands of rows.
-   A clear of the queue drops them too, as it does what it had. */
+/* The steps held back while the queue is full: a turn at most, as a second's
+   worth at a high stage would go thousands of rows. A clear of the queue
+   drops them too. */
 #define WHEEL_CARRY_MAX(config) ((unsigned int)(config)->clicks)
-/* The UI standing still: an event not taken for this long, while one is drawn
-   in under 60 ms. The stages don't go on then, as the list doesn't show them:
-   stopped whenever the queue was full, they didn't go on as a long list was
-   drawn whole each step */
+/* The UI stands still when an event isn't taken for this long (one is drawn
+   in under 60 ms); the stages don't go on then, as the list doesn't show
+   them */
 #define WHEEL_STALL_USEC 150000
-/* The dead zone (wheel_config.dead_zone, Wheel Sensitivity's Low and
-   Medium), Apple's iPod classic 6G wheel decoder's as read from its disassembly
-   (github.com/davidmonterocrespo24/qemu-ipod-classic,
-   include/hw/arm/ipod_classic/ipod_classic_wheel.h): at a touch's start,
-   and after any lift, a reading's move of WHEEL_DZ_PASS places goes through
-   at once; smaller ones add up, and once they come to WHEEL_DZ those are
-   dropped and what is past them goes on. Here also after a press's quiet,
-   and after the gap rule's fresh start, as from a touch */
+/* The dead zone (Wheel Sensitivity's Low and Medium), as in Apple's 6G wheel
+   decoder (disassembly: github.com/davidmonterocrespo24/qemu-ipod-classic,
+   include/hw/arm/ipod_classic/ipod_classic_wheel.h): from a touch, a lift, a
+   press's quiet or the gap rule's fresh start, a move of WHEEL_DZ_PASS places
+   goes through at once; smaller ones add up, and the first WHEEL_DZ of them
+   are dropped */
 #define WHEEL_DZ_PASS 6
 #define WHEEL_DZ      4
 
@@ -168,9 +160,9 @@ static inline bool after(uint32_t a, uint32_t b)
 }
 
 #ifdef BOOTLOADER
-/* In the bootloader, C's own / and %: the same values in less code, which
-   it needs more than the interrupt's time, as it has to fit the classic's
-   NOR (bootloader.make) and links the library's division anyway */
+/* The bootloader uses C's / and %: the same values in less code, as it has
+   to fit the classic's NOR (bootloader.make) and links the library's
+   division anyway */
 static inline int place_in_turn(int x, int clicks)
 {
     return x % clicks;
@@ -239,13 +231,11 @@ void wheel_read(struct wheel_state *s, const struct wheel_config *config,
     ev->steps = 0;
     ev->new_touch = false;
 
-    /* a button down, or let go under WHEEL_PRESS_QUIET_USEC ago: from the
-       first reading without it, as the controller may send none while a
-       finger holds a button still. Kept in a game too, which has no quiet
-       (button_wheel_press_quiet()): Menu let go there, as a game quits on
-       its release, is quiet in the screen it goes back to. The ticks since
-       then counted unsigned, as after() would hold it on once 2^31 of them
-       had gone by without a reading */
+    /* The press quiet (s->pressed): a button down, or released under
+       WHEEL_PRESS_QUIET_USEC ago, timed from the first reading without one,
+       as none may come while one is held still; unsigned, as after() fails
+       2^31 ticks on. Tracked in a game too, so Menu's release, which quits
+       it, is quiet in the screen after */
     if (wheel_packet_pressed(in->packet))
         s->pressed = s->down = true;
     else if (s->down)
@@ -369,19 +359,13 @@ void wheel_read(struct wheel_state *s, const struct wheel_config *config,
         s->dz_acc = 0;
     }
     s->delta = delta;
-    /* the steps it went, and what's left of one stays: a step
-       is sensitivity of the wheel's 96 places, 6 at Wheel
-       Sensitivity's Low (16 a turn) and 4 at Medium and High
-       (24), however its readings come. 15 degrees a row is
-       Apple's web iPod's, and the research's best fit for
-       Apple's 5.5G firmware run in an emulator, with a dead zone
-       at a touch's start, as Low and Medium have here */
+    /* A step is sensitivity of the wheel's 96 places, however its readings
+       come; what's left of one stays. Medium's 15 degrees a row is the best
+       fit for Apple's 5.5G firmware run in an emulator */
     const int direction = delta < 0 ? -1 : 1;
 
-    /* Fine, half a step as far (button_wheel_fine), but the first
-       one way, after a touch, the other way or a pause: a whole
-       step still, sensitivity places, as a finger at rest went
-       back and forth by twos, or crept on */
+    /* Fine (button_wheel_fine()) steps half as far, but the first after a
+       touch, a reversal or a pause is whole, so a resting finger can't creep */
     const int step = in->fine ? sensitivity / 2 : sensitivity;
     const bool going_on =
         s->last_dir == direction
@@ -413,16 +397,14 @@ void wheel_read(struct wheel_state *s, const struct wheel_config *config,
     s->carry = MIN(s->carry + delta, WHEEL_CARRY_MAX(config));
 
     v = v ? (1000000 * delta) / v : 0;  /* clicks/sec = 1000000 * clicks/usec */
-    /* conversion to degree/sec, wrapping round in 32 bits as the firmware's
-       arithmetic does (-fno-strict-overflow): only readings under 9 us apart
-       would go past them */
+    /* conversion to degree/sec, wrapping in 32 bits as -fno-strict-overflow
+       has it: only readings under 9 us apart would overflow */
     v = per_clicks((int32_t)((uint32_t)v * 360u), clicks);
     v = (v<0) ? -v : v;                 /* undo signedness */
     v = MIN(v, WHEEL_SPEED_MAX);
 
-    /* some velocity filtering to smooth things out, but slowing
-       down to land on an item counts at once: over a turn passed
-       with big steps otherwise */
+    /* some velocity filtering to smooth things out, but a slowdown to land
+       on an item counts at once, or a turn would pass in big steps */
     if (v < (int32_t)s->velocity / 2)
         s->velocity = (s->velocity + (uint32_t)v) / 2;
     else
@@ -467,10 +449,8 @@ void wheel_read(struct wheel_state *s, const struct wheel_config *config,
     /* The queue should have no other events when scrolling */
     if (in->send_events && in->queue_empty)
     {
-        /* each sensitivity's clicks = scrolling 1 item, half as many fine.
-           The post's count is the steps since the last one posted: those the
-           queue was too full for went nowhere, the list behind the finger as
-           the UI drew; and the rows each goes, at the stage it's at */
+        /* each step = scrolling 1 item; the post carries the steps since the
+           last one, which a full queue held back, at the current stage */
         ev->post = true;
         ev->steps = MAX(1u, MIN(whole_steps(s->carry, step), 127u));
         s->post_usec = usec;

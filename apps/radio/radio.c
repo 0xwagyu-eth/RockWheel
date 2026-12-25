@@ -59,7 +59,7 @@ static enum radio_view radio_view = RADIO_VIEW_DIAL;
 
 static int search_dir = 0;
 static int search_steps = 0; /* of the search, to stop it once round the band */
-static bool tuned;           /* ever, since the start: then at tuned_tick */
+static bool tuned;           /* tuned since the start, last at tuned_tick */
 static long tuned_tick;
 static int radio_status = FMRADIO_OFF;
 static bool in_screen = false;

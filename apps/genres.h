@@ -25,14 +25,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* A tag's genre string split into its genres, and each looked up in the
-   genre table (tools/genres/genre-table.txt, as genre-table.dat): the shown
-   genre it counts in, and that genre's family. The rules are those of the
-   research's genres.py and genre_b.py, which tests/genres checks this
-   against. Listening History's build calls it on the iPod (each song's
-   genres, history_build.c, and the genres' keys of the year pages,
-   history_years.c), and tools/genretable builds this file on the host, so
-   the table's keys and the iPod's are made by the same code. */
+/* Splits a tag's genre string into its genres and looks each up in the
+   genre table (tools/genres/genre-table.txt, built as genre-table.dat): the
+   shown genre it counts in and that genre's family. The rules follow the
+   reference scripts genres.py and genre_b.py, which the tree hasn't; their
+   results are in tests/genres/cases.txt. tools/genretable builds the table
+   with this same code, so the table's keys and the iPod's always match. */
 
 /* genre-table.dat, little-endian:
    head, 32 bytes: "RWGT", u16 version, u16 head size (32), u32 names,
@@ -67,20 +65,20 @@ struct genre_table
     const uint8_t *words;
     const char *pool;
     uint32_t names_count, wholes_count, shown_count, words_count, pool_size;
-    uint32_t crc;                     /* the head's: the caller checks it */
+    uint32_t crc;                     /* the head's; the caller checks it */
     uint16_t family_word[GENRE_FAMILIES]; /* a shown genre, or none */
-    /* ID3v1's genre n, NULL past the last (id3_get_num_genre()) */
+    /* Returns ID3v1's genre n, or NULL past the last (id3_get_num_genre()). */
     char *(*id3_name)(unsigned int n);
 };
 
-/* A string's characters worked on: a longer string, or one whose words
-   don't fit in text, is no name and is found by none */
+/* The most characters a string may have: a longer string, or one whose
+   words don't fit in text, matches no name. */
 #define GENRE_MAX_CHARS  512
 #define GENRE_TEXT_SIZE  1024
 #define GENRE_MAX_WORDS  64
-#define GENRE_MAX_VALUES 16           /* a string's genres: the rest dropped */
+#define GENRE_MAX_VALUES 16           /* a string's genres; more are dropped */
 
-/* The scratch the calls below use, the caller's: about 5.5 KB */
+/* Scratch for the calls below, owned by the caller: about 5.5 KB. */
 struct genre_work
 {
     uint32_t a[GENRE_MAX_CHARS], b[GENRE_MAX_CHARS];
@@ -89,13 +87,13 @@ struct genre_work
     int words;
 };
 
-/* How a value was found: as genres.dat keeps it */
+/* How a value was found; genres.dat keeps these numbers. */
 enum genre_how
 {
     GENRE_HOW_NONE = 0,
     GENRE_HOW_NAME,                   /* a name of the table */
-    GENRE_HOW_ENDING,                 /* its longest ending that is */
-    GENRE_HOW_WORD,                   /* a family's word in it */
+    GENRE_HOW_ENDING,                 /* its longest ending is a name */
+    GENRE_HOW_WORD,                   /* it has a family's word */
     GENRE_HOW_ID3,                    /* an ID3 number: genre_split()'s mask */
     GENRE_HOW_NOTHING,                /* it says nothing of the music */
 };
@@ -107,30 +105,31 @@ struct genre_found
     uint8_t how;                      /* enum genre_how */
 };
 
-/* The table in data, size bytes kept by the caller: false if it is no table
-   or its parts don't fit together. The crc is the caller's to check;
-   t->id3_name is NULL until the caller sets it. */
+/* Reads the table from data, size bytes that the caller keeps. Returns false
+   if it is no table or its parts don't fit together. The crc is the
+   caller's to check; t->id3_name is NULL until the caller sets it. */
 bool genre_table_load(struct genre_table *t, const void *data, size_t size);
 
-/* A shown genre's name, or NULL */
+/* Returns a shown genre's name, or NULL. */
 const char *genre_shown_name(const struct genre_table *t, unsigned int shown);
 
-/* The genres of a tag's string, len bytes of UTF-8: each once, in order,
-   each ended by a 0 in out. Returns how many; bit i of *id3, if given, is
-   set when genre i is ID3v1's name for a number in the tag. Genres past
-   GENRE_MAX_VALUES or past size are left out. */
+/* Writes the genres of a tag's string, len bytes of UTF-8, to out: each
+   once, in order, each ended by a 0. Returns how many; bit i of *id3, if
+   given, is set when genre i is ID3v1's name for a number in the tag.
+   Genres past GENRE_MAX_VALUES or past size are left out. */
 int genre_split(const struct genre_table *t, struct genre_work *w,
                 const char *raw, size_t len, char *out, size_t size,
                 uint32_t *id3);
 
-/* One genre of genre_split()'s */
+/* Finds the shown genre and family of one value of genre_split()'s. */
 struct genre_found genre_lookup(const struct genre_table *t,
                                 struct genre_work *w,
                                 const char *value, size_t len);
 
-/* For tools/genretable and the tests: a name's key (the table looks names
-   up by), its whole key, and its words with a space between them, in out
-   with a 0 after; each returns the length, or -1 if too long */
+/* For tools/genretable and the tests: each writes to out, with a 0 after, a
+   name's key (which the table looks names up by), its whole key, or its
+   words with a space between them. Each returns the length, or -1 if too
+   long. */
 int genre_key(struct genre_work *w, const char *s, size_t len,
               char *out, size_t size);
 int genre_whole_key(struct genre_work *w, const char *s, size_t len,

@@ -21,28 +21,12 @@
  ****************************************************************************/
 
 /* iAP2 over the iAP configuration's HID interface, with the iPod in an
- * iPhone's place: the transport and the link layer. The control session's
- * messages are control.c's. A car asks whether the device speaks iAP2 by
- * sending the probe below, which is also a well-formed iAP1 packet that
- * libiap refuses as an opening. The probe is echoed as an iPhone does, and
- * every report after it comes here instead of to libiap, until the next
- * connection. On the worker (iap2.h).
- *
- * - Sending: one packet at a time, split into the smallest input reports
- *   that hold it. The echo and the SYN+ACK are flags, built when the
- *   endpoint is free; the iPod's data packets wait in a ring of slots until
- *   acknowledged, and each carries the acknowledgement of the last packet
- *   taken from the car. A bare acknowledgement goes only to a car whose SYN
- *   asks for one in time (see cack).
- * - The link layer: packets start FF 5A, with a 9-byte header (length,
- *   control bits, sequence, acknowledgement, session, header checksum) and
- *   a checksummed payload. The car opens with a SYN carrying its link
- *   parameters; the iPod answers SYN+ACK with the same parameters, the
- *   packet length capped at what it can take and, to a car that
- *   retransmits, a window of 0x7F, as an iPhone does. Once the car
- *   acknowledges that, the link is up.
- * - Receiving: reports reassembled into packets, and the control session's
- *   packets into messages. */
+ * iPhone's place: the transport and the link layer; the control session's
+ * messages are control.c's. On the worker (iap2.h). A car asks whether the
+ * device speaks iAP2 by sending the probe below, also a well-formed iAP1
+ * packet that libiap refuses as an opening; it is echoed as an iPhone does,
+ * and every report after it comes here instead of to libiap until the next
+ * connection. */
 
 #include <string.h>
 #include "config.h"
@@ -53,6 +37,8 @@
 
 static const uint8_t probe[] = {0xFF, 0x55, 0x02, 0x00, 0xEE, 0x10};
 
+/* A packet: FF 5A, a 9-byte header (length, control bits, sequence,
+ * acknowledgement, session, header checksum), then a checksummed payload */
 #define SOP1       0xFF
 #define SOP2       0x5A
 #define CTL_SYN    0x80
@@ -74,8 +60,6 @@ static void log_probe(bool out)
 {
     iap2_log_packet(out, probe + 3, 2);
 }
-
-/* ---- link state --------------------------------------------------------- */
 
 static bool synced;         /* the car's SYN has been answered */
 static bool link_up;        /* ... and the answer acknowledged */
@@ -126,7 +110,11 @@ static bool tx_stuck_logged;
 #define SLOT(i) (&lm->slots[(i) % IAP2_SLOTS])
 static struct iap2_link_mem *lm;
 
-/* ---- sending ------------------------------------------------------------ */
+/* Sending: one packet at a time, split into the smallest input reports that
+ * hold it. The echo and the SYN+ACK are flags, built when the endpoint is
+ * free; data packets wait in the ring until acknowledged, each carrying the
+ * acknowledgement of the car's last packet taken; a bare one goes only to a
+ * car whose SYN asks for it (cack). */
 
 struct report_size
 {
@@ -360,8 +348,6 @@ bool iap2_file_send(size_t n)
     return true;
 }
 
-/* ---- the link layer ----------------------------------------------------- */
-
 static void reset_link(void)
 {
     synced = false;
@@ -375,7 +361,9 @@ static void reset_link(void)
     iap2_control_reset();
 }
 
-/* Retransmitted SYNs get the same answer. */
+/* The car's SYN, with its link parameters: answered SYN+ACK with the same
+ * ones, the packet length capped at what the iPod takes; the link is up once
+ * the car acknowledges that. Retransmitted SYNs get the same answer. */
 static void take_syn(uint8_t seq, const uint8_t *payload, size_t n)
 {
     if (n < SYN_FIXED || n > sizeof(syn_ack) || payload[0] != 1)
@@ -525,15 +513,12 @@ static void take_packet(const uint8_t *p, size_t len)
     }
     else if (n)
     {
-        /* Out of order or repeated, the packet is dropped; the iPod's next
-         * packet names the last one taken, and a car that retransmits sends
-         * the missing one again. One repeated, its acknowledgement lost, is
-         * acknowledged again. One before the link is up is not taken, so
-         * not acknowledged either. A car that never retransmits (no
-         * retries in its SYN) can't fill a gap: a packet ahead of the next
-         * one, after one corrupted or lost on the way, is taken as the
-         * next, the gap noted, or every later one would be dropped too. A
-         * message cut by the gap is dropped with it. */
+        /* Out of order or repeated, the packet is dropped: the iPod's next
+         * names the last one taken, and a car that retransmits sends the
+         * missing one again; a repeat, its ACK lost, is acknowledged again,
+         * and nothing before the link is up is taken. A car that never
+         * retransmits can't fill a gap: the packet after it is taken as the
+         * next, the gap noted, and a message cut by it dropped. */
         const uint8_t ahead = (uint8_t)(seq - peer_seq - 1);
         const bool gap = ahead != 0 && ahead < 127 && max_sends <= 1;
         if (link_up && gap)
@@ -558,8 +543,6 @@ static void take_packet(const uint8_t *p, size_t len)
             pending |= SEND_ACK;
     }
 }
-
-/* ---- receiving ---------------------------------------------------------- */
 
 static bool opens_packet(const uint8_t *p, size_t n)
 {

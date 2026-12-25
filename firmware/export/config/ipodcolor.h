@@ -80,7 +80,8 @@
 #define LCD_SLEEP_TIMEOUT (-1)
 #define LCD_SLEEP_ASLEEP_ONLY
 /* The panel's type as lcd_init_device() found it, for health.log
-   (lcd_get_panel_info()) */
+   (lcd_get_panel_info()), and its refresh, which updates are timed by
+   (lcd_refresh_int()) */
 #define HAVE_LCD_PANEL_INFO
 #endif
 
@@ -118,9 +119,8 @@
 #define HAVE_IDLE_SLEEP
 /* each sleep's battery in health.log, at its start, each hour of it on
    battery and at its end, kept in memory until USB, a power-off or the next
-   sleep's start writes it: what a sleep takes, as measured; with
-   HAVE_SLEEP_32KHZ its time at 32 kHz and what woke it there too
-   (powermgmt.c, health_log.c) */
+   sleep's start writes it; with HAVE_SLEEP_32KHZ its time at 32 kHz and what
+   woke it there too (powermgmt.c, health_log.c) */
 #define HAVE_SLEEP_LOG
 #ifndef SIMULATOR
 /* The WM8975's DACs and outputs off, and the master clock kept out of its
@@ -211,12 +211,8 @@
    none, in mA: asleep, awake dark (playing), lit, and added at 80 MHz. About
    0.85 of the currents estimated: 19.3 asleep (the iPod Video's at 24 MHz
    with its codec on), 45 dark (CURRENT_NORMAL's 69 less the disk's
-   refills), 85 lit and the boost's 35. With Battery Capacity set to the
-   battery's, a part of the load's sag is left in rather than a level read
-   high; left at the default under a large replacement, the resistance
-   taken from it is 1.5 to 2 times the battery's, and the level reads up to
-   about 5 to 7 % high in use (powermgmt.c, level_current(),
-   level_r_mohm()). PROVISIONAL, as the estimates are */
+   refills), 85 lit and the boost's 35 (powermgmt.c, level_current()).
+   PROVISIONAL, as the estimates are */
 #define LEVEL_COMP_SLEEP_MA 16
 #define LEVEL_COMP_DARK_MA  38
 #define LEVEL_COMP_LIT_MA   72
@@ -263,6 +259,39 @@
 #define USB_PRODUCT_ID 0x1204
 #define HAVE_USB_HID_MOUSE
 
+#if !defined(SIMULATOR) && !defined(BOOTLOADER)
+/* The USB controller, its PHY and the memory bus are set up as in Apple's
+   firmware for the iPod photo (1.2.1). A switch without a comment is described
+   in ipodvideo.h. */
+#define USB_KEEP_XMB_RAM_CFG
+#define USB_ONE_TD_PER_PRIME
+#define USB_READ_IN_IRAM
+/* the two halves take all the internal RAM above the core's */
+#define USB_READ_BUFFER_SIZE (1024*24)
+#define USB_WRITE_IN_IRAM
+#define USB_KEEP_7000002C
+#define USB_CLEAR_HALT_ENDS_TRANSFER
+#define USB_ERROR_ENDS_TRANSFER
+#define USB_HALT_SHORT_DATA
+#define USB_CBW_AFTER_CSW
+#define USB_OVERLAP_FROM (128*512)
+#define USB_BULK_RESET_WAIT
+#define USB_DISK_IN_FROM_TOP
+#define USB_NO_INT_THRESHOLD
+#define USB_WORK_IN_THREAD
+#define USB_SESSION_END_INT
+#define USB_KEEP_SETUP_AT_RESET
+#define USB_FLUSH_ALL_AGAIN
+#define USB_APPLE_POWER_ORDER
+/* the chip's supply DCDC1 is a step higher while USB's clocks are on
+   (usb-fw-pp502x.c). Needs USB_APPLE_POWER_ORDER */
+#define USB_RAISES_DCDC1
+#define USB_SILENT_RECONNECT
+#define USB_PIN_STEADY (2*HZ/5)
+#define USB_LOOKS_FOR_ADAPTER
+#define USB_LOGS_PLUGS
+#endif
+
 /* Rockbox's own USB mode answers as Apple's firmware does, with its names and
    an iPod photo's description, so that Finder sees an iPod photo and syncs
    it, as on the iPod Video. A build with USB_ALWAYS_APPLE_DISK_MODE defined
@@ -271,8 +300,7 @@
 #ifndef USB_ALWAYS_APPLE_DISK_MODE
 #define USB_IPOD_IDENTITY
 
-/* the part of a USB write taken at a time, and the blocks of one command
-   written while the next comes in, as on the iPod Video */
+/* as on the iPod Video (ipodvideo.h) */
 #define USB_WRITE_BUFFER_SIZE (1024*32)
 #define USB_WRITE_BEHIND
 #endif
@@ -301,12 +329,8 @@
 #endif
 
 #ifndef BOOTLOADER
-/* Four thread slots more than the 17: those in use reach 17 in normal use,
-   the serial iAP thread made at boot among them, 18 once a car or dock over
-   USB was used (its iAP worker, usbstack/usb_iap.c) and 19 with a voice file
-   as well; a thread that can't be made costs MP3 playback, Cover Flow or USB's
-   write-behind */
-#define TARGET_EXTRA_THREADS 4
+/* 22 thread slots with the 17, as on the iPod Video (ipodvideo.h) */
+#define TARGET_EXTRA_THREADS 5
 #endif
 
 #define BOOTFILE_EXT "ipod"
@@ -331,11 +355,13 @@
    dock's accessory detect here. Apple's photo firmware 1.2.1 never reads it,
    and reads an accessory's ID on input 7 (0x1477d4) */
 
-/* DMA is used only for reading on PP502x because although reads are ~8x faster
- * writes appear to be ~25% slower.
- */
+/* reads and writes by DMA, as in Apple's firmware */
 #ifndef BOOTLOADER
 #define HAVE_ATA_DMA
+/* bits 16-18 of the disk's DMA control (ata-pp5020.c), from Apple's 1.2.1 */
+#define ATA_DMA_RANGE 5
+/* a hard disk is written by DMA too, not flash alone */
+#define ATA_DMA_WRITES_ANY_DISK
 #endif
 
 /* Define this, if you can switch on/off the lineout */

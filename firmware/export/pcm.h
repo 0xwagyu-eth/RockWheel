@@ -63,7 +63,10 @@ bool pcm_is_initialized(void);
 
 enum pcm_sink_ids pcm_current_sink(void);
 const struct pcm_sink_caps* pcm_sink_caps(enum pcm_sink_ids sink);
-bool pcm_switch_sink(enum pcm_sink_ids sink);
+/* makes sink current, at samplerate, or at its default rate if it lacks that */
+bool pcm_switch_sink(enum pcm_sink_ids sink, unsigned int samplerate);
+/* the rate a sink runs at if asked for samplerate */
+unsigned int pcm_sink_frequency(enum pcm_sink_ids sink, unsigned int samplerate);
 
 /* shortcut for plugins */
 const struct pcm_sink_caps* pcm_current_sink_caps(void);

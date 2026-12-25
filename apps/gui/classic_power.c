@@ -16,27 +16,14 @@
  *
  ****************************************************************************/
 
-/* Classic's charging, USB and low-battery screens in the iPod classic's
-   form, our own art (the mockups of charge-classic, round 3): a slate
-   ground under a dark bar of the status bar's height, a glass battery
-   between chrome caps with its reflection, an amber warning triangle, an
-   orange disc with a dock connector. The same in light and dark Classic, as
-   stock's are dark. Classic (7G)'s are these, with a stock iPod classic's
-   sync arrows on the disc while the computer moves data, and its bar on
-   the eject's, the car's and Updating Library's screens. Updating Library
-   has those arrows on its disc, turning as its work goes on, in Classic
-   and Classic (5G) too, and Classic's has that bar.
-
-   All of it is drawn here into the frame buffer from classic_charge_art.h
-   (themes/tools/make_classic_charge.py) but the bolts and the plug, its only
-   masks: nothing is allocated, as these screens show while music plays,
-   and the art reads nothing from the disk. Their text may read a glyph
-   missing from a font's cache, but for the USB session, whose callers read
-   each one in before the computer takes the disk, and Connect to Power,
-   which reads none. A reflection reads back the rows just drawn. The
-   triangle's, the "!"'s and the disc's edges are anti-aliased by their
-   distance from a pixel's middle, the caps' and the terminal's corners by
-   sampled tables. */
+/* The screens of classic_power.h, drawn into the frame buffer from
+   classic_charge_art.h (themes/tools/make_classic_charge.py), all but the
+   bolts and the plug, its only masks: nothing is allocated, as these
+   screens show while music plays, and the art reads nothing from the disk.
+   Their text may read a glyph missing from a font's cache, but for the USB
+   session, whose callers read each one in before the computer takes the
+   disk, and Connect to Power, which reads none. A reflection reads back the
+   rows just drawn */
 
 #include "config.h"
 
@@ -151,8 +138,7 @@ static unsigned int isqrt(unsigned int v)
 }
 
 /* n / 255 for any n, by the multiply GCC uses for it but at -Os, where it
-   calls the library's division: three of those a pixel were a good part of
-   these screens' time on the iPod */
+   calls the library's division, too slow for three of them a pixel */
 static FORCE_INLINE unsigned int div255(unsigned int n)
 {
     return (unsigned int)(((unsigned long long)n * 0x80808081u) >> 39);
@@ -227,8 +213,6 @@ static void fill(int x, int y, int w, int h, struct col c)
             p[i] = v;
     }
 }
-
-/* ---------------------------------------------------------------- frame */
 
 /* The slate ground, under a bar of top rows or none: the middle column's
    colour, the sides darker toward the top, by up to 25 levels there and 3
@@ -317,7 +301,7 @@ static void text(const char *s, int font, int x, int y, unsigned long ink)
     vp->flags = flags;
 }
 
-/* about the screen's middle, as the mockups placed it */
+/* about the screen's middle */
 static void text_centred(const char *s, int font, int y, unsigned long ink)
 {
     int width;
@@ -340,8 +324,6 @@ static int fade(int a0, int k, int rows)
 {
     return (a0 * power(CC_POW_1_25, 4096 - (2 * k + 1) * 2048 / rows) + 2048) >> 12;
 }
-
-/* -------------------------------------------------------------- battery */
 
 enum sign { SIGN_NONE, SIGN_BOLT, SIGN_PLUG };
 
@@ -449,8 +431,6 @@ static void battery(int end, bool red, enum sign sign)
                               CC_PLUG_W, CC_PLUG_H);
     lcd_set_drawmode(DRMODE_SOLID);
 }
-
-/* -------------------------------------------------------------- warning */
 
 /* The distance, in 64ths of a pixel, from a point's to a triangle grown
    by r, negative inside: t its corners (Q6) each with its edge's outward
@@ -578,8 +558,6 @@ static void warning(int limit)
                        fade(CC_TRI_REFL_A, k, rows));
     }
 }
-
-/* ------------------------------------------------------------ USB parts */
 
 /* the disc's colour at p of 4096 down it: the gloss, eased into the
    orange over 0.21..0.27 */
@@ -724,16 +702,15 @@ static void connector(bool arrow)
     }
 }
 
-/* Classic (7G)'s sync arrows, a stock iPod classic's, measured on its user
-   guide's picture and the owner's video of one (2849): two arcs of a ring,
-   each with its tail cut square and a right-angled head, the one the other
-   turned half round, flat in the connector's black, turned clockwise by
-   CLASSIC_SYNC_STEPS steps a half turn. On the Video, as the guide's disc
-   of 47.5 px: the ring 20 to 28.3 px from the middle; the upper arrow's
-   tail cut 2.2 px over the middle's row; its head's corner 27.5 px right
-   and 5.2 px up, its legs along the row and the column, its base along a
-   line 1.68 px from the middle, its normal (0.653, 0.757). In Q6, scaled
-   to the disc's radius on the photo */
+/* Classic's sync arrows, a stock iPod classic's, measured on its user
+   guide's picture: two arcs of a ring, each with its tail cut square and a
+   right-angled head, the one the other turned half round, flat in the
+   connector's black, turned clockwise by CLASSIC_SYNC_STEPS steps a half
+   turn. In hundredths of a pixel on the guide's disc of 47.5 px, the
+   Video's, made Q6 and scaled to the disc's radius: the ring's radii, the
+   upper arrow's tail over the middle's row, its head's corner right and up
+   (its legs along the row and the column), its base's distance from the
+   middle along its normal (SYNC_NU, SYNC_NV) */
 #define SYNC_PX(hundredths) ((hundredths) * 64 * CC_DISC_R / 4700)
 #define SYNC_R_IN   SYNC_PX(2000)
 #define SYNC_R_OUT  SYNC_PX(2830)
@@ -751,12 +728,11 @@ static void connector(bool arrow)
    middle in the arrows' own turn: covered() of its distance from the arrows
    (Q6, negative inside), the lesser of the upper arrow's and the lower's,
    which is the upper's at the point turned half round. An arrow's distance
-   is the lesser of its head's and its body's, the body a pixel past the
-   head's base, which the head meets there without a seam, and the greater
-   of the ring's and its two ends', the tail and that base. As covered()
-   goes down with the distance, the coverage is the greater of the heads'
-   and the lesser of the ring's and the ends', each worked out alone: the
-   ring's, the only root, only where the others leave it to matter, and
+   is the lesser of its head's and its body's (a pixel past the head's base,
+   so that they meet without a seam), and the greater of the ring's and its
+   two ends', the tail and that base. So the coverage is the greater of the
+   heads' and the lesser of the ring's and the ends', each worked out alone:
+   the ring's, the only root, only where the others leave it to matter, and
    there by rho's square but where the ring's edges cross the pixel (as in
    disc()) */
 #define SYNC_RING_IN0  ((SYNC_R_IN - 31) * (SYNC_R_IN - 31))   /* rho <= R_IN - 32 under it */
@@ -887,8 +863,8 @@ void classic_usb_pct(int level, int font)
 /* the bar's light battery: its outline, its terminal, the level; on the
    charger as the menus' bar has it (ipod_battery_frame()): charging, its
    inside to the level's step of twenty with the bolt cut out of it and,
-   past it, the bolt, as Classic (7G)'s Settings bar's battery, the last
-   step full with the bolt till the charge is done; charged, full */
+   past it, the bolt, as Classic's Settings bar's battery, the last step
+   full with the bolt till the charge is done; charged, full */
 #define ICON_IN_W   (CC_ICON_W - 4)
 #define ICON_IN_H   (CC_ICON_H - 4)
 #define ICON_STEPS  20
@@ -948,8 +924,6 @@ static void icon(int level)
         text(pct_text, pct_font, CC_ICON_X - PCT_GAP - width, PCT_Y, CC_TITLE_INK);
     }
 }
-
-/* ------------------------------------------------------------- screens */
 
 void classic_charge_draw(const char *title, int title_font, bool charging, int level,
                          bool low, const char *words, int words_font)
@@ -1020,21 +994,16 @@ void classic_usb_icon_redraw(int level)
     lcd_update_rect(pct_left, 0, CC_ICON_X + CC_ICON_W + CC_ICON_TW - pct_left, CC_BAR_H);
 }
 
-/* -------------------------------------------------------------- the car */
-
 /* The car's screens (usb_screen.c's car_screen_show()): Classic's, its USB
-   screen with the car on the disc and a bar under the words; Classic
-   (5G)'s on its USB screen's title bar and ground, in its look's
-   (classic5g_power.c's classic5g_car_frame()), the battery at its level in
-   that bar, or on the charger as the menus' bar has it (c5g_battery()),
-   the same disc and car, the theme's bar (theme_bar_draw()). The
-   car's masks and Classic (5G)'s numbers are themes/tools/make_car_signs.py's
-   (they still hold its old bar's, unused now).
-   Updating Library's screens (usb_screen.c's library_screen_show()) are
-   the same with Classic (7G)'s sync arrows on the disc, turning as the
-   work goes on (owner, 2026-12-05: a stock iPod's two arrows), and, under
-   the bar, the count of a step that counts covers, its room kept on every
-   step */
+   screen with the car on the disc and a bar under the words; Classic (5G)'s
+   on its USB screen's title bar and ground in its look (classic5g_power.c's
+   classic5g_car_frame()), its battery (c5g_battery()), the same disc and car
+   and the theme's bar (theme_bar_draw()). The car's masks and Classic (5G)'s
+   numbers are themes/tools/make_car_signs.py's, with a bar's this file
+   doesn't use. Updating Library's screens (usb_screen.c's
+   library_screen_show()) are the same with the sync arrows on the disc,
+   turning as the work goes on, and under the bar the count of a step that
+   counts covers, its room kept on every step */
 #include "car_signs.h"
 #if CLASSIC_CAR_DISC_R != CC_DISC_R
 #error "car_signs.h's car is for another disc: make_car_signs.py anew"
@@ -1131,15 +1100,13 @@ void classic_car_count(const char *count, int font)
 
 static int car_bar_y;
 
-/* The bar of every screen of classic_car_draw(): Classic (7G)'s, a stock
-   iPod classic's after an eject (measured on its user guide's picture):
-   200 x 12 with round ends at 60, 207 under its words' cell at 170, a
-   glossy light fill over a dark track to the end, each a colour a row, its
-   edge where the fill ends square. On the photo as much of the screen's
-   width, two thirds as high, the rows' colours taken from those. The
-   owner's, 2026-12-05: Classic's Updating Library's, the bar of his photos
-   of "OK to disconnect", and its car screen's too. Its gap from the words'
-   cell */
+/* The bar of every screen of classic_car_draw(), a stock iPod classic's
+   after an eject (measured on its user guide's picture): 200 x 12 with round
+   ends at 60, 207 under its words' cell at 170, a glossy light fill over a
+   dark track to the end, each a colour a row, its edge where the fill ends
+   square. On the photo as much of the screen's width, two thirds as high,
+   the rows' colours taken from those. STOCK_BAR_GAP: its gap from the
+   words' cell */
 #ifdef UI_220X176
 #define STOCK_BAR_H   8
 #define STOCK_BAR_GAP 9
@@ -1270,9 +1237,8 @@ void classic_full_draw(const char *name, int name_font, int name_x, int level,
 
 #ifdef UI_CLASSIC_5G_POWER
 /* Classic (5G)'s: the block of the disc, the words and the bar in the
-   middle of the rows under the title bar, as its mockup (classic-5g
-   round 2) placed it; the foot of the words' capitals 17 rows under their
-   cells' tops, as its rows' */
+   middle of the rows under the title bar; the foot of the words' capitals
+   17 rows under their cells' tops, as its rows' */
 #define C5G_TOP        (C5G_BAR_ROWS + 1) /* the first row under the bar's line */
 #define C5G_WORDS_GAP  14   /* from the disc's foot to the words' cell */
 #define C5G_TRACK_GAP  10   /* from the words' cells to the bar */

@@ -347,12 +347,10 @@ static void write_prescaled_volume(void)
 /* One write of the codec's volume at a time. The main thread, an accessory's
    (iAP), the audio thread starting playback and USB's all write it, and a
    write waits on the codec's bus, where other threads run meanwhile. Each
-   reads the volume as it is once it holds this, so the last one written is
-   the newest; one that comes meanwhile waits for that write only. No retry:
-   writing again whenever another write had begun meanwhile let two writers
-   restart each other without end (a photo hung in a dock, 2.2.1). Taken
-   before the bus's own lock (i2c_mtx), whose holders never write the
-   volume */
+   reads the volume once it holds this, so the last written is the newest.
+   Trap: no retry of a write another began meanwhile, which lets two writers
+   restart each other without end. Taken before the bus's own lock (i2c_mtx),
+   whose holders never write the volume */
 static struct mutex volume_mtx;
 
 void sound_init(void)
@@ -392,8 +390,7 @@ void sound_set_volume(int value)
 
     global_status.volume = value;
     volume_set = value;
-    /* a volume set lifts an accessory's mute, as the codec took it before the
-       mute had a flag of its own */
+    /* a volume set lifts an accessory's mute */
     volume_muted = false;
 #else
     sound_prescaler.volume = sound_value_to_cb(SOUND_VOLUME, value);

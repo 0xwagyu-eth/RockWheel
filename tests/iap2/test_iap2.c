@@ -17,16 +17,13 @@
  ****************************************************************************/
 
 /* iAP2 without a car: the test plays one against the link layer and the
- * control session (firmware/usbstack/iap2/link.c and control.c), as they
- * are, through HID reports. The library, the player and the port are
- * stand-ins. It goes through the probe, the link's SYN and its parameters,
- * the authentication with the iPod in the phone's place, identification,
- * power, now playing, the media library, Play with its guard, the car's
- * buttons and retransmission; then what a car asks for while the link is
- * full, which waits for room rather than being lost; then the covers at
- * each change of track, the song's own JPEG as it is or one made, through
- * artwork.c as it is, the playback buffer, ArtworkDB and the covers' reader
- * stood in for. */
+ * control session (firmware/usbstack/iap2/link.c and control.c) through HID
+ * reports, with stand-ins for the library, the player and the port. It covers
+ * the probe, the SYN and its parameters, authentication with the iPod in the
+ * phone's place, identification, power, now playing, the media library, Play
+ * with its guard, the car's buttons and retransmission; what a car asks for
+ * while the link is full, which waits for room rather than being lost; and
+ * the covers at each change of track, through artwork.c as it is. */
 
 #include <stdarg.h>
 #include <stdbool.h>
@@ -47,8 +44,6 @@
 #include "../lib/check.h"
 
 long current_tick = 1000;
-
-/* ---- the port and the memory -------------------------------------------- */
 
 static struct iap2_link_mem link_mem;
 static uint8_t report_buf[IAP2_REPORT_MAX];
@@ -87,7 +82,7 @@ static unsigned long sink_rate = 44100;
 unsigned long iap2_port_rate(void) { return sink_rate; }
 unsigned long iap2_device_id(void) { return 0x1234ABCD; }
 
-/* the packets logged as the probe's, 00 EE as libiap logs it: in, and out */
+/* the packets logged as the probe's (00 EE, as libiap logs it), in and out */
 static int probe_logged[2];
 
 void iap2_log_packet(bool out, const uint8_t *p, size_t len)
@@ -96,7 +91,7 @@ void iap2_log_packet(bool out, const uint8_t *p, size_t len)
         probe_logged[out]++;
 }
 
-/* lines saying a message was lost; the last lines, to look in */
+/* the count of lines saying a message was lost, and the last lines */
 static int dropped_lines;
 static char log_lines[64][128];
 static int log_n;
@@ -115,7 +110,7 @@ void iap2_log(const char *fmt, ...)
         puts(line);
 }
 
-/* a line logged among the last since the mark, with this in it */
+/* Whether a line logged since the mark, among the last, has this in it. */
 static bool logged_since(int mark, const char *what)
 {
     for (int i = MAX(mark, log_n - 64); i < log_n; i++)
@@ -123,8 +118,6 @@ static bool logged_since(int mark, const char *what)
             return true;
     return false;
 }
-
-/* ---- the library and the player ----------------------------------------- */
 
 #define TRACKS 300
 static uint64_t track_key(int n) { return 0x1000000000000000ull + n * 7919; }
@@ -149,7 +142,7 @@ bool iap2_lib_track(int n, struct iap2_track *t)
     return true;
 }
 
-/* 0: no table yet */
+/* 0 means no table yet */
 static uint32_t lib_revision = 4242;
 uint32_t iap2_lib_revision(void) { return lib_revision; }
 
@@ -239,10 +232,8 @@ void iap2_player_name(char *buf, size_t size) { snprintf(buf, size, "Sergei's iP
 int iap2_player_charging(void) { return 1; }
 int iap2_player_battery(void) { return 80; }
 
-/* ---- the covers: the playing track, the playback buffer, ArtworkDB ------ */
-
-/* the playing track, as audio_current_track() and audio_peek_track() give
- * it, its path a file the test writes; the reader's copy */
+/* the playing track as audio_current_track() and audio_peek_track() give
+ * it, its path a file the test writes; and the reader's copy */
 static struct mp3entry now_id3, reader_id3;
 struct mp3entry *iap2_reader_id3(void) { return &reader_id3; }
 struct mp3entry *audio_current_track(void) { return &now_id3; }
@@ -294,14 +285,14 @@ bool itunesdb_find_large_of(const char *path, const struct itunesdb_art *art,
     large->width = large->height = large->pitch = 240;
     return large_found;
 }
-/* rows y on of a w by h picture: a gradient, red across, green down */
+/* Fills rows y on of a w by h picture: a gradient, red across, green down. */
 static void fill_rows(fb_data *px, int w, int h, int y, int rows)
 {
     for (int r = 0; r < rows; r++)
         for (int x = 0; x < w; x++)
             px[r * w + x] = (x * 31 / w) << 11 | ((y + r) * 63 / h) << 5 | 7;
 }
-/* the large frame's band from this row on noise, as itunesdb.c finds it
+/* the row from which the large frame is noise, as itunesdb.c finds it
  * (cover_noise.h); -1 for none */
 static int large_noise_at = -1;
 int itunesdb_load_large_art_rows(const struct itunesdb_large_art *art,
@@ -319,7 +310,7 @@ int itunesdb_load_art_rows(const struct itunesdb_art *art, int y, int rows,
     return art->width * rows * 2;
 }
 
-/* the largest picture the buffer holds of the playing track, if any */
+/* the largest picture of the playing track the buffer holds, if any */
 static fb_data buffer_px[64 * 48];
 static struct bitmap buffer_bmp = { 64, 48, (unsigned char *)buffer_px };
 static bool buffer_has;
@@ -329,9 +320,9 @@ struct bitmap *playback_largest_art_at(int offset, const char *path)
            ? &buffer_bmp : NULL;
 }
 
-/* the covers' reader, as album_header.c's thread: started, and running
- * its steps until it has none, at once, or not before the time the test
- * holds it to, as a disk would at a change of track */
+/* The covers' reader, as album_header.c's thread: once started, it runs its
+ * steps until it has none, at once or not before the time the test holds it
+ * to, as a disk would at a change of track. */
 static bool reader_on;
 static long reader_hold;
 static void run_reader(void)
@@ -350,12 +341,10 @@ bool album_header_reader_start_beside(void)
     run_reader();
     return true;
 }
-/* a plugin running, which the reader is held from a car's cover for */
+/* a plugin running, for which the reader is held from a car's cover */
 static bool plugin_held;
 bool album_header_reader_held(void) { return plugin_held; }
 void iap2_jobs_reset(void) { }
-
-/* ---- the car's side ----------------------------------------------------- */
 
 static uint8_t sum_neg(const uint8_t *b, size_t n)
 {
@@ -414,7 +403,7 @@ static void take_report(void)
     }
 }
 
-/* the endpoint taking every report the iPod has queued */
+/* The endpoint takes every report the iPod has queued. */
 static void drain(void)
 {
     while (in_flight)
@@ -427,7 +416,7 @@ static void drain(void)
 
 static int max_report = 0x3F;  /* the car's reports' data, from the link byte */
 
-/* a packet from the car, in as many reports as it takes */
+/* Sends a packet from the car, in as many reports as it takes. */
 static void car_send(const uint8_t *data, size_t len)
 {
     size_t off = 0;
@@ -448,9 +437,9 @@ static void car_send(const uint8_t *data, size_t len)
 
 static uint8_t car_seq = 0x2A, car_ack;
 static uint8_t ctl_session = 10, file_session = 11;
-/* A car whose link retransmits acknowledges what it is sent, else the
- * iPod's window fills and it sends its packets again, then gives the link
- * up: the test's car does so after each of its own and at each tick */
+/* A car whose link retransmits acknowledges what it is sent, else the iPod's
+ * window fills and it sends its packets again, then gives the link up. The
+ * test's car acknowledges after each of its own packets and at each tick. */
 static bool car_acks;
 
 static void car_packet(uint8_t control, uint8_t session, const uint8_t *payload,
@@ -485,7 +474,7 @@ static void car_packet(uint8_t control, uint8_t session, const uint8_t *payload,
     car_send(p, len);
 }
 
-/* a control message, ACKing what the iPod sent last */
+/* Sends a control message, ACKing what the iPod sent last. */
 static void car_message(uint16_t id, const uint8_t *params, size_t n)
 {
     uint8_t m[8192];
@@ -505,7 +494,7 @@ static size_t put_param(uint8_t *b, uint16_t id, const void *data, size_t n)
     return 4 + n;
 }
 
-/* the control messages the iPod sent since mark, by ID */
+/* Finds the control messages the iPod sent since mark, by ID. */
 static int find_message(int from, uint16_t id, const uint8_t **params,
                         size_t *n)
 {
@@ -565,14 +554,12 @@ static void tick_for(long ticks)
     }
 }
 
-/* ---- the session ------------------------------------------------------- */
-
-/* the car's SYN, as connect_car() sent it, and the longest packet it takes */
+/* the car's SYN as connect_car() sent it, and the longest packet it takes */
 static uint8_t syn[16];
 static uint16_t syn_max = 1024;
 
-/* A car through the probe, the link's SYN with its window and timeouts,
- * authentication and identification, acknowledging all it is sent */
+/* Takes a car through the probe, the SYN with its window and timeouts,
+ * authentication and identification, acknowledging all it is sent. */
 static void connect_car(uint8_t window, uint8_t retries, uint16_t rto_ms,
                         uint16_t cack_ms)
 {
@@ -584,12 +571,12 @@ static void connect_car(uint8_t window, uint8_t retries, uint16_t rto_ms,
     car_ack = 0;
     iap2_link_connect();
 
-    /* before the probe, every report is libiap's */
+    /* Before the probe, every report is libiap's. */
     uint8_t r[16] = {0x15, 0x00, 0xFF, 0x55, 0x04, 0x00, 0x02, 0x00, 0x00};
     CHECK(!iap2_link_report(r, sizeof(r)));
     CHECK(!iap2_link_seen());
 
-    /* the probe, echoed; both in the log as Standard logs the probe */
+    /* The probe is echoed, and both are logged as Standard logs the probe. */
     const uint8_t probe[] = {0x15, 0x00, 0xFF, 0x55, 0x02, 0x00, 0xEE, 0x10,
                              0, 0, 0, 0};
     memset(probe_logged, 0, sizeof(probe_logged));
@@ -611,16 +598,18 @@ static void connect_car(uint8_t window, uint8_t retries, uint16_t rto_ms,
     CHECK_EQ(got[0].control, 0xC0);
     CHECK_EQ(got[0].ack, car_seq);
     CHECK_EQ(got[0].len, sizeof(syn));
-    /* the car's parameters echoed, the window 0x7F to one that retransmits */
+    /* The car's parameters come back, with a window of 0x7F to one that
+     * retransmits. */
     CHECK_EQ(got[0].payload[1], retries ? 0x7F : window);
     CHECK(!memcmp(got[0].payload + 2, syn + 2, sizeof(syn) - 2));
 
-    /* the car's ACK of the SYN+ACK: the link up, the certificate asked for */
+    /* The car's ACK of the SYN+ACK brings the link up and asks for the
+     * certificate. */
     car_ack = got[0].seq;
     car_packet(0x40, 0, NULL, 0, false);
     CHECK(find_message(0, 0xAA00, NULL, NULL) >= 0);
 
-    /* the certificate, of 600 bytes: a challenge of 32 */
+    /* A certificate of 600 bytes gets a challenge of 32. */
     uint8_t cert[700];
     memset(cert, 0x5C, sizeof(cert));
     uint8_t params[2048];
@@ -635,7 +624,7 @@ static void connect_car(uint8_t window, uint8_t retries, uint16_t rto_ms,
     CHECK(ch != NULL);
     CHECK_EQ(vn, 32);
 
-    /* the answer: taken 20 ms on, without a look */
+    /* The answer is taken 20 ms on, without a look. */
     mark = got_n;
     pn = put_param(params, 0, cert, 64);
     car_message(0xAA03, params, pn);
@@ -644,8 +633,8 @@ static void connect_car(uint8_t window, uint8_t retries, uint16_t rto_ms,
     CHECK(find_message(mark, 0xAA05, NULL, NULL) >= 0);
     CHECK(find_message(mark, 0x1D00, NULL, NULL) >= 0);
 
-    /* identification: the messages it takes, 30 ms on accepted, then the
-     * UUID, the language and the name */
+    /* Identification: the messages it takes, accepted 30 ms on, then the
+     * UUID, the language and the name. */
     uint8_t takes[] = {0x4E, 0x0C, 0x4E, 0x0A, 0x4E, 0x09, 0x43, 0x00,
                        0x50, 0x01, 0x4C, 0x04};
     uint8_t sends[] = {0x50, 0x00, 0x4C, 0x03, 0x68, 0x00};
@@ -674,8 +663,8 @@ static void session(uint8_t retries, uint16_t rto_ms, uint16_t cack_ms)
 
     connect_car(4, retries, rto_ms, cack_ms);
 
-    /* the car's choice of songs at once after identification is not taken;
-     * its plain Play is, resuming in place */
+    /* The car's choice of songs at once after identification is not taken;
+     * its plain Play is, resuming in place. */
     uint8_t keys[16], play[64];
     for (int b = 0; b < 8; b++)
     {
@@ -694,7 +683,7 @@ static void session(uint8_t retries, uint16_t rto_ms, uint16_t cack_ms)
     CHECK_EQ(resumes, 1);
     state = 1;
 
-    /* power: the five attributes asked for, a message each */
+    /* Power: the five attributes asked for, a message each. */
     pn = 0;
     for (uint16_t a = 0; a < 7; a++)
         if (a != 2 && a != 3)
@@ -703,9 +692,9 @@ static void session(uint8_t retries, uint16_t rto_ms, uint16_t cack_ms)
     car_message(0xAE00, params, pn);
     CHECK_EQ(count_messages(mark, 0xAE01), 5);
 
-    /* USB audio: the sink taken, its rate 44.1 kHz as index 7, the music
-     * resumed as iAP1's at a session's start; then a 48 kHz track: told
-     * again, index 8, at the next tick */
+    /* USB audio: the sink is taken, its rate 44.1 kHz told as index 7, and
+     * the music resumed as iAP1's is at a session's start. A 48 kHz track is
+     * told again, as index 8, at the next tick. */
     mark = got_n;
     autoplays = 0;
     sink_rate = 44100;
@@ -725,8 +714,8 @@ static void session(uint8_t retries, uint16_t rto_ms, uint16_t cack_ms)
     tick_for(2);
     CHECK_EQ(find_message(mark, 0xDA01, NULL, NULL), -1);
 
-    /* now playing: the attributes asked for, then the position twice a
-     * second while playing */
+    /* Now playing: the attributes asked for, then the position twice a
+     * second while playing. */
     uint8_t media[64], playback[64];
     size_t mn = 0, bn = 0;
     const uint16_t mi[] = {0, 1, 4, 6, 0x0C};
@@ -750,7 +739,7 @@ static void session(uint8_t retries, uint16_t rto_ms, uint16_t cack_ms)
     tick_for(110);
     CHECK(count_messages(mark, 0x5001) >= 2);
 
-    /* the library: its information, then every track and the playlists */
+    /* The library: its information, then every track and the playlists. */
     mark = got_n;
     car_message(0x4C00, NULL, 0);
     CHECK(find_message(mark, 0x4C01, NULL, NULL) >= 0);
@@ -762,7 +751,7 @@ static void session(uint8_t retries, uint16_t rto_ms, uint16_t cack_ms)
     pn += put_param(params + pn, 2, props, prn);
     mark = got_n;
     car_message(0x4C03, params, pn);
-    /* the car acknowledges as it reads, and the link has room again */
+    /* The car acknowledges as it reads, and the link has room again. */
     for (int i = 0; i < 400 && got_n < (int)ARRAYLEN(got); i++)
     {
         car_ack = got[got_n - 1].seq;
@@ -791,7 +780,7 @@ static void session(uint8_t retries, uint16_t rto_ms, uint16_t cack_ms)
     CHECK(last_update >= 0);
     CHECK_EQ(items, TRACKS);
     CHECK(done);
-    /* the playlists' tracks as file transfers: set up, the car says go */
+    /* The playlists' tracks as file transfers: set up, then the car says go. */
     int setups = 0;
     for (int i = mark; i < got_n; i++)
         if (got[i].session == file_session && got[i].len >= 2
@@ -799,7 +788,7 @@ static void session(uint8_t retries, uint16_t rto_ms, uint16_t cack_ms)
             setups++;
     CHECK(setups >= 1);
 
-    /* Play six seconds after identification, past the guard: it plays */
+    /* Play six seconds after identification is past the guard and plays. */
     tick_for(600);
     played_keys = -1;
     car_message(0x4C07, play, play_n);
@@ -840,7 +829,7 @@ static void session(uint8_t retries, uint16_t rto_ms, uint16_t cack_ms)
     car_message(0x5003, params, pn);
     CHECK_EQ(seeked, 30000);
 
-    /* a packet with a bad checksum is dropped, the next one taken */
+    /* A packet with a bad checksum is dropped, and the next one taken. */
     {
         uint8_t m[] = {0x40, 0x40, 0x00, 0x06, 0xDA, 0x02, 0x00};
         uint8_t p[32];
@@ -853,17 +842,17 @@ static void session(uint8_t retries, uint16_t rto_ms, uint16_t cack_ms)
         p[15] = sum_neg(m, 6) + 1;
         car_send(p, len);
         CHECK(audio_now);
-        /* a car that retransmits sends that packet again; one that doesn't
-         * goes on with the next, which the iPod takes over the gap */
+        /* A car that retransmits sends that packet again; one that doesn't
+         * goes on with the next, which the iPod takes over the gap. */
         if (retries)
             car_seq--;
         car_message(0xDA02, NULL, 0);
         CHECK(!audio_now);
     }
 
-    /* a packet lost on the way, never received: a car that never
-     * retransmits goes on, and its next is taken; for one that does, the
-     * next is out of order and dropped until it sends the lost one again */
+    /* A packet lost on the way: a car that never retransmits goes on, and its
+     * next is taken; for one that does, the next is out of order and dropped
+     * until it sends the lost one again. */
     {
         car_seq++;          /* the lost one */
         car_message(0xDA00, NULL, 0);
@@ -879,9 +868,9 @@ static void session(uint8_t retries, uint16_t rto_ms, uint16_t cack_ms)
         CHECK(!audio_now);
     }
 
-    /* retransmission: the car stops acknowledging, and a car that gives
+    /* Retransmission: the car stops acknowledging, and a car that gives
      * retries sees the packet again after its timeout; one that gives none
-     * never does */
+     * never does. */
     car_acks = false;
     mark = got_n;
     car_message(0x4C00, NULL, 0);
@@ -898,17 +887,15 @@ static void session(uint8_t retries, uint16_t rto_ms, uint16_t cack_ms)
     else
         CHECK_EQ(again, 0);
 
-    /* a RST, and the link is down: a new SYN brings it back */
+    /* A RST takes the link down, and a new SYN brings it back. */
     car_packet(0x10, 0, NULL, 0, false);
     mark = got_n;
     car_packet(0x80, 0, syn, sizeof(syn), false);
     CHECK_EQ(got[mark].control, 0xC0);
 }
 
-/* ---- a full link -------------------------------------------------------- */
-
 /* A control message that acknowledges nothing new, as from a car that reads
- * its link late */
+ * its link late. */
 static void car_quiet(uint16_t id, const uint8_t *params, size_t n)
 {
     uint8_t m[2048];
@@ -918,14 +905,14 @@ static void car_quiet(uint16_t id, const uint8_t *params, size_t n)
     car_packet(0x40, ctl_session, m, 6 + n, true);
 }
 
-/* a file transfer's packet from the car, as quiet */
+/* A file transfer's packet from the car, as quiet. */
 static void car_file_quiet(uint8_t id, uint8_t op)
 {
     const uint8_t b[2] = {id, op};
     car_packet(0x40, file_session, b, 2, true);
 }
 
-/* the car acknowledging all it has been sent, a tick after each time */
+/* The car acknowledges all it has been sent, a tick after each time. */
 static void car_catch_up(int rounds)
 {
     for (int i = 0; i < rounds; i++)
@@ -936,7 +923,7 @@ static void car_catch_up(int rounds)
     }
 }
 
-/* the library's information asked for until that many slots are free */
+/* Asks for the library's information until that many slots are free. */
 static void fill_link(size_t leave)
 {
     for (int i = 0; i < 16 && iap2_room() > leave; i++)
@@ -944,8 +931,8 @@ static void fill_link(size_t leave)
     CHECK_EQ(iap2_room(), leave);
 }
 
-/* the first packet from from on that carries data with that sequence
- * number, or -1 */
+/* Returns the first packet from from on that carries data with that sequence
+ * number, or -1. */
 static int by_seq(int from, uint8_t seq)
 {
     for (int i = from; i < got_n; i++)
@@ -960,7 +947,7 @@ static uint16_t message_id(int i)
            : got[i].payload[4] << 8 | got[i].payload[5];
 }
 
-/* a file transfer's packet [id, op], or -1 */
+/* Returns a file transfer's packet [id, op], or -1. */
 static int find_file(int from, uint8_t id, uint8_t op)
 {
     for (int i = from; i < got_n; i++)
@@ -970,7 +957,7 @@ static int find_file(int from, uint8_t id, uint8_t op)
     return -1;
 }
 
-/* a file transfer's setup, of a cover (type 2), or -1 */
+/* Returns a file transfer's setup of a cover (type 2), or -1. */
 static int find_cover_setup(int from, uint8_t not_id)
 {
     for (int i = from; i < got_n; i++)
@@ -992,11 +979,11 @@ static size_t library_props(uint8_t *params, const char *revision)
     return pn + put_param(params + pn, 2, props, prn);
 }
 
-/* The Honda Civic's case: a car with a window of 5 that retransmits asks
- * for the battery while the library's first updates fill the link, and for
- * more besides. Each answer waits and comes as the car acknowledges, in the
- * order asked and the five in an iPhone's, ahead of the library's next
- * updates; none is dropped. */
+/* A Honda Civic's case: a car with a window of 5 that retransmits asks for the
+ * battery while the library's first updates fill the link, and for more
+ * besides. Each answer waits and comes as the car acknowledges, in the order
+ * asked and the five in an iPhone's, ahead of the library's next updates;
+ * none is dropped. */
 static void full_link_answers(void)
 {
     uint8_t params[256];
@@ -1008,14 +995,14 @@ static void full_link_answers(void)
     dropped_lines = 0;
     CHECK_EQ(iap2_room(), IAP2_SLOTS);
 
-    /* the library: its two flags, then updates while two slots are spare */
+    /* The library: its two flags, then updates while two slots are spare. */
     pn = library_props(params, NULL);
     car_quiet(0x4C03, params, pn);
     CHECK_EQ(iap2_room(), 2);
     fill_link(0);
 
-    /* the battery, the power source, Bluetooth, the library's information
-     * and USB audio, asked for while the link is full: none goes yet */
+    /* The battery, the power source, Bluetooth, the library's information
+     * and USB audio are asked for while the link is full; none goes yet. */
     const int mark = got_n;
     pn = 0;
     const uint16_t attrs[] = {0, 1, 4, 5, 6};
@@ -1038,7 +1025,7 @@ static void full_link_answers(void)
     CHECK_EQ(iap2_room(), 0);
     CHECK_EQ(dropped_lines, 0);
 
-    /* the car reads on: each in the order owed, one after another */
+    /* The car reads on, and each comes in the order owed, one after another. */
     car_catch_up(40);
     const int first = find_message(mark, 0xAE01, &v, &vn);
     CHECK(first >= 0);
@@ -1062,8 +1049,8 @@ static void full_link_answers(void)
         const uint8_t *a;
         if (k < 5)
         {
-            /* one attribute a message, its value as the iPod has it then:
-             * the source's 1000 mA, the charging state, the battery's 80 */
+            /* One attribute a message, its value as the iPod has it then:
+             * the source's 1000 mA, the charging state, the battery's 80. */
             CHECK_EQ(pp[3], power[k][0]);
             a = param_of(pp, pl, power[k][0], &n);
             CHECK(a != NULL);
@@ -1081,12 +1068,12 @@ static void full_link_answers(void)
         }
     }
     CHECK_EQ(count_messages(mark, 0xAE01), 5);
-    /* the rate after them, as the library goes on */
+    /* The rate comes after them, as the library goes on. */
     const int rate = find_message(mark, 0xDA01, &v, &vn);
     CHECK(rate > last);
     CHECK_EQ(dropped_lines, 0);
 
-    /* the whole library still arrives, to its last update */
+    /* The whole library still arrives, to its last update. */
     car_catch_up(60);
     bool done = false;
     for (int i = mark; (i = find_message(i, 0x4C04, &v, &vn)) >= 0; i++)
@@ -1098,8 +1085,8 @@ static void full_link_answers(void)
     }
     CHECK(done);
 
-    /* USB audio stopped and started again at the same rate, the link full:
-     * the rate is told again, as the link has room */
+    /* USB audio stopped and started again at the same rate with the link
+     * full: the rate is told again once the link has room. */
     car_quiet(0xDA02, NULL, 0);
     CHECK(!audio_now);
     car_catch_up(2);
@@ -1113,7 +1100,7 @@ static void full_link_answers(void)
     CHECK_EQ(dropped_lines, 0);
 }
 
-/* the parameter's byte in the n'th 4C04 from i on, or -1 */
+/* Returns the parameter's byte in the n'th 4C04 from i on, or -1. */
 static int update_flag(int i, uint16_t param)
 {
     size_t n;
@@ -1157,7 +1144,7 @@ static void full_link_library(void)
     CHECK(r && !strcmp((const char *)r, "1"));
     CHECK(now >= 0 && param_of(got[now].payload + 6, got[now].len - 6, 2,
                                &n) != NULL);
-    /* not waiting for the table any more */
+    /* StopMediaLibraryUpdates, so nothing waits for the table */
     car_quiet(0x4C05, NULL, 0);
     car_catch_up(2);
 
@@ -1179,7 +1166,7 @@ static void full_link_library(void)
     r = kept >= 0 ? param_of(got[kept].payload + 6, got[kept].len - 6, 1, &n)
                   : NULL;
     CHECK(r && !strncmp((const char *)r, "4242.", 5));
-    /* no tracks, the car holding them; the playlists' records after */
+    /* No tracks, as the car holds them; the playlists' records after. */
     CHECK(kept >= 0 && param_of(got[kept].payload + 6, got[kept].len - 6, 2,
                                 &n) == NULL);
     const int records = by_seq(mark, got[i].seq + 3);
@@ -1190,7 +1177,7 @@ static void full_link_library(void)
 
 /* The file transfers' answers: the empty last piece of a cover the car said
  * to send, and the cancel of a cover's transfer a new track replaces, each
- * while the link is full, waiting and coming first */
+ * while the link is full, wait and come first. */
 static void full_link_files(void)
 {
     uint8_t params[256], media[64];
@@ -1200,8 +1187,8 @@ static void full_link_files(void)
     car_acks = false;
     dropped_lines = 0;
 
-    /* now playing with its cover, which the stand-in makes empty: a setup
-     * of size 0 at once */
+    /* Now playing with its cover, which the stand-in makes empty: a setup of
+     * size 0 at once. */
     const uint16_t mi[] = {0, 1, 0x1A};
     for (size_t k = 0; k < ARRAYLEN(mi); k++)
         mn += put_param(media + mn, mi[k], NULL, 0);
@@ -1215,7 +1202,7 @@ static void full_link_files(void)
         return;
     const uint8_t first = got[at].payload[0];
 
-    /* the car says go while the link is full: the empty piece waits */
+    /* The car says go while the link is full, and the empty piece waits. */
     fill_link(0);
     mark = got_n;
     car_file_quiet(first, 0x01);
@@ -1223,7 +1210,7 @@ static void full_link_files(void)
     car_catch_up(10);
     CHECK(find_file(mark, first, 0xC0) >= 0);
 
-    /* another track: its cover's transfer set up */
+    /* Another track has its cover's transfer set up. */
     now_hash = 78;
     mark = got_n;
     tick_for(1);
@@ -1234,8 +1221,8 @@ static void full_link_files(void)
         return;
     const uint8_t second = got[at].payload[0];
 
-    /* a third before the car answers, one slot free: the update takes it,
-     * the second's cancel waits, then goes before the third's setup */
+    /* A third before the car answers, with one slot free: the update takes
+     * it, and the second's cancel waits, then goes before the third's setup. */
     fill_link(1);
     mark = got_n;
     now_hash = 79;
@@ -1250,9 +1237,9 @@ static void full_link_files(void)
     now_hash = 77;
 }
 
-/* Past OWED_MAX waiting: the five PowerUpdates and 20 Bluetooth updates of
- * as many components asked for while the link is full, 25 of 24: the last
- * is dropped and logged, the rest go in order */
+/* Past OWED_MAX waiting: of the five PowerUpdates and 20 Bluetooth updates of
+ * as many components asked for while the link is full, 25 of 24, the last is
+ * dropped and logged, and the rest go in order. */
 static void full_link_overflow(void)
 {
     uint8_t params[64];
@@ -1291,8 +1278,8 @@ static void full_link_overflow(void)
     CHECK_EQ(dropped_lines, 1);
 }
 
-/* A link reset while answers wait: they go with the link, none sent to the
- * car's new one, which begins again with the certificate's request */
+/* A link reset while answers wait: they go with the link, none is sent to the
+ * car's new one, which begins again with the certificate's request. */
 static void full_link_reset(void)
 {
     uint8_t params[64];
@@ -1318,13 +1305,11 @@ static void full_link_reset(void)
     CHECK_EQ(dropped_lines, 0);
 }
 
-/* ---- covers ------------------------------------------------------------- */
-
 static char cover_dir[64];
 static uint8_t jpeg[6000];
 
-/* A JPEG of n bytes, baseline or progressive: SOI, its segments, a scan of
- * bytes that hold no marker, EOI */
+/* Makes a JPEG of n bytes, baseline or progressive: SOI, its segments, a scan
+ * of bytes that hold no marker, EOI. */
 static size_t make_jpeg(uint8_t *b, size_t n, bool progressive)
 {
     static const uint8_t head[] = {
@@ -1345,8 +1330,8 @@ static size_t make_jpeg(uint8_t *b, size_t n, bool progressive)
     return n;
 }
 
-/* The playing track, its file holding a picture of n bytes at 100 of this
- * type, or none */
+/* Plays a track whose file holds a picture of n bytes at 100 of this type, or
+ * none. */
 static void play(const char *name, int type, const uint8_t *pic, size_t n)
 {
     memset(&now_id3, 0, sizeof(now_id3));
@@ -1370,8 +1355,8 @@ static void play(const char *name, int type, const uint8_t *pic, size_t n)
     now_hash = path_hash_of(now_id3.path);
 }
 
-/* the cover's transfer named by the last Now Playing update from from on:
- * its ID, or 0 */
+/* Returns the ID of the cover's transfer named by the last Now Playing update
+ * from from on, or 0. */
 static uint8_t named_transfer(int from)
 {
     uint8_t id = 0;
@@ -1387,7 +1372,7 @@ static uint8_t named_transfer(int from)
     return id;
 }
 
-/* the setup of transfer id from from on, its size; -1 for none */
+/* Returns the size of transfer id's setup from from on; -1 for none. */
 static long setup_size(int from, uint8_t id, int *at)
 {
     const int i = find_file(from, id, 0x04);
@@ -1400,7 +1385,7 @@ static long setup_size(int from, uint8_t id, int *at)
 }
 
 /* The car says go to transfer id and takes its pieces: their bytes put
- * together into out, and the longest piece */
+ * together into out, and the longest piece. */
 static size_t take_transfer(int from, uint8_t id, uint8_t *out, size_t room,
                             size_t *longest)
 {
@@ -1436,17 +1421,17 @@ static bool frame_size(const uint8_t *b, size_t n, int *w, int *h)
     return false;
 }
 
-/* the longest file piece the car is sent: its packets', at full speed no
- * longer than a control message's */
+/* The longest file piece the car is sent: its packets', at full speed no
+ * longer than a control message's. */
 static size_t longest_piece(bool hs)
 {
     return MIN(syn_max, hs ? 4096 : 1024) - 12;
 }
 
 /* A change of track mid-session, the reader held delay ticks (a disk spun
- * up): the cover in the track's own transfer, with no empty one first, its
- * bytes checked against want (the file's) or its frame's size (one made);
- * the file closed after */
+ * up): the cover comes in the track's own transfer with no empty one first,
+ * its bytes checked against want (the file's) or its frame's size (one made),
+ * and the file is closed after. */
 static void change_to(const char *name, int type, const uint8_t *pic,
                       size_t n, long delay, const uint8_t *want, int w,
                       int h, const char *source)
@@ -1504,8 +1489,8 @@ static void change_to(const char *name, int type, const uint8_t *pic,
 }
 
 /* A song's JPEG of n bytes on its way: the track played, its setup, the car
- * says go and takes what the ring holds, the reader then held as a disk
- * that is slow to answer; the transfer's ID */
+ * says go and takes what the ring holds, then the reader is held as by a disk
+ * that is slow to answer. Returns the transfer's ID. */
 static uint8_t start_big(const char *name, const uint8_t *pic, size_t n,
                          int *mark)
 {
@@ -1521,14 +1506,14 @@ static uint8_t start_big(const char *name, const uint8_t *pic, size_t n,
     return id;
 }
 
-/* the reader let go on, and run */
+/* Lets the reader go on, and runs it. */
 static void release_reader(void)
 {
     reader_hold = 0;
     run_reader();
 }
 
-/* the bytes of transfer id sent from from on */
+/* Returns the bytes of transfer id sent from from on. */
 static size_t bytes_sent(int from, uint8_t id)
 {
     size_t n = 0;
@@ -1540,9 +1525,9 @@ static size_t bytes_sent(int from, uint8_t id)
     return n;
 }
 
-/* The disk woken for the next track's cover 3 s before the playing one's
+/* The disk is woken for the next track's cover 3 s before the playing one's
  * end, a crossfade's fade-out earlier: once on the way to the end, again
- * after a wind back; not while paused, nor with no next track */
+ * after a wind back; not while paused, nor with no next track. */
 static void disk_wake(void)
 {
     const uint32_t len = 180007;
@@ -1616,8 +1601,8 @@ static void covers(uint16_t max, bool hs)
     dropped_lines = 0;
     make_jpeg(jpeg, sizeof(jpeg), false);
 
-    /* the session's first: the file's JPEG, read at once, in the track's
-     * first transfer, its size stated, no empty one */
+    /* The session's first: the file's JPEG, read at once, in the track's
+     * first transfer, its size stated, with no empty one. */
     play("a.mp3", AA_TYPE_JPG, jpeg, sizeof(jpeg));
     reader_hold = 0;
     const uint16_t mi[] = {0, 1, 0x1A};
@@ -1630,28 +1615,28 @@ static void covers(uint16_t max, bool hs)
     CHECK(first != 0);
     CHECK_EQ(setup_size(mark, first, NULL), (long)sizeof(jpeg));
 
-    /* a next, a back, a jump: each cover a while in coming, in the
-     * track's own transfer all the same */
+    /* A next, a back, a jump: each cover is a while in coming, in the track's
+     * own transfer all the same. */
     change_to("b.mp3", AA_TYPE_JPG, jpeg, sizeof(jpeg), 30, jpeg, 0, 0,
               "the file's JPEG");
     change_to("a.mp3", AA_TYPE_JPG, jpeg, sizeof(jpeg), 10, jpeg, 0, 0,
               "the file's JPEG");
     change_to("c.mp3", AA_TYPE_JPG, jpeg, sizeof(jpeg), 60, jpeg, 0, 0,
               "the file's JPEG");
-    /* one many times the ring, streamed through it, byte for byte */
+    /* One many times the ring, streamed through it, byte for byte. */
     make_jpeg(big, 40000, false);
     change_to("s.mp3", AA_TYPE_JPG, big, 40000, 10, big, 0, 0,
               "the file's JPEG");
 
-    /* the guards, each to the encoder: progressive, from Finder's large
-     * frame at its own 240; a PNG, from the 200 px frame; an oversized
-     * JPEG, from the large frame; no picture and nothing in ArtworkDB,
-     * from the buffer's */
+    /* The guards, each to the encoder: progressive, from Finder's large
+     * frame at its own 240; a PNG, from the 200 px frame; an oversized JPEG,
+     * from the large frame; no picture and nothing in ArtworkDB, from the
+     * buffer's. */
     make_jpeg(prog, sizeof(prog), true);
     art_found = large_found = true;
     change_to("d.mp3", AA_TYPE_JPG, prog, sizeof(prog), 20, NULL, 240, 240,
               "progressive");
-    /* 70 empty segments before the frame: past the walk's 64 */
+    /* 70 empty segments before the frame, past the walk's 64 */
     static uint8_t segs[6000];
     make_jpeg(segs, sizeof(segs), false);
     memmove(segs + 2 + 70 * 4, segs + 2, sizeof(segs) - 2 - 70 * 4 - 2);
@@ -1667,8 +1652,8 @@ static void covers(uint16_t max, bool hs)
     large_found = true;
     change_to("f.mp3", AA_TYPE_JPG, NULL, IAP2_COVER_FILE_MAX + 1, 20,
               NULL, 240, 240, "ArtworkDB large");
-    /* a band of the large frame noise, past its first: the 200 px frame,
-     * made from the start */
+    /* A band of the large frame is noise, past its first: the 200 px frame,
+     * made from the start. */
     large_noise_at = 100;
     change_to("n.mp3", AA_TYPE_JPG, NULL, IAP2_COVER_FILE_MAX + 1, 20,
               NULL, 200, 200, "ArtworkDB 200");
@@ -1680,7 +1665,7 @@ static void covers(uint16_t max, bool hs)
 
     /* A cover that takes longer than COVER_WAIT: the track's transfer goes
      * empty at a second, and the cover follows late in a transfer of its
-     * own */
+     * own. */
     mark = got_n;
     play("h.mp3", AA_TYPE_JPG, jpeg, sizeof(jpeg));
     reader_hold = current_tick + 1 + 200;
@@ -1699,14 +1684,14 @@ static void covers(uint16_t max, bool hs)
     tick_for(2);
     CHECK_EQ(open_files, 0);
 
-    /* A skip in the middle of a transfer: the old one cancelled, its file
-     * closed, the new track's cover sent whole */
+    /* A skip in the middle of a transfer: the old one is cancelled and its
+     * file closed, and the new track's cover is sent whole. */
     make_jpeg(big, sizeof(big), false);
     const uint8_t old = start_big("u.mp3", big, sizeof(big), &mark);
     const size_t before = bytes_sent(mark, old);
     CHECK(before > 0 && before < sizeof(big));
     CHECK_EQ(open_files, 1);
-    /* on its way: the reader's thread kept for it */
+    /* On its way, the reader's thread is kept for it. */
     CHECK(iap2_cover_waits());
     int at, later = got_n;
     play("v.mp3", AA_TYPE_JPG, jpeg, sizeof(jpeg));
@@ -1730,8 +1715,8 @@ static void covers(uint16_t max, bool hs)
     CHECK_EQ(open_files, 0);
     CHECK(!iap2_cover_waits());
 
-    /* A read that fails on its way: the transfer cancelled, noted, the file
-     * closed */
+    /* A read that fails on its way: the transfer is cancelled and noted, and
+     * the file closed. */
     int logs = log_n;
     const uint8_t cut = start_big("w.mp3", big, sizeof(big), &mark);
     char path[128];
@@ -1745,11 +1730,11 @@ static void covers(uint16_t max, bool hs)
     CHECK(bytes_sent(mark, cut) <= 30000);
     CHECK_EQ(open_files, 0);
 
-    /* A plugin starting in the middle of a transfer: the reader held, the
-     * transfer cancelled, the file closed by the worker; then a change of
-     * track meanwhile, its cover made on the worker from the buffer's
-     * picture, the reader never started; then the plugin gone, a file's
-     * JPEG as before */
+    /* A plugin starting in the middle of a transfer: the reader is held, the
+     * transfer cancelled and the file closed by the worker. Then a change of
+     * track meanwhile has its cover made on the worker from the buffer's
+     * picture, the reader never started; then, with the plugin gone, a file's
+     * JPEG is sent. */
     logs = log_n;
     const uint8_t cutp = start_big("p.mp3", big, sizeof(big), &mark);
     plugin_held = true;
@@ -1785,7 +1770,7 @@ static void covers(uint16_t max, bool hs)
 
     disk_wake();
 
-    /* The session ending in the middle of a transfer: the file closed */
+    /* The session ending in the middle of a transfer closes the file. */
     start_big("x.mp3", big, sizeof(big), &mark);
     CHECK_EQ(open_files, 1);
     iap2_link_connect();
@@ -1800,10 +1785,10 @@ static void covers(uint16_t max, bool hs)
     now_hash = 77;
 }
 
-/* A playlist's keys on their way when Updating Library makes the table
- * again, its lists shorter: the transfer ends with its cancel, not a piece
- * of keys of no song or a count other than the one set up, and the whole
- * library goes again */
+/* A playlist's keys on their way when Updating Library makes the table again,
+ * its lists shorter: the transfer ends with its cancel, not a piece of keys
+ * of no song or a count other than the one set up, and the whole library
+ * goes again. */
 static void lists_rebuilt(void)
 {
     uint8_t params[256];
@@ -1827,14 +1812,14 @@ static void lists_rebuilt(void)
     const uint8_t id = got[setup].payload[0];
     CHECK_EQ(got[setup].payload[8] << 8 | got[setup].payload[9], 300 * 8);
 
-    /* the car says go with room for one piece, which waits in the link */
+    /* The car says go with room for one piece, which waits in the link. */
     fill_link(2);
     mark = got_n;
     car_file_quiet(id, 0x01);
     tick_for(1);
     CHECK_EQ(iap2_room(), 1);
 
-    /* the rebuild, with the list now of 5 songs; then the car reads on */
+    /* The rebuild makes the list 5 songs; then the car reads on. */
     lib_gen++;
     lists[0].count = 5;
     car_catch_up(10);
@@ -1868,8 +1853,8 @@ static void lists_rebuilt(void)
     lists[0].count = 3;
 }
 
-/* The tracks on their way when the table is made again: sent again from
- * their reset, as the car would otherwise hold some of each table */
+/* The tracks on their way when the table is made again are sent again from
+ * their reset, as the car would otherwise hold some of each table. */
 static void tracks_rebuilt(void)
 {
     uint8_t params[256];
@@ -1903,8 +1888,8 @@ static void tracks_rebuilt(void)
     CHECK_EQ(done, 1);
 }
 
-/* A control in a report of ID 255 held down: one press, as in another
- * report */
+/* A control in a report of ID 255 held down is one press, as in another
+ * report. */
 static void hid_report_255(void)
 {
     uint8_t params[64];
@@ -1938,23 +1923,23 @@ int main(int argc, char **argv)
     verbose = argc > 1 && !strcmp(argv[1], "-v");
     check_time_limit(60);
 
-    /* PodBox's Mazda: no retransmission, no cumulative ACK timeout; at
-     * high speed, in the largest reports */
+    /* PodBox's Mazda: no retransmission, no cumulative ACK timeout; at high
+     * speed, in the largest reports. */
     check_case = "no retries, high speed";
     highspeed = true;
     max_report = 0xFF;
     session(0, 0, 0);
 
-    /* a Lexus-like car: retries, a timeout, bare ACKs; at full speed, in
-     * 64-byte reports */
+    /* A Lexus-like car: retries, a timeout, bare ACKs; at full speed, in
+     * 64-byte reports. */
     check_case = "retries, full speed";
     highspeed = false;
     max_report = 0x3F;
     current_tick = 5000;
     session(3, 1000, 20);
 
-    /* a car with a window of 5 that retransmits, the Honda Civic's: what
-     * it asks for while the link is full */
+    /* A Honda Civic's case, a car with a window of 5 that retransmits: what it
+     * asks for while the link is full. */
     highspeed = true;
     max_report = 0xFF;
     check_case = "full link, answers";
@@ -1983,8 +1968,8 @@ int main(int argc, char **argv)
     current_tick = 48000;
     hid_report_255();
 
-    /* covers: the file's JPEG as it is, or one made, at each change of
-     * track, to a car that takes 4096-byte packets and to one of 1024 */
+    /* Covers: the file's JPEG as it is, or one made, at each change of track,
+     * to a car that takes 4096-byte packets and to one of 1024. */
     char dir[] = "/tmp/iap2-covers-XXXXXX";
     CHECK(mkdtemp(dir) != NULL);
     snprintf(cover_dir, sizeof(cover_dir), "%s", dir);

@@ -233,11 +233,10 @@ static bool works_dark(int button)
 #endif
 
 /* A new press that adds a button to those held, a chord's second, as Select
-   with Play: posted even while the queue holds something, as the first one's
-   press while the screen is drawn after it; the chord was dropped then, and
-   Now Playing missed it. Any other new press is dropped while the queue holds
-   anything but wake-ups (button_queue_post_press(): presses don't pile up
-   behind a busy screen). Set by button_tick() for each new press */
+   with Play: posted even while the queue holds something, such as the first
+   one's press while the screen is drawn after it. Any other new press is
+   dropped while the queue holds anything but wake-ups
+   (button_queue_post_press()). Set by button_tick() for each new press */
 static bool chord_press;
 
 static void post_press(int button, int data)
@@ -308,32 +307,14 @@ static bool filter_first_remote_keypress_enabled(int button, int data)
 
 #ifdef HAVE_IDLE_SLEEP
 /* After a sleep, while the screen is still dark, the first press of the
-   iPod's own buttons only wakes it, as Apple's firmware has it (its
-   silencer): armed as a sleep begins, whatever Wake Screen is, that press
-   posts nothing, nor its repeats, a button added to it, or their releases,
-   until all are let go. It only counts as use and lights the screen, which
-   no button leaves dark here: else a Play or a ⏮/⏭ that works dark would
-   show nothing at all. A Play held on still asks for the sleep and the
-   power-off. Once the screen is lit some other way, the next press acts:
-   disarmed by Hold switched off (backlight.c), a charger plugged in or
-   out (powermgmt.c), headphones plugged in with Pause on Unplug (misc.c),
-   a USB cable, a computer's or a charger's (usb.c), a remote's or an
-   accessory's key that lights it (button_tick()), and on the Video by a
-   press or a tap the sleep at 32 kHz lost as it woke, which lights it once
-   it is let go (button-clickwheel.c); one still held as it wakes comes
-   here as at 24 MHz. By a touch of the wheel too, as it lights the screen,
-   after resting a moment, or at once with Backlight Always On, which the
-   sleep keeps dark as well (button-clickwheel.c), where Apple's firmware
-   keeps the rule: a press in that touch before its light is the wake's.
-   Disarmed too by a turn of the wheel, which acts at once, and by music
-   playing (powermgmt.c). A wake that leaves the screen dark keeps it:
-   headphones pulled out, a remote's music key, which passes as ever, a
-   touch too short to light it, kept dark by Wake Screen or by Backlight
-   Off. A remote's and an accessory's keys pass unless the wake's press is
-   still held: Apple's silencer is in its wheel's path only. Never armed
-   but by a sleep, and again as a held Play's hold ends in it
-   (powermgmt.c): a dark screen without one, USB's screen, a plugin, the
-   lock screen read presses as ever. */
+   iPod's own buttons only wakes it, as Apple's firmware's silencer has it:
+   armed as a sleep begins (and again as a held Play's hold ends in it),
+   whatever Wake Screen is, that press posts nothing, nor its repeats, an
+   added button or their releases, until all are let go; it counts as use and
+   lights the screen. A Play held on still asks for the sleep and the
+   power-off. Anything that lights the screen otherwise, a turn of the wheel
+   or music playing disarms it; a wake that leaves the screen dark keeps it.
+   A remote's and an accessory's keys pass unless the wake's press is held. */
 static volatile bool wake_armed; /* the next press is the wake's */
 static bool wake_held;           /* the tick's own: that press is down */
 
@@ -495,13 +476,10 @@ static void button_tick(void)
                         repeat_count++;
 #ifdef HAVE_IDLE_SLEEP
                         /* asleep instead, as on Apple's firmware, once: the
-                           rest of this press, its release too, goes nowhere
-                           and wakes nothing. Held on as long again, it powers
-                           off the orderly way, all saved, as Turn Off After
-                           Sleep does; on a charger it stays asleep
-                           (powermgmt.c). No power_off() as a last resort: a
-                           Play held in a pocket would cut the power, nothing
-                           saved. */
+                           rest of this press goes nowhere. Held on as long
+                           again, it powers off with all saved, as Turn Off
+                           After Sleep does, or stays asleep on a charger;
+                           never by power_off(), which saves nothing */
                         if (enable_sw_poweroff && poweroff_button_held(btn) &&
                             repeat_count > POWEROFF_COUNT && !held_to_sleep)
                         {

@@ -32,9 +32,9 @@
 
 #if LCD_DEPTH == 16 && LCD_STRIDEFORMAT != VERTICAL_STRIDE && !defined(BOOTLOADER)
 
-/* Shorter than a stock iPod's 270 ms, whatever the width, and slowing to its
-   end the more: most of the way at once, by its time, a position each tick, as
-   fast as the display takes them. As long as the stock one's, it felt slow. */
+/* Shorter than a stock iPod's 270 ms, which feels slow, whatever the width,
+   and slowing to its end the more: most of the way at once, by its time, a
+   position each tick, as fast as the display takes them */
 #define SLIDE_TICKS (HZ * 20 / 100)
 /* while the next screen is drawn: as a slow one, Songs of a large library,
    would keep the display still for longer than this, it shows then */
@@ -53,8 +53,8 @@ static int top, rows;              /* what slides: below the title bar */
 static int old_width;              /* and from the left, of the old screen */
 static bool old_pane;              /* which was a list beside the pane */
 /* Now Playing stays still, the other screen sliding off it or over it, its
-   own title and panel with it: a busy screen, Now Playing flickered sliding,
-   and the panel's top stayed behind its panel */
+   own title and panel with it: Now Playing, a busy screen, would flicker
+   sliding, and the panel's top would stay behind its panel */
 static bool old_wps;
 /* A slide of Now Playing's views (transition_begin_view()): its theme's
    kind (UI_METRIC_NP_SLIDE), 0 for any other slide; and whether only what
@@ -93,16 +93,15 @@ static bool lent;
    screen drawn next */
 static bool shade;
 
-/* The doors, as stock 2.0.5's Cover Flow opens from Music's menu, and in
-   the themes with that Cover Flow, and on the iPod photo, any screen of the
-   whole width from a list beside the pane (doors_edge()): the old list,
+/* The doors, as stock 2.0.5's Cover Flow opens from Music's menu: in the
+   themes with that Cover Flow, and on the iPod photo, any screen of the whole
+   width opens so from a list beside the pane (doors_edge()). The old list,
    columns 0 to the pane's edge, title rows and all, leaves to the left, its
    shadow over the new screen after it, gone at DOORS_LIST_MS; the old pane,
-   the rest, leaves to
-   the right, gone at DOORS_MS; both faster as they go, by the square of the
-   time; between them the new screen at rest, its title too. Stock's took
-   260 ms, its list gone at two thirds of it: here as long as the other
-   slides */
+   the rest, leaves to the right, gone at DOORS_MS; both faster as they go,
+   by the square of the time; between them the new screen at rest, its title
+   too. Stock's take 260 ms, the list gone at two thirds: here as long as the
+   other slides */
 #define DOORS_MS        200
 #define DOORS_LIST_MS   135
 #define DOORS_SHADOW    32  /* the shadow's columns, at most */
@@ -148,9 +147,9 @@ static bool display_lit(void)
 /* A title bar as long as a list beside the theme's panel, whose top is right
    of it, gets longer or shorter with the slide when the list does: its icons at
    the end that moves, the bar's colour before them, and past it the panel's
-   top where the slide has brought the panel, the bar's colour beside. At once,
-   the panel's top showed where the panel would come, over the old screen,
-   while the panel was still on its way */
+   top where the slide has brought the panel, the bar's colour beside. Changed
+   at once, the panel's top would show over the old screen while the panel is
+   still on its way */
 struct bar
 {
     fb_data *title;                /* the screen's title rows */
@@ -671,11 +670,10 @@ static int view_off(int t, int ticks)
    title's rows at once, as stock changes its title as the slide begins.
    The viewports switched without marking them dirty, as the scrolling
    lines' are (lcd-scroll.c): the slide's last frame is the screen just
-   drawn whole, and one left dirty had Now Playing draw all of it again at
-   its next update (skin_do_full_update()), 220 ms on the iPod Video in
-   Classic (7G) with the cover. view_begin() still marks it: Now Playing's
-   next redraw, whole anyway, clears all of the screen first for it
-   (skin_render()) */
+   drawn whole, and one left dirty would have Now Playing draw all of it
+   again at its next update (skin_do_full_update()). view_begin() still marks
+   it: Now Playing's next redraw, whole anyway, clears all of the screen
+   first for it (skin_render()) */
 static void view_run(void)
 {
     struct viewport *vp = lcd_set_viewport_ex(NULL, 0);
@@ -1086,8 +1084,8 @@ void transition_run(void)
 #endif
 
     /* a list that gets wider or narrower, as Music's menu beside the panel and
-       Artists, slides with all of the screen under the title, the panel too:
-       it came at once, as on a stock iPod, which felt abrupt */
+       Artists, slides with all of the screen under the title, the panel too,
+       rather than changing at once as on a stock iPod, which feels abrupt */
     int width = slide_width();
     struct viewport *vp = lcd_set_viewport(NULL);
     /* the doors forward from a list beside the pane to a screen of the whole
@@ -1125,8 +1123,8 @@ void transition_run(void)
     if (!still && !split)
         bar_plan(width);
     /* a list that gets wider or narrower in a theme whose bar can't be read,
-       one without a backdrop: all of both screens slide, their titles too.
-       The new title and its panel's top, which is in the title's rows, came
+       one without a backdrop: all of both screens slide, their titles too,
+       or the new title and its panel's top, in the title's rows, would come
        at once over the old screen, the panel below still on its way */
     const bool whole = !still && !split && !moving.on && width != old_width
                        && top > 0;
@@ -1141,8 +1139,8 @@ void transition_run(void)
        the old one; or with Now Playing, all of both as they were */
     lcd_own_updates(true);
     /* and before each frame: where an update returns while its DMA goes on,
-       the next waited for it after the frame was drawn, and a scrolling
-       line's step drawn meanwhile went out in the frame */
+       the next would wait for it after the frame is drawn, and a scrolling
+       line's step drawn meanwhile would go out in the frame */
     lcd_update_wait();
     if (moving.on)
         bar_draw(moving.from, bar_shift(0, width));
@@ -1151,9 +1149,8 @@ void transition_run(void)
     if (width < LCD_WIDTH)
         lcd_update_rect(width, top, LCD_WIDTH - width, rows);
 
-    /* a frame of the whole width is 12 ms boosted (16 on the iPod Photo,
-       paced to its panel), more than the tick it has: unboosted, every other
-       position was dropped */
+    /* a frame of the whole width takes more than its tick even boosted;
+       unboosted, every other position would be dropped */
     cpu_boost(true);
     const long start = current_tick;
     long now = start;

@@ -192,11 +192,10 @@ bool get_flac_metadata(int fd, struct mp3entry* id3)
 #ifdef HAVE_ALBUMART
         else if (type == 6) /* 6 is the PICTURE block */
         {
-            /* The first PICTURE of the highest rank (flac_aa_rank()): an
-               album of PNG and JPEG covers had none, and one with its back
-               cover first showed that. A bad one is skipped, and none is
-               read after a JPEG front cover. A Vorbis comment's picture
-               (vorbis.c) ranks by its format alone. */
+            /* The first PICTURE of the highest rank (flac_aa_rank()), not a
+               PNG before a JPEG or a back cover before the front. A bad one
+               is skipped, and none is read after a JPEG front cover. A Vorbis
+               comment's picture (vorbis.c) ranks by its format alone. */
             if (aa_rank < 0 && id3->has_embedded_albumart)
                 aa_rank = flac_aa_rank(id3->albumart.type, false);
             if (aa_rank < FLAC_AA_RANK_BEST && i > 0)

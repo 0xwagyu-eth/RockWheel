@@ -141,11 +141,11 @@ const unsigned char * const byte_units[] =
 
 const unsigned char * const * const kibyte_units = &byte_units[1];
 
-/* units used with format_time_auto, option_select.c->option_get_valuestring(),
-   read with unit_string(): those a language may write in its own letters are
-   the menu language's phrases. No setting shows per sec, MB or kb/s (only
-   spoken, talk.c); % is the same in every language, and the peak meter's
-   units/10ms is in none of RockWheel's menus */
+/* Units used with format_time_auto, option_select.c's
+   option_get_valuestring() and unit_string(): those a language may write in
+   its own letters are the menu language's phrases. No setting shows per sec,
+   MB or kb/s (only spoken, talk.c); % is the same in every language, and the
+   peak meter's units/10ms is in none of RockWheel's menus. */
 static const unsigned char * const unit_strings_core[] =
 {
     [UNIT_INT] = "",    [UNIT_MS]  = ID2P(LANG_UNIT_MS),
@@ -396,7 +396,7 @@ bool settings_parseline(char* line, char** name, char** value)
 
 static void system_flush(void)
 {
-    /* the settings' soon write left to the idle call below, after what
+    /* the settings' soon write is left to the idle call below, after what
        changes the place */
     storage_hold_soon(true);
     /* what the user set first: the writes after it may outlast the
@@ -421,14 +421,14 @@ static void system_flush(void)
 static void system_restore(void)
 {
     tree_restore();
-    /* the files may have changed: an .lrc copied for the track playing was
+    /* the files may have changed: an .lrc copied for the playing track was
        taken for none, as it was looked for before USB */
     lyrics_forget();
 }
 
-/* The screen a USB session returned to, while the work after it runs
-   under the charging screen after an eject, the cable still in: that screen
-   pushes its own activity, but the work is the one below's */
+/* The screen a USB session returned to, while the work after it runs under
+   the charging screen after an eject, the cable still in: that screen pushes
+   its own activity, but the work belongs to the one below. */
 static bool work_under_set;
 static enum current_activity work_under;
 
@@ -438,10 +438,10 @@ enum current_activity usb_work_activity(void)
 }
 
 #ifdef HAVE_TAGCACHE
-/* Updating Library after USB, for a screen that keeps what it has in the
-   plugins' buffer, which the update writes over: a plugin, the playlist
-   viewer's changes not saved yet, bookmarks, a folder chosen. It comes back
-   to the menu first, as a plugin does. */
+/* True if Updating Library after USB waits, for a screen that keeps what it
+   has in the plugins' buffer, which the update overwrites: a plugin, the
+   playlist viewer's unsaved changes, bookmarks, a folder chosen. It comes
+   back to the menu first, as a plugin does. */
 static bool library_update_waits(void)
 {
     if (plugin_is_running())
@@ -460,8 +460,8 @@ static bool library_update_waits(void)
 }
 #endif
 
-/* the database's pass over the files after the disk was away: after an
-   import or check of its own, which come first */
+/* The database's pass over the files after the disk was away: after an
+   import or check of its own, which come first. */
 static void system_restore_database(void)
 {
 #ifdef HAVE_TAGCACHE
@@ -469,48 +469,47 @@ static void system_restore_database(void)
 #endif
 }
 
-/* USB sessions begun: one within the work after another has its own */
+/* USB sessions begun: one within the work after another has its own. */
 static unsigned int usb_sessions;
 /* The work after a USB session, owed from the session's end until the screen
-   it returned to has drawn itself again and reads its events: SYS_USB_AFTER
-   has it done then, the screen with its text up meanwhile. The event lost
-   before a screen read it, to a clear of the queue (button_clear_queue())
-   or a full queue, is posted again as a screen next waits for its keys
-   (usb_after_poll()), a few times at most; one read and passed over, or
-   lost each time, leaves the work to the main menu's loop
-   (usb_after_session_work()), or to the next session's end. */
+   it returned to has redrawn itself and reads its events: SYS_USB_AFTER has
+   it done then, the screen with its text up meanwhile. An event lost before a
+   screen read it, to a clear of the queue (button_clear_queue()) or a full
+   queue, is posted again as a screen next waits for its keys
+   (usb_after_poll()), a few times at most; one read and ignored, or lost each
+   time, leaves the work to the main menu's loop (usb_after_session_work()),
+   or to the next session's end. */
 static bool usb_after_owed;
-/* The times the event may still be posted again: none once a screen has
+/* How many more times the event may be posted again: none once a screen has
    read it. A few, for a clear as one screen ends and another as the next
    opens; a screen that clears the queue at each of its waits leaves it to
-   the main menu's loop, rather than a post and a note at each */
+   the main menu's loop, rather than a post and a note at each. */
 #define USB_AFTER_REPOSTS 3
 static int usb_after_reposts;
-/* USB's screens running, a session's or the charge-only one: nothing posted
-   again under them. A session's end posts its own event; after the
-   charge-only screen, the next get_action() posts it again if it's lost */
+/* USB's screens running, a session's or the charge-only one: nothing is
+   posted again under them. A session's end posts its own event; after the
+   charge-only screen, the next get_action() reposts it if it is lost. */
 static int usb_screens;
 
-/* The work: true if the screen should be drawn again, the library's screen
-   having come over it or changed what the library lists */
+/* Does the work; true if the screen should be redrawn, the library's screen
+   having come over it or changed what the library lists. */
 static bool usb_after_work(void)
 {
     bool redraw = false;
-    /* held as the screen it returns to is, whatever USB's screen it runs
-       under: every aside lifted, as for the charging screen after an eject
-       or a session within Ask Every Time's, and put back after */
+    /* held as the screen it returns to is, whatever USB screen it runs under:
+       every aside lifted, as for the charging screen after an eject or a
+       session within Ask Every Time's, and put back after */
     const int aside = backlight_keep_on_aside_lift();
 #ifdef HAVE_TAGCACHE
-    /* After a sync, the new songs before anything else, as after a boot:
-       from within a plugin's screen only once that has closed, as plugins
-       do after USB: it took the plugins' buffer from under the plugin
-       itself. Once the dircache is built again, as at boot: before it,
-       every folder and file was looked up on the disk. The free space is
-       counted first, as the room of the library's files goes by it. The
-       library isn't checked again after a USB session answered during the
-       count: that session's own pass checks it, or leaves it to the main
-       menu. */
-    library_take_no_room(); /* of before the computer had the disk */
+    /* After a sync, the new songs before anything else, as after a boot: from
+       within a plugin's screen only once that has closed, as plugins do after
+       USB, since it takes the plugins' buffer from under the plugin itself.
+       Once the dircache is rebuilt, as at boot: before it, every folder and
+       file is looked up on the disk. The free space is counted first, as the
+       room of the library's files goes by it. The library is not checked
+       again after a USB session answered during the count: that session's own
+       pass checks it, or leaves it to the main menu. */
+    library_take_no_room(); /* from before the computer had the disk */
     if (library_update_waits())
         library_update_after_usb();
     else if (!library_free_recount())
@@ -525,8 +524,8 @@ static bool usb_after_work(void)
     return redraw;
 }
 
-/* The work owed, the light first, the screen being drawn: true if it should
-   be drawn again, as after the library's screen, or another session */
+/* Runs the work owed, the light first, while the screen is drawn; true if it
+   should be redrawn, as after the library's screen, or another session. */
 static bool usb_after_run(void)
 {
     if (!usb_after_owed)
@@ -541,7 +540,7 @@ static bool usb_after_run(void)
 
 void usb_after_session_work(void)
 {
-    /* not while the event waits: the screen next is drawn first */
+    /* not while the event waits: the next screen is drawn first */
     if (usb_after_owed && !button_queue_holds(SYS_USB_AFTER))
     {
         health_note("usb: the work after it owed, its event gone, run by the "
@@ -553,8 +552,8 @@ void usb_after_session_work(void)
 void usb_after_poll(void)
 {
     /* not under USB's screens, nor during the boot's steps or Updating
-       Library's (root_menu_playlist_ready()), whose loops would run it
-       within theirs: the screen after them has it */
+       Library's (root_menu_playlist_ready()), whose loops would run it within
+       theirs: the screen after them has it */
     if (!usb_after_owed || usb_after_reposts <= 0 || usb_screens > 0
         || !root_menu_playlist_ready() || button_queue_full()
         || button_queue_holds(SYS_USB_AFTER))
@@ -587,9 +586,9 @@ void usb_session_inside_done(void)
     usb_session_inside = false;
 }
 
-/* SYS_USB_AFTER ahead of the events come since the session ended, as keys
-   pressed then: the work's own waits (library_playlists_go_on()) read and
-   drop them, as when it ran as the session ended */
+/* Posts SYS_USB_AFTER ahead of the events that came since the session ended,
+   as keys pressed then: the work's own waits (library_playlists_go_on()) read
+   and drop them, as when it ran as the session ended. */
 static void usb_after_post(void)
 {
     long events[QUEUE_LENGTH];
@@ -600,11 +599,11 @@ static void usb_after_post(void)
         events[n] = button_get(false);
         data[n++] = button_get_data();
     }
-    /* A full queue, which the last of them back in would have overflowed,
-       dropping its oldest, SYS_USB_AFTER: the oldest event that isn't the
-       system's dropped instead (a press, a release, a wheel step or a
-       wake-up), as the queue drops its oldest, or the oldest of all if all
-       are the system's */
+    /* A full queue, which putting the last of them back would overflow,
+       dropping its oldest, SYS_USB_AFTER: the oldest non-system event is
+       dropped instead (a press, a release, a wheel step or a wake-up), as
+       the queue drops its oldest, or the oldest of all if all are the
+       system's */
     int drop = -1;
     if (n == QUEUE_LENGTH)
     {
@@ -637,8 +636,8 @@ static bool clean_shutdown(enum shutdown_type sd_type,
         talk_disable(true);
 
     root_menu_power_off();
-    /* the place audio_stop() keeps below written by system_flush(), last:
-       the storage thread's write of it before would close status_save()'s
+    /* the place audio_stop() keeps below is written by system_flush(), last:
+       the storage thread's earlier write of it would close status_save()'s
        5 minutes on the older one */
     storage_hold_soon(true);
     status_save(true);
@@ -694,8 +693,8 @@ static bool clean_shutdown(enum shutdown_type sd_type,
         {
             msg_id = LANG_WARNING_BATTERY_EMPTY;
 #ifdef USB_IPOD_IDENTITY
-            /* Classic's: the iPod classic's Connect to Power, its words
-               spoken too */
+            /* Classic's: the iPod classic's Connect to Power, its words spoken
+               too */
             if (classic_power_empty_screen())
                 msg_id = LANG_CONNECT_TO_POWER;
             else
@@ -775,11 +774,11 @@ static bool clean_shutdown(enum shutdown_type sd_type,
     else
     {
         storage_hold_soon(false);
-        /* on a charger nothing was shut down: the shutdown sys_poweroff()
-           or sys_reboot() armed is called off, or power_thread_step() would
-           cut the power 20 s later with only status_save() done, in USB
-           mode too; the backlight is unlocked with it. A charger can come
-           between a caller's own check and this one, as during a held Play's
+        /* on a charger nothing was shut down: the shutdown sys_poweroff() or
+           sys_reboot() armed is called off, or power_thread_step() would cut
+           the power 20 s later with only status_save() done, in USB mode too;
+           the backlight is unlocked with it. A charger can come between a
+           caller's own check and this one, as during a held Play's
            power-off. */
         cancel_shutdown();
         if (quiet)
@@ -1040,6 +1039,30 @@ bool event_waits_for_operation(long event)
     }
 }
 
+#ifdef USB_DISK_NEEDS_MEMORY
+/* For a SYS_USB_CONNECTED while a plugin holds all memory, the disk session's
+   buffers too: true if the iPod only charges until the plugin ends (usb.h).
+   Then there is no session, nothing is saved or closed and the plugin's screen
+   stays. */
+static bool usb_refused_for_plugin(void)
+{
+    if (!plugin_holds_memory() || !usb_handover_wanted())
+        return false;
+    /* waits for the other threads' answers, as in a session */
+    hang_hold(HANG_HOLD_USB, true);
+    const bool refused = usb_handover_refused();
+    hang_hold(HANG_HOLD_USB, false);
+    if (!refused)
+        return false;
+    health_note("usb: a plugin holds all memory, the disk once it ends");
+#ifdef HAVE_TAGCACHE
+    if (tagcache_usb_stopped_work())
+        library_update_after_usb();
+#endif
+    return true;
+}
+#endif
+
 long default_event_handler_ex(long event, void (*callback)(void *), void *parameter)
 {
 #if CONFIG_PLATFORM & (PLATFORM_ANDROID)
@@ -1068,14 +1091,24 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
                     callback(parameter);
                 return SYS_USB_CONNECTED;
             }
-            /* A connection already over, read only after it ended: nothing
-               on this thread answered it in time (a step that reads no
-               events, as the boot's wait for the dircache), and the
-               computer never had the disk. No session then: no flush,
-               no USB screen, no work after it, and the screen that read it
-               goes on, Updating Library's too. Only the database's work, if
-               USB stopped it meanwhile, is taken in again by the library's
-               check as the main menu shows, as after a session */
+#ifdef USB_DISK_NEEDS_MEMORY
+            /* a plugin that leaves for the cable frees the memory, and the disk
+               is offered then */
+            if (usb_refused_for_plugin())
+            {
+                if (callback != NULL)
+                    callback(parameter);
+                return SYS_USB_CONNECTED;
+            }
+#endif
+            /* A connection already over, read only after it ended: nothing on
+               this thread answered it in time (a step that reads no events,
+               as the boot's wait for the dircache), and the computer never had
+               the disk. No session then: no flush, no USB screen, no work
+               after it, and the screen that read it goes on, Updating
+               Library's too. Only the database's work, if USB stopped it
+               meanwhile, is taken in again by the library's check as the main
+               menu shows, as after a session */
             if (!usb_handover_wanted())
             {
 #ifdef HAVE_TAGCACHE
@@ -1089,7 +1122,7 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
             usb_screens++;
             /* the other threads wait on USB, and the flush takes what it
                takes: no hang catcher until the USB screen ends, D2's count
-               begun again then, as the calibration's "usb" phase was */
+               begun again then */
             hang_hold(HANG_HOLD_USB, true);
             if (callback != NULL)
                 callback(parameter);
@@ -1103,17 +1136,17 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
 #endif
 #endif
             /* USB's screen, and the charging screen's wait after an eject,
-               go by the light's timeout: a hold of the boot's or Updating
-               Library's set aside meanwhile (backlight_keep_on()), and back
+               follow the light's timeout: a hold of the boot's or Updating
+               Library's is set aside meanwhile (backlight_keep_on()), and back
                for the work after it (usb_after_work()) and the screen it
                returns to */
             backlight_keep_on_aside(true);
             gui_usb_screen_run(false, seqnum);
             /* the computer may have changed On-The-Go */
             otg_forget();
-            /* USB's screen still up for the new firmware the session left
-               on the disk (gui_usb_screen_up()), which starts next: the
-               hold until the screen ends, as for the rest of it */
+            /* USB's screen still up for the new firmware the session left on
+               the disk (gui_usb_screen_up()), which starts next: the hold
+               lasts until the screen ends, as for the rest of it */
             const bool screen_up = gui_usb_screen_up();
             if (!screen_up)
                 hang_hold(HANG_HOLD_USB, false);
@@ -1125,29 +1158,30 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
             restart_mark_end();
             if (screen_up)
             {
-                /* not started, its file failing to load or not found
-                   again: the session's end, and this firmware goes on */
+                /* not started, its file failing to load or not found again:
+                   the session ends, and this firmware goes on */
                 gui_usb_screen_close();
                 hang_hold(HANG_HOLD_USB, false);
             }
             system_restore();
-            /* the computer may have left FSInfo's count of free clusters off */
+            /* the computer may have left FSInfo's free cluster count off */
             free_space_usb_ended();
             /* and may have added or removed songs and photos */
             disk_use_usb_ended();
 #ifdef ITUNESDB_HAVE_ART
-            /* the song to resume, or its cover, may be another after USB: as
-               the screen next is drawn, and again after the library's check */
+            /* the song to resume, or its cover, may differ after USB: as the
+               next screen is drawn, and again after the library's check */
             menu_cover_resume_look();
 #endif
-            /* The screen next first, whole, then the work after USB, behind
-               it: the theme without its list showed for the work's seconds */
+            /* The next screen first, whole, then the work after USB behind
+               it: otherwise the theme would show without its list for the
+               work's seconds */
 #ifdef HAVE_USB_ASK
             /* the disk given back after an eject, the cable still in: the
                charging screen, as a stock 5G's, and the work under it, for
-               the screen the session returned to, below the charging
-               screen (usb_work_activity()): Updating Library comes over it
-               when due. A session within it has its own screen and work */
+               the screen the session returned to, below the charging screen
+               (usb_work_activity()): Updating Library comes over it when due.
+               A session within it has its own screen and work */
             const enum current_activity under = usb_work_activity();
             int charge_was_up;
             if (usb_charge_after_session_open(&charge_was_up))
@@ -1171,8 +1205,8 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
             backlight_keep_on_aside(false);
             usb_screens--;
             /* the screen the session returned to, drawn by its caller as
-               after any session, then the work as it reads SYS_USB_AFTER;
-               its theme, given back undrawn, drawn just before it */
+               after any session, then the work as it reads SYS_USB_AFTER; its
+               theme, given back undrawn, drawn just before it */
             gui_usb_screen_theme_draw();
             usb_after_owed = true;
             usb_after_post();
@@ -1182,17 +1216,17 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
             if (!usb_after_run())
                 return SYS_USB_AFTER;
             /* as for SYS_USB_CHARGE_HOST: the caller's cleanup (a plugin's,
-               exit_on_usb()), then SYS_USB_CONNECTED, so that it draws its
-               screen again or leaves */
+               exit_on_usb()), then SYS_USB_CONNECTED, so it redraws its screen
+               or leaves */
             if (callback != NULL)
                 callback(parameter);
             return SYS_USB_CONNECTED;
 #ifdef HAVE_USB_ASK
-        /* a computer has the iPod in charge-only: Ask Every Time's question
-           or the charging screen, unless it waits for the main menu. As for
+        /* a computer has the iPod in charge-only: Ask Every Time's question or
+           the charging screen, unless it waits for the main menu. As for
            SYS_USB_CONNECTED, the caller's cleanup comes first (a plugin's,
-           exit_on_usb()), and once it has, SYS_USB_CONNECTED, so that the
-           caller leaves */
+           exit_on_usb()), and once it has, SYS_USB_CONNECTED, so the caller
+           leaves */
         case SYS_USB_CHARGE_HOST:
             if (!usb_charge_screen_due())
                 return 0;
@@ -1207,17 +1241,17 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
 #ifdef HAVE_IDLE_SLEEP
         case SYS_SLEEP_FLUSH:
         {
-            /* asleep (powermgmt.c): what a power-off writes, written now, so
-               that a reset in the sleep loses none of it. The settings first,
-               as system_flush() writes them; the place paused at, which only
-               a track's end or a stop note otherwise; the play log; Last.fm's
-               lines and Listening History's records (nothing when none wait);
-               the drive's and the health log's lines; and the disk's idle
-               work: the database's counts, the place. Not on a battery too
-               low to write safely, as the power-off doesn't. */
+            /* asleep (powermgmt.c): what a power-off writes is written now, so
+               a reset in the sleep loses none of it. The settings first, as
+               system_flush() writes them; the place paused at, which
+               otherwise only a track's end or a stop notes; the play log;
+               Last.fm's lines and Listening History's records (nothing when
+               none wait); the drive's and the health log's lines; and the
+               disk's idle work: the database's counts, the place. Not on a
+               battery too low to write safely, as the power-off does not. */
 #ifdef HAVE_SLEEP_32KHZ
-            /* its number, told back once written: the sleep at 32 kHz waits
-               for it (powermgmt.c) */
+            /* its number, reported back once written: the sleep at 32 kHz
+               waits for it (powermgmt.c) */
             const long flush = button_get_data();
 #endif
             if (!battery_level_safe())
@@ -1290,14 +1324,14 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
             return SYS_IAP_LOAD_PLAYLIST;
 #endif
 #ifdef USB_ENABLE_IAP
-        /* a car or dock over USB asked for the music: resumed here, as the
-           list to resume is the UI's to load */
+        /* a car or dock over USB asked for the music: resumed here, as loading
+           the list to resume is the UI's */
         case SYS_IAP_USB_RESUME:
             iap_usb_resume_ui();
             return SYS_IAP_USB_RESUME;
 #endif
 #ifdef HAVE_USB_IAP2
-        /* a car's session over: iPhone Mode's memory given back, if it was
+        /* a car's session over: iPhone Mode's memory is given back if it was
            switched off during it */
         case SYS_IAP2_FREE:
             iap2_session_ended();
@@ -1404,7 +1438,7 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
         case BUTTON_MULTIMEDIA_STOP:
             list_stop_handler();
             return event;
-        /* two of the hundred steps, as before them */
+        /* two of the hundred steps */
         case BUTTON_MULTIMEDIA_VOLUME_UP:
         case BUTTON_MULTIMEDIA_VOLUME_UP|BUTTON_REPEAT:
             adjust_volume(2);
@@ -1430,7 +1464,7 @@ long default_event_handler(long event)
 #ifdef HAVE_ROLO
 #if defined(HAVE_USB_ASK) && defined(HAVE_BACKLIGHT) \
     && (defined(HAVE_LCD_SLEEP) || defined(HAVE_LCD_ENABLE))
-/* rolo_screen_wake()'s: a wake of the panel over, its first frame sent */
+/* rolo_screen_wake()'s: a wake of the panel is over, its first frame sent. */
 static volatile bool rolo_lcd_woken;
 
 static void rolo_lcd_activated(unsigned short id, void *data)
@@ -1440,34 +1474,33 @@ static void rolo_lcd_activated(unsigned short id, void *data)
     rolo_lcd_woken = true;
 }
 
-/* USB's screen kept for the new firmware: a panel asleep woken onto it, and
-   the wake over, before ROLO. Nothing else would wake it before the jump
-   but the unplug's light (SYS_CHARGER_DISCONNECTED), up to half a second
-   after the cable is out, in the middle of ROLO's load: a Video's BCM
-   powered by the wake but not yet started is taken for started by the new
-   firmware (lcd-video.c's lcd_init_device()), whose first frame can then
-   wait on it for good. Awake, later lights find it awake, and the light's
-   shortest time, 2 s, is longer than the load should take, so that its
-   going out doesn't put the panel to sleep within it either. The wait
-   ends with the wake's activation, its first frame sent (lcd_active() is
-   true before that), and lasts a second at most; none if awake. Nothing
-   with the light Off: no light wakes the panel then, and asked to come on,
-   the light would count the panel's sleep down instead, at once with Keep
-   Picture Off */
+/* Keeps USB's screen for the new firmware: a sleeping panel is woken onto it,
+   and the wake finished, before ROLO. Nothing else would wake it before the
+   jump but the unplug's light (SYS_CHARGER_DISCONNECTED), up to half a second
+   after the cable is out, in the middle of ROLO's load: a Video's BCM powered
+   by the wake but not yet started is taken for started by the new firmware
+   (lcd-video.c's lcd_init_device()), whose first frame can then wait on it
+   forever. Awake, later lights find it awake, and the light's shortest time,
+   2 s, is longer than the load should take, so its going out does not put the
+   panel to sleep within it either. The wait ends with the wake's activation,
+   its first frame sent (lcd_active() is true before that), and lasts a second
+   at most; none if awake. Nothing with the light Off: no light wakes the
+   panel then, and asked to come on, the light would count the panel's sleep
+   down instead, at once with Keep Picture Off. */
 static void rolo_screen_wake(void)
 {
     if (backlight_get_current_timeout() < 0)
         return;
     const bool asleep = !lcd_active();
     rolo_lcd_woken = false;
-    /* added only here and removed before ROLO, so never twice, the one
-       case add_event() turns down (a full table panics) */
+    /* added only here and removed before ROLO, so never twice, the one case
+       add_event() refuses (a full table panics) */
     if (asleep)
     {
         restart_mark_flag(RESTART_F_PANEL_ASLEEP, true);
         add_event(LCD_EVENT_ACTIVATION, rolo_lcd_activated);
     }
-    /* not one that a press asked to pass over (action.c) */
+    /* not one that a press asked to ignore (action.c) */
     backlight_on_ignore(false, 0);
     backlight_on();
     if (!asleep)
@@ -1493,8 +1526,7 @@ void rolo_load_saving(const char *file, bool quiet)
 #endif
     if (quiet)
     {
-        /* woken after the writes, so that the light's 2 s cover the load
-           alone */
+        /* woken after the writes, so the light's 2 s cover the load alone */
         restart_mark_ui(RESTART_UI_WAKE);
         rolo_screen_wake();
         rolo_load_quiet(file);
@@ -1517,7 +1549,8 @@ void rolo_load_saving(const char *file, bool quiet)
 /* the write time memorized, 0 before the first look */
 static time_t bootfile_mtime;
 
-/* the BOOTFILE's write time on the disk now: 0 if it can't be read */
+/* Returns the BOOTFILE's write time on the disk now; 0 if it cannot be
+   read. */
 static time_t bootfile_mtime_now(void)
 {
     time_t mtime = 0;
@@ -1552,11 +1585,10 @@ void check_bootfile(bool do_rolo)
     /* found the bootfile */
     if(bootfile_mtime && do_rolo && mtime != bootfile_mtime)
     {
-        /* Straight into the new firmware, with nothing to ask: its
-           Select was hard to press on the wheel without saying no. A
-           file that can't be started says so here and this goes on.
-           USB's screen, if still up, stays until the new firmware's logo,
-           with nothing drawn over it on the way */
+        /* Straight into the new firmware, with no question. A file that cannot
+           be started says so here and this goes on. USB's screen, if still
+           up, stays until the new firmware's logo, with nothing drawn over it
+           on the way */
         restart_mark_ui(RESTART_UI_AUDIO_STOP);
         audio_hard_stop();
         rolo_load_saving(BOOTDIR "/" BOOTFILE, gui_usb_screen_up());
@@ -1619,8 +1651,8 @@ void key_runs_sort(struct key_runs *r)
     qsort_yielding(r->items, r->n, r->size, r->cmp);
 }
 
-/* the room full: the keys from about its middle let go, a key's items kept
-   whole; those of a first key past the middle kept with it */
+/* When the room is full, drops the keys from about its middle, keeping a
+   key's items whole; those of a first key past the middle stay with it. */
 static bool runs_cut(struct key_runs *r)
 {
     key_runs_sort(r);
@@ -1651,8 +1683,8 @@ bool key_runs_add(struct key_runs *r, const void *item)
         return !r->stuck;
     if (r->n >= r->most && !runs_cut(r))
     {
-        /* the room all of one key's items: the item's key or that one let
-           go, the lower kept; more than most of one key, stuck */
+        /* the room holds only one key's items: the item's key or that one is
+           dropped, the lower kept; more than most of one key, stuck */
         const uint32_t k = run_key(r, 0);
         if (key == k)
         {
@@ -1682,7 +1714,7 @@ void setvol(void)
 }
 
 #ifdef HAVE_PERCEPTUAL_VOLUME
-/* the volume's step of the bar's (volume_get_step()) */
+/* The volume's step of the bar's (volume_get_step()). */
 static int volume_step = -1, volume_step_count, volume_step_volume;
 static int volume_of_step(int step, int count);
 static int volume_top_step(int count);
@@ -2005,7 +2037,7 @@ void effects_follow_cover_flow(bool open)
 }
 
 #ifdef HAVE_CAR_SETTING
-/* the music plays to a car's USB audio, iAP's or iAP2's */
+/* True if the music plays to a car's USB audio, iAP's or iAP2's. */
 static bool output_is_car(void)
 {
 #ifdef USB_ENABLE_IAP
@@ -2015,27 +2047,26 @@ static bool output_is_car(void)
 #endif
 }
 
-/* What's in the PCM buffer, made for the output before or as the effects
-   were, decoded again from the place heard, as dsp_change_heard_now()
-   does, without waiting: from a car's thread too, whose session must not
-   wait on the audio thread's. Paused, it's done by the time the music
-   resumes. Not while a skip is pending: the track the skip previews isn't
-   the one heard (audio_current_track()), and the skip empties the buffer
-   anyway. Nor while a seek waits: audio_ff_rewind() would replace it, and
-   its target needn't be in elapsed yet, most posters leaving that to the
-   seek. A waiting seek posted with audio_pre_ff_rewind(), a chapter
-   jump's or one made here at a switch just before, empties the buffer
-   and decodes again with the effects as now set. One posted without it,
-   an iPhone Mode car's, a serial iAP accessory's, A-B repeat's or a
-   plugin's, leaves the audio already buffered to play out with the
-   effects from before. Accepted: a switch meets such a seek only until
+/* Decodes again what is in the PCM buffer, made for the output before or as
+   the effects were, from the place heard, as dsp_change_heard_now() does,
+   without waiting: from a car's thread too, whose session must not wait on
+   the audio thread's. Paused, it is done by the time the music resumes. Not
+   while a skip is pending: the track the skip previews is not the one heard
+   (audio_current_track()), and the skip empties the buffer anyway. Nor while
+   a seek waits: audio_ff_rewind() would replace it, and its target need not
+   be in elapsed yet, most posters leaving that to the seek. A waiting seek
+   posted with audio_pre_ff_rewind(), a chapter jump's or one made here at a
+   switch just before, empties the buffer and decodes again with the effects
+   as now set. One posted without it, an iPhone Mode car's, a serial iAP
+   accessory's, A-B repeat's or a plugin's, leaves the audio already buffered
+   to play out with the earlier effects; a switch meets such a seek only until
    the audio thread takes it up. */
 static void car_effects_heard_now(void)
 {
     if (!(audio_status() & AUDIO_STATUS_PLAY) || !pcmbuf_unheard_ticks())
         return;
     /* it can wait on the id3 mutex: what waits is asked after it, nothing
-       yielding from there to the posts, so a seek can't come in between */
+       yielding from there to the posts, so a seek cannot come in between */
     struct mp3entry *id3 = audio_current_track();
     if (!id3 || audio_pcmbuf_skip_pending()
         || audio_seeks_posted() != audio_seeks_taken())
@@ -2044,22 +2075,36 @@ static void car_effects_heard_now(void)
     audio_ff_rewind(id3->elapsed);
 }
 
+/* returns true if the effects changed */
+static bool car_effects_apply(void)
+{
+    return dsp_effects_bypass(output_is_car() && !global_settings.car_effects);
+}
+
 void car_effects_follow(void)
 {
-    if (dsp_effects_bypass(output_is_car() && !global_settings.car_effects))
+    if (car_effects_apply())
         car_effects_heard_now();
 }
 
-/* on the thread that switched the sink (events.h) */
+/* Runs on the thread that switched the sink (events.h). At another rate the
+   music is decoded again, with the new effects. */
 static void car_sink_changed(unsigned short id, void *data)
 {
     (void)id;
-    (void)data;
-    car_effects_follow();
+    const struct pcm_sink_change *change = data;
+    if (change->to != change->from)
+    {
+        car_effects_apply();
+        audio_output_rate_changed();
+    }
+    else
+        car_effects_follow();
 }
 
-void car_effects_init(void)
+void car_output_init(void)
 {
+    mixer_set_sink_rate_cb(audio_sink_rate);
     add_event(SYS_EVENT_PCM_SINK_CHANGED, car_sink_changed);
 }
 #endif /* HAVE_CAR_SETTING */
@@ -2117,7 +2162,7 @@ void replaygain_update(void)
     dsp_replaygain_set_settings(&settings);
 }
 
-/* Sound Check's value, as its rows show it: Off, On or Albums */
+/* Returns Sound Check's value as its rows show it: Off, On or Albums. */
 int sound_check_lang(int type)
 {
     return type == REPLAYGAIN_OFF ? LANG_OFF
@@ -2155,7 +2200,7 @@ int volume_step_nearest(int vol)
     return volume_steps[nearest];
 }
 
-/* the table's percentage nearest vol, 100 for its top */
+/* Returns the table's percentage nearest vol, 100 for its top. */
 static int volume_table_percent(int vol)
 {
     const int step = volume_step_nearest(vol);
@@ -2221,8 +2266,8 @@ const char *format_volume_limit(char *buf, size_t buf_sz)
 int volume_percent(void)
 {
 #ifdef HAVE_PERCEPTUAL_VOLUME
-    /* by the volume's step of the bar's even ones, a step of the wheel's
-       each: as it fills the bar */
+    /* by the volume's step of the bar's even ones, a wheel step each, as it
+       fills the bar */
     if (global_settings.volume_adjust_mode == VOLUME_ADJUST_PERCEPTUAL)
     {
         int count;
@@ -2230,8 +2275,8 @@ int volume_percent(void)
         return (step * 100L + count / 2) / MAX(count, 1);
     }
 #endif
-    /* a step of the table's says its percentage, so that a volume of 80%
-       there says 80% */
+    /* a step of the table's gives its percentage, so a volume of 80% there
+       says 80% */
     for (int i = 0; i < VOLUME_STEPS; i++)
     {
         if (volume_steps[i] == global_status.volume)
@@ -2246,7 +2291,7 @@ bool volume_at_limit(void)
     if (volume_limit_step() >= VOLUME_LIMIT_NONE)
         return false;
 #ifdef HAVE_PERCEPTUAL_VOLUME
-    /* by the step: the steps under it with the same volume aren't at it */
+    /* by the step: the steps under it with the same volume are not at it */
     if (global_settings.volume_adjust_mode == VOLUME_ADJUST_PERCEPTUAL)
     {
         int count;
@@ -2256,8 +2301,8 @@ bool volume_at_limit(void)
     return global_status.volume >= global_settings.volume_limit;
 }
 
-/* format a sound value as "-1.05 dB", or "1.05 dB": no space in front, as the
-   iPod's rows put a value at their right; the balance by its side */
+/* Formats a sound value as "-1.05 dB" or "1.05 dB", no space in front, as
+   the iPod's rows put a value at their right; the balance by its side. */
 void format_sound_value(char *buf, size_t buf_sz, int snd, int val)
 {
     const char *unit = sound_unit(snd);
@@ -2273,9 +2318,9 @@ void format_sound_value(char *buf, size_t buf_sz, int snd, int val)
     snprintf(buf + len, buf_sz - len, "%s%s", space, unit);
 }
 
-/* LANG_PLURAL_FORMS says which forms a language has: "one-other" like
-   English (1 song, 21 songs), or "one-few-many" like Russian (1, 21 песня;
-   3, 23 песни; 5, 11 песен) */
+/* LANG_PLURAL_FORMS gives a language's forms: "one-other" like English (1
+   song, 21 songs), or "one-few-many" like Russian (1, 21 песня; 3, 23 песни;
+   5, 11 песен). */
 const char *plural_str(long n, int one, int few, int many)
 {
     long n10 = n % 10, n100 = n % 100;
@@ -2295,8 +2340,8 @@ void format_count_grouped(char *buf, size_t size, unsigned long n)
     char digits[24];
     const int len = snprintf(digits, sizeof(digits), "%lu", n);
     /* the language's 1234 and 12345: four digits ungrouped if the first is
-       written so; the mark between "12" and "345" of the second, none for
-       one of another shape */
+       written so; the mark between "12" and "345" of the second, none for one
+       of another shape */
     const char *form = (const char *)str(LANG_DIGIT_GROUP);
     const char *large = strrchr(form, ' ');
     large = large ? large + 1 : form;
@@ -2564,10 +2609,10 @@ const char *format_time_auto(char *buffer, int buf_len, long value,
     else /*RTL Languages*/
     {
         /* the unit first: the lines lay a string's runs out left to right
-           (bidi_l2v()), so it is drawn left of the number, where a reading
-           from the right ends; the digits in their own order, as a number
-           is drawn (the fields written the other way round read 1:00 as
-           00:1). The sign after them, where it was */
+           (bidi_l2v()), so it is drawn left of the number, where a
+           right-to-left reading ends; the digits in their own order, as a
+           number is drawn (the fields written the other way round would read
+           1:00 as 00:1). The sign after them, where it was */
         if (!supress_unit)
         {
             strmemccpy(buffer, unit_string(units[max_idx]), buf_len);
@@ -2599,17 +2644,17 @@ void format_time(char* buf, int buf_size, long t)
              hashours+1, units_in[UNIT_IDX_MIN], units_in[UNIT_IDX_SEC]);
 }
 
-/* a month's name is its January's id plus the month less one */
+/* A month's name is its January's id plus the month less one. */
 _Static_assert(LANG_DATE_DECEMBER == LANG_DATE_JANUARY + 11
                && LANG_DATE_STANDALONE_DECEMBER == LANG_DATE_STANDALONE_JANUARY + 11,
                "the months' phrases aren't in a row");
 
-/* The form's phrase with its fields filled: {d} the day, {M} the month's
-   name, {y} the year, {m} the month in digits, {dd} and {mm} the day and the
-   month in two. Other text, a brace that is none of them too, as it is. {M}
-   is the name beside a day (LANG_DATE_JANUARY...), and in a month and its
-   year the one without a day (LANG_DATE_STANDALONE_JANUARY...): languages
-   with cases need both, Russian's "20 мая 2023 г." and "май 2023 г." */
+/* Fills the form's phrase's fields: {d} the day, {M} the month's name, {y}
+   the year, {m} the month in digits, {dd} and {mm} the day and the month in
+   two. Other text, including a brace that is none of them, is kept. {M} is
+   the name beside a day (LANG_DATE_JANUARY...), and in a month and its year
+   the one without a day (LANG_DATE_STANDALONE_JANUARY...): languages with
+   cases need both, Russian's "20 мая 2023 г." and "май 2023 г.". */
 size_t format_date_text(char *buf, size_t size, enum date_form form,
                         int year, int month, int day)
 {
@@ -3025,7 +3070,7 @@ static enum current_activity
         current_activity[MAX_ACTIVITY_DEPTH] = {ACTIVITY_UNKNOWN};
 static int current_activity_top = 0;
 
-/* Search's letters, where ⏮/⏭ type */
+/* Search's letters are shown, where ⏮/⏭ type. */
 static bool wake_screen_typing;
 
 void wake_screen_set_typing(bool typing)
@@ -3038,15 +3083,15 @@ bool wake_screen_is_typing(void)
     return wake_screen_typing;
 }
 
-/* What a press does with the screen dark, by Wake Screen, for the screen
+/* Sets what a press does with the screen dark, by Wake Screen, for the screen
    waiting for a press in this context. Stock: anything acts and lights it,
    everywhere. Select & Menu: what works dark and leaves it dark, ⏮/⏭ where
    they are the tracks' (Now Playing, the lists and the menus), not a
-   setting's values, the Quickscreen or a keyboard, where unseen they changed
-   things; and the wheel on Now Playing alone, where it's the volume:
+   setting's values, the Quickscreen or a keyboard, where unseen they would
+   change things; and the wheel on Now Playing alone, where it is the volume:
    elsewhere it would move a list unseen, and lights it. A remote's music key
    acts and leaves it dark under each (button.c), a dock remote's ⏮/⏭ where
-   they are the tracks' or the radio's stations */
+   they are the tracks' or the radio's stations. */
 void wake_screen_context(int context)
 {
 #ifdef HAVE_BACKLIGHT
@@ -3254,7 +3299,7 @@ long to_normalized_volume(long vol, long min_vol, long max_vol, long max_norm)
     return nvol_mul(norm, max_norm) >> NVOL_FRACBITS;
 }
 
-/* the same, in fixed point */
+/* The same, in fixed point. */
 static long from_normalized_volume_fixed(long norm, long min_vol, long max_vol,
                                          long max_norm)
 {
@@ -3280,14 +3325,14 @@ long from_normalized_volume(long norm, long min_vol, long max_vol, long max_norm
 }
 
 #ifdef HAVE_PERCEPTUAL_VOLUME
-/* The volume by even steps of the bar, as its percentages say it, the wheel's
-   one a step: each step's volume the volume step nearest its place on the
-   bar's curve, as the table's (volume_steps), the codec having none between,
-   so that steps next to each other can have the same, at the top. The steps
-   of a table of those rounded down, the same ones left out, went by 1, 3 and
-   4% of the bar, and the bar by fits. A step stays as long as the volume is
-   its own; set elsewhere, as by the night or an accessory, the step it is is
-   the one of the volume nearest it, nearest its place on the curve. */
+/* Returns the volume by even steps of the bar, as its percentages show, a
+   wheel step each: each step's volume the codec's volume step nearest its
+   place on the bar's curve, as the table's (volume_steps), the codec having
+   none between, so neighbouring steps near the top can share one. A table of
+   rounded-down steps without repeats would move by 1, 3 and 4% of the bar,
+   unevenly. A step stays as long as the volume is its own; set elsewhere, as
+   by the night or an accessory, the step is the one whose volume is nearest,
+   nearest its place on the curve. */
 static int volume_of_step(int step, int count)
 {
     const int min = sound_min(SOUND_VOLUME), max = sound_max(SOUND_VOLUME);
@@ -3298,7 +3343,7 @@ static int volume_of_step(int step, int count)
         return max;
     /* at a step of the table's (volume_steps, Night Mode's), the volume it
        has: on the Video the curve's fixed point is a dB under it at 10%,
-       which the wheel didn't reach */
+       which the wheel would not reach */
     if ((step * 100) % (count * 5) == 0)
     {
         const int i = (100 - step * 100 / count) / 5;
@@ -3306,16 +3351,16 @@ static int volume_of_step(int step, int count)
             return volume_steps[i];
     }
     long vol = from_normalized_volume_fixed(step, min, max, count);
-    /* to the nearest unit of the codec's, a unit under the top at most: a
-       step under the top is quieter than it. 99% was the top's 0 dB, and a
-       limit there limited nothing */
+    /* to the nearest unit of the codec's, at most a unit under the top: a
+       step under the top is quieter than it. Otherwise 99% would be the top's
+       0 dB, and a limit there would limit nothing */
     vol = ((vol + ((long)unit << (NVOL_FRACBITS - 1))) >> NVOL_FRACBITS) / unit * unit;
     return MAX(min, MIN(vol, max - unit));
 }
 
-/* the limit's step of the bar, its percentage's, as steps of the same volume
-   as the limit's above it would go past it, 74% with a limit of 73; or the
-   top */
+/* Returns the limit's step of the bar, its percentage's, as steps of the
+   limit's volume above it would go past it, 74% with a limit of 73; or the
+   top. */
 static int volume_top_step(int count)
 {
     return volume_limit_step() * count / VOLUME_LIMIT_NONE;
@@ -3329,14 +3374,15 @@ int volume_get_step(int *count)
     if (volume_step >= 0 && volume_step_count == n
         && volume_step_volume == global_status.volume)
     {
-        /* not past a limit set since, of the same volume as it */
+        /* not past a limit set since, of the same volume */
         if (volume_step > top)
             volume_step = top;
         return volume_step;
     }
 
-    /* the limit's volume is at its step, as it was left at it: the steps
-       under it with the same volume aren't at the limit (volume_at_limit()) */
+    /* the limit's volume is at its step, as it was left there: the steps
+       under it with the same volume are not at the limit
+       (volume_at_limit()) */
     if (top < n && global_status.volume == global_settings.volume_limit)
     {
         volume_step = top;
@@ -3345,8 +3391,8 @@ int volume_get_step(int *count)
         return top;
     }
 
-    /* a volume of the table's is at its percentage, as it was left: by
-       the curve alone, 80% came back as 79% after a start */
+    /* a volume of the table's is at its percentage, as it was left: by the
+       curve alone, 80% would come back as 79% after a restart */
     for (int i = 0; i < VOLUME_STEPS; i++)
     {
         const int step = (100 - 5 * i) * n / 100;

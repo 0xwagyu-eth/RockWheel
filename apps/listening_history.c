@@ -15,16 +15,14 @@
  * KIND, either express or implied.
  *
  ****************************************************************************/
-/* Listening History's log of plays (listening_history.h has the format).
-
-   A play's record is made as it ends, from what the scrobbler measured
-   (scrobbler.c), and waits in a small slot, open, until the database has
-   counted it or not (history_counted(), right after on the same thread);
-   it goes to the memory at the next of the history's events. A stop that
-   leaves a track in the middle holds its record: the next track tells
-   whether it is the rest (CUT, and CONTINUED on the rest) or other music
-   (SKIPPED); USB, a power-off or a sleep before that write it as CUT, and
-   keep where it stopped for the rest, over a power-off in CUT_FILE. */
+/* Listening History's log of plays (format: listening_history.h). A play's
+   record is made as it ends, from what the scrobbler measured, and waits in
+   a slot until the database has counted it or not (history_counted(), right
+   after on the same thread); it goes to the memory at the history's next
+   event. A stop that leaves a track in the middle holds its record: the next
+   track tells whether it is the rest (CUT, and CONTINUED on the rest) or
+   other music (SKIPPED). USB, a power-off or a sleep first write it as CUT,
+   keeping where it stopped, over a power-off in CUT_FILE. */
 
 #include <stdio.h>
 #include <string.h>
@@ -49,15 +47,15 @@
 
 #define RECORD_SIZE     16
 #define HEAD_SIZE       16
-/* about 17 hours of music between two flushes, which come at each spin-up
-   of the disk for the music itself */
+/* Room for about 17 hours of music between two flushes, which come at each
+   spin-up of the disk for the music itself. */
 #define HISTORY_RECORDS 256
-/* the records, then the year of each, from BASE_YEAR */
+/* The records, then the year of each from BASE_YEAR. */
 #define HISTORY_ALLOC   (HISTORY_RECORDS * (RECORD_SIZE + 1))
 #define YEARS(buf)      ((buf) + HISTORY_RECORDS * RECORD_SIZE)
 #define BASE_YEAR       2000
-/* a play heard less than this that the database didn't count isn't logged,
-   as Next pressed through a list */
+/* A play heard less than this that the database didn't count isn't logged,
+   as with Next pressed through a list. */
 #define HEARD_MIN_MS    500
 
 /* Where a play a stop cut short stopped, for its rest after a power-off:
@@ -69,7 +67,7 @@
 
 /* A later format of a plays file takes a new name (history_cache.h): one
    met with a higher version, or a longer head (a rollback), is left alone,
-   never appended to */
+   never appended to. */
 static const uint8_t plays_head[HEAD_SIZE] = {
     'R', 'W', 'H', 'P', 1, 0, HEAD_SIZE, 0, /* magic, version, head size */
     0, 0, 0, 0, 0, 0, 0, 0                  /* count and crc: 0 */
@@ -98,7 +96,7 @@ static uint8_t last_year;           /* the clock's last year since boot,
                                        from BASE_YEAR; 0 none */
 
 /* The play under way: logged if the setting was on and the memory there as
-   it began, and the setting not switched off before it ends */
+   it began, and the setting not switched off before it ends. */
 static struct {
     bool logging;
     uint32_t start;
@@ -106,7 +104,7 @@ static struct {
     uint8_t flags;                  /* SHUFFLE, CONTINUED */
 } play;
 
-/* The play that ended, before its record goes to the memory */
+/* The play that ended, before its record goes to the memory. */
 enum { PEND_NONE, PEND_OPEN, PEND_HELD };
 static struct {
     int state;
@@ -182,8 +180,8 @@ uint32_t history_now(int *year)
 
 static void history_idle(void);
 
-/* pend's record to the memory, and pend empty: true if kept, false for a
-   play too short to log or no room, which is counted. Under log_mtx. */
+/* Moves pend's record to the memory and empties pend: true if kept, false
+   for a play too short to log or no room, which is counted. Under log_mtx. */
 static bool commit(void)
 {
     if (pend.state == PEND_NONE)
@@ -194,7 +192,7 @@ static bool commit(void)
         return false;
     if (log_used >= HISTORY_RECORDS)
     {
-        /* the oldest kept: the file then has no gap but at its end */
+        /* The oldest is kept: the file then has no gap but at its end. */
         log_dropped++;
         return false;
     }
@@ -210,14 +208,14 @@ static bool commit(void)
     YEARS(buf)[log_used] = pend.year;
     core_put_data_pinned(buf);
     log_used++;
-    /* at the disk's next idle: it spins then anyway, for the music too, and
-       nothing wakes it */
+    /* At the disk's next idle: it spins then anyway, for the music too, and
+       nothing wakes it. */
     register_storage_idle_func(history_idle);
     return true;
 }
 
-/* the play under way as cut's, for its rest: by commit()'s result, which
-   kept its record, or by its own CONTINUED, which an earlier CUT has */
+/* Makes the play under way cut's, for its rest: by commit()'s result, which
+   kept its record, or by its own CONTINUED, which an earlier CUT has. */
 static void cut_from_pend(bool kept)
 {
     cut.key = kept || (pend.flags & HISTORY_CONTINUED) ? pend.key : 0;
@@ -256,7 +254,7 @@ bool history_track_change(const struct mp3entry *id3, unsigned long *floor)
     mutex_lock(&log_mtx);
     if (pend.state == PEND_HELD)
     {
-        /* the stop's play: its rest begins, or other music */
+        /* The stop's play: its rest begins, or other music. */
         goes_on = pend.start && play.start
                   && scrobbler_goes_on(pend.key, pend.place, pend.start, id3,
                                        play.start);
@@ -270,7 +268,7 @@ bool history_track_change(const struct mp3entry *id3, unsigned long *floor)
         commit();
         if (cut.key)
         {
-            /* the first track after a CUT written is its rest, or never */
+            /* The first track after a CUT written is its rest, or never. */
             goes_on = cut.start && play.start
                       && scrobbler_goes_on(cut.key, cut.place, cut.start, id3,
                                            play.start);
@@ -293,7 +291,7 @@ void history_track_finish(const struct mp3entry *id3, unsigned int flags,
     if (!mutexes_ready)
         return;
     mutex_lock(&log_mtx);
-    /* a stop's play that no track change has told the rest of: left */
+    /* A stop's play that no track change has told the rest of is left. */
     if (pend.state == PEND_HELD)
         pend.flags |= HISTORY_SKIPPED;
     commit();
@@ -335,7 +333,7 @@ void history_stopped(void)
     mutex_unlock(&log_mtx);
 }
 
-/* A play opened paused, as a resume is, begins as it first sounds */
+/* A play opened paused, as a resume is, begins as it first sounds. */
 void history_sounds(void)
 {
     if (!mutexes_ready)
@@ -353,7 +351,7 @@ void history_sounds(void)
 
 enum { PLAYS_FAILED, PLAYS_WRITTEN, PLAYS_LATER };
 
-/* a plays file's first 8 bytes: of a later format */
+/* Whether a plays file's first 8 bytes are of a later format. */
 static bool plays_later(const uint8_t *h)
 {
     const unsigned version = h[4] | h[5] << 8, head = h[6] | h[7] << 8;
@@ -361,10 +359,10 @@ static bool plays_later(const uint8_t *h)
            && (version > 1 || (version == 1 && head > HEAD_SIZE));
 }
 
-/* Records to the end of plays-<year>.dat: a new file gets its head, one
-   with a head cut short a new head, and a record cut short, by a reset or
-   a full disk, is cut off first. What fails is taken back. One of a later
-   format is left alone: PLAYS_LATER. */
+/* Appends records to plays-<year>.dat: a new file gets its head, one with a
+   head cut short a new head, and a record cut short, by a reset or a full
+   disk, is cut off first. What fails is taken back. One of a later format
+   is left alone: PLAYS_LATER. */
 static int append_plays(int year, const uint8_t *recs, size_t n)
 {
     char path[MAX_PATH];
@@ -382,8 +380,8 @@ static int append_plays(int year, const uint8_t *recs, size_t n)
     off_t end = 0;
     if (ok)
     {
-        /* magic, version and head size; a damaged head is written again,
-           the records after it kept */
+        /* Magic, version and head size; a damaged head is written again,
+           the records after it kept. */
         uint8_t head[8];
         const bool got = size >= 8 && lseek(fd, 0, SEEK_SET) == 0
                          && read(fd, head, 8) == 8;
@@ -414,8 +412,9 @@ static int append_plays(int year, const uint8_t *recs, size_t n)
     return close(fd) == 0 && ok ? PLAYS_WRITTEN : PLAYS_FAILED;
 }
 
-/* the records, each to its year's file, in order: how many were written,
-   or dropped for a file of a later format, up to the first that wasn't */
+/* Writes the records, each to its year's file, in order: returns how many
+   were written, or dropped for a file of a later format, up to the first
+   that wasn't. */
 static size_t write_plays(const uint8_t *buf, size_t n)
 {
     size_t done = 0;
@@ -440,8 +439,8 @@ static size_t write_plays(const uint8_t *buf, size_t n)
     return done;
 }
 
-/* CUT_FILE as cut was when taken, c; removed for none. One of a later
-   format is left alone, as if written. */
+/* Writes CUT_FILE as cut was when taken (c), or removes it for none. One of
+   a later format is left alone, as if written. */
 static bool write_cut(const uint8_t *c, bool none)
 {
     if (cut_later)
@@ -455,7 +454,7 @@ static bool write_cut(const uint8_t *c, bool none)
     return close(fd) == 0 && ok;
 }
 
-/* with the setting off, the memory goes once nothing waits in it. Under
+/* With the setting off, frees the memory once nothing waits in it. Under
    both mutexes; nothing here yields. */
 static void free_if_off(void)
 {
@@ -467,9 +466,9 @@ static void free_if_off(void)
     }
 }
 
-/* What waits to the disk. A hand-over (USB, power-off, sleep) writes the
-   play that just ended too, once the music has stopped: the database has
-   counted it by then. */
+/* Writes what waits. A hand-over (USB, power-off, sleep) writes the play
+   that just ended too, once the music has stopped: the database has counted
+   it by then. */
 static void write_records(bool hand_over)
 {
     if (!mutexes_ready)
@@ -487,8 +486,8 @@ static void write_records(bool hand_over)
             commit();
     }
     const size_t n = log_used;
-    /* pinned through the writes, which yield: records added meanwhile come
-       after these, which stay where they are */
+    /* Pinned through the writes, which yield: records added meanwhile come
+       after these, which stay where they are. */
     uint8_t *const buf = log_handle > 0 && n ? core_get_data_pinned(log_handle)
                                              : NULL;
     const unsigned long dropped = log_dropped;
@@ -538,7 +537,7 @@ static void write_records(bool hand_over)
     mutex_unlock(&flush_mtx);
 }
 
-/* At the disk's idle, as it would sleep, playing or not */
+/* At the disk's idle, as it would sleep, playing or not. */
 static void history_idle(void)
 {
     write_records(false);
@@ -549,8 +548,8 @@ void history_flush(void)
     write_records(true);
 }
 
-/* CUT_FILE into cut, with the music stopped, once a boot; the file stays
-   until cut changes, and is written or removed then at the next flush */
+/* Reads CUT_FILE into cut, with the music stopped, once a boot; the file
+   stays until cut changes, then is written or removed at the next flush. */
 static void read_cut(void)
 {
     cut_read = true;
@@ -599,7 +598,7 @@ void history_apply(bool on)
     init_mutexes();
     if (on)
     {
-        /* not under music, which the audio buffer giving way would stop */
+        /* Not under music, which the audio buffer giving way would stop. */
         if (audio_status())
         {
             deferred = log_handle <= 0;
@@ -611,9 +610,7 @@ void history_apply(bool on)
         {
             /* core_alloc() yields as the audio buffer gives way: a start or
                a switch on another thread meanwhile takes no second, and one
-               switched off is undone here. Refused, as while a database
-               commit holds the memory, the next start from stopped tries
-               again. */
+               switched off is undone here; refused, the next start tries. */
             taking = true;
             const int handle = core_alloc(HISTORY_ALLOC);
             mutex_lock(&flush_mtx);
@@ -631,10 +628,9 @@ void history_apply(bool on)
             read_cut();
         return;
     }
-    /* Off: the play under way isn't logged, should it be switched on again
-       before it ends; a play a stop left in the middle is CUT, its rest not
-       to be logged; what waits goes at the disk's next idle, which then
-       gives the memory back, at once without any */
+    /* Off: the play under way isn't logged; a play a stop left in the middle
+       is CUT, its rest not logged; what waits goes at the disk's next idle,
+       which then gives the memory back, at once without any. */
     deferred = false;
     mutex_lock(&flush_mtx);
     mutex_lock(&log_mtx);
@@ -658,7 +654,7 @@ void history_apply(bool on)
 /* On the thread that starts the music, before it does: the stop's other
    points run on the audio thread, or the storage thread's, where the audio
    buffer giving way would drop a start queued meanwhile (playback.c's
-   shrink_callback()); here nothing is queued yet, nothing plays to stop */
+   shrink_callback()); here nothing is queued yet, nothing plays to stop. */
 void history_start(void)
 {
     if (deferred && global_settings.listening_history && !audio_status())
@@ -668,8 +664,8 @@ void history_start(void)
 void history_clear(void)
 {
     init_mutexes();
-    /* a report being made writes to the folder: stopped first, and waited
-       for until it has; one still asked for ends unmade as it begins */
+    /* A report being made writes to the folder: it is stopped first, and
+       waited for; one still asked for ends unmade as it begins. */
     history_build_cancel();
     while (history_build_busy())
         sleep(HZ / 10);
@@ -686,7 +682,7 @@ void history_clear(void)
     cut_later = false;
     free_if_off();
     mutex_unlock(&log_mtx);
-    /* every file of the folder, CUT_FILE too */
+    /* Every file of the folder, CUT_FILE too. */
     DIR *dir = opendir(HISTORY_DIR);
     if (dir)
     {

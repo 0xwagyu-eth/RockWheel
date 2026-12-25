@@ -21,18 +21,15 @@
      artist TAB album TAB title TAB track TAB seconds TAB L|S TAB start TAB mbid
 
    L for a track heard as Last.fm counts a play, S for one skipped before
-   that; album, track and MusicBrainz id may be empty (plan: ipod-data
-   plans-1.5/lastfm). The lines wait in memory, taken only with Last.fm on.
-   They go to the disk at USB, at shutdown and as the iPod goes to sleep,
-   and otherwise only at the disk's own idle, as it would sleep, never
-   waking it: once the music has stopped or is paused; and while it plays
-   only with the log 3/4 full, the battery low but still safe for the disk,
-   or Last.fm switched off with lines waiting.
+   that; album, track and MusicBrainz id may be empty. The lines wait in
+   memory, taken only with Last.fm on. They go to the disk at USB, at shutdown
+   and as the iPod goes to sleep, and otherwise only at the disk's own idle,
+   never waking it (scrobbler_idle()).
 
-   A stop that keeps the track's place, as a pause ended by power-off, USB or
-   the audio buffer giving way to other memory, doesn't end the play: it
-   waits, kept over a power-off in SUSPEND_FILE, and the same file played on
-   from about that place goes on with it, so that a listening is one line.
+   A stop that keeps the track's place (a pause ended by power-off, USB or the
+   audio buffer giving way to other memory) doesn't end the play: it waits,
+   kept over a power-off in SUSPEND_FILE, and the same file played on from
+   about that place goes on with it, so that a listening is one line.
 
    Listening History's records are made at the same points, by the same
    measure, Last.fm on or not (listening_history.c). */
@@ -64,12 +61,11 @@
 #define SUSPEND_FILE        ROCKBOX_DIR "/scrobbler_play.dat"
 #define SUSPEND_MAGIC       0x50535752 /* "RWSP" */
 
-/* The log's times (plan.md, decision 1): the iPod's clock, which keeps the
-   local time without its zone, and "#TZ/UNKNOWN" says so; the uploader puts
-   them in UTC by the computer's zone. 0 while the clock is unset, before
-   this firmware was built, as after the battery ran flat, as tagcache's
-   clock_time() has it: such a play is not logged, since Last.fm would refuse
-   its year-2000 start */
+/* The log's times are the iPod's clock, local time without its zone, which
+   "#TZ/UNKNOWN" says; the uploader puts them in UTC by the computer's zone.
+   The clock is 0 while unset or before this firmware was built, as after the
+   battery ran flat (tagcache's clock_time()): such a play isn't logged, as
+   Last.fm would refuse its year-2000 start. */
 #define SCROBBLER_TZ        "UNKNOWN"
 static unsigned long scrobbler_time(void)
 {
@@ -106,11 +102,9 @@ static unsigned long scrobbler_time(void)
 /* a track heard less than this isn't in the log at all, as by Rockbox's
    scrobbler plugin */
 #define SCROBBLER_SKIP_MIN   500
-/* A seek's jump is no listening: the position a seek lands at begins the
-   listening again (scrobbler_seek()). A step longer than this is taken for
-   a jump too, as of a seek not told of or the chunks of the music from
-   before it: playing, the position moves by the frame a codec decodes,
-   some 20 to 100 ms, and a second for TTA's */
+/* A step longer than this is a jump, as of a seek not told of: playing, the
+   position moves by a codec's frame, some 20 to 100 ms, a second for TTA's.
+   A jump is no listening (scrobbler_seek()). */
 #define SCROBBLER_STEP_MAX   5000
 /* The place a waiting play goes on from: Rewind on Resume (up to 60 s)
    back from where it stopped, or a little past it, and not 0:00, which is
@@ -184,12 +178,10 @@ static void begin_play(void)
     history_begin();
 }
 
-/* Only steps that the music goes on by count: a seek's jump, either way, and
-   the track's start, its resume place, are no listening. Also called on the
-   codec's and the audio thread without the PCM lock (pcmbuf.c's and
-   playback.c's audio_pcmbuf_sync_position()): an interrupt between the two
-   stores can lose or count twice one step, at most SCROBBLER_STEP_MAX and
-   mostly under 100 ms. */
+/* Only steps the music goes on by count: a seek's jump either way, and the
+   track's start at its resume place, are no listening. An interrupt between
+   the two stores can lose or count twice one step, at most
+   SCROBBLER_STEP_MAX and mostly under 100 ms. */
 void scrobbler_position(unsigned long elapsed)
 {
     const unsigned long last = play_pos;
@@ -679,14 +671,11 @@ void scrobbler_stopped(void)
     write_at_idle();
 }
 
-/* The play a stop left waiting before the last power-off, read into memory
-   with the music stopped, once a boot: at boot, before music, with Last.fm
-   on then, or else at the first settings apply with the music stopped after
-   it is switched on (the switch itself, USB, a theme, night mode, a .cfg). The
-   file goes, to be written again at the next write if the play still waits
-   then. With a play waiting in memory already, the file is that one's, or
-   older, and is left to the next write, which makes it that one's. Under
-   log_mtx, the memory there. */
+/* The play a stop left waiting before the last power-off, read once a boot
+   with the music stopped: at boot with Last.fm on, else at the first settings
+   apply after it is switched on. The file goes, to be written again if the
+   play still waits; with a play waiting in memory already, the file is that
+   one's or older and is left to the next write. Under log_mtx. */
 static void read_suspended(void)
 {
     if (suspend_read || log_handle <= 0 || audio_status())

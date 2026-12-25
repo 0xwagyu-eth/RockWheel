@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Classic's charging, USB and low-battery screens in the iPod classic's
-form (apps/gui/classic_power.c), as the owner approved their mockups
-(2026-11-28, charge-classic round 3), our own art:
+"""Classic's charging and USB screens, the Classic family's low-battery
+screen, and the orange disc of the Classic family's car, library and Not
+Enough Space screens, in the iPod classic's form (apps/gui/classic_power.c),
+our own art:
 
     themes/tools/make_classic_charge.py
 
@@ -10,18 +11,18 @@ Only the bolt and the plug are masks, in the format of an anti-aliased font's
 glyphs (4 bits from 0 opaque to 15 clear, low nibble first, rows run on),
 black at part opacity baked in, each drawn 8 times larger and scaled down;
 and the bar's battery's charging, its inside's two masks in its fill's
-colour, with Classic (7G)'s status bar's bolt as its Settings bar has it.
+colour, with Classic's status bar's bolt as its Settings bar has it.
 Everything else is drawn in code from the tables here: colour stops down
 each part (a byte for the place, three for the colour), the caps' and the
 terminal's column shades and rounded corners (an 8x8 sampled coverage of a
 quarter circle, in 64ths), curves of x to a power, and each screen's places,
 in pixels or, where a part's edge isn't on one, in 64ths of a pixel (Q6).
 
-The mockup's generator drew the same parts the same way; the places and the
-colours below are its measures of the stock classic 2.0 screens, made our
-own: a slate ground, a dark bar of Classic's status bar's height, a glass
-battery between chrome caps with its reflection, an amber warning triangle,
-an orange disc with a dock connector.
+The places and the colours below are measures of the stock classic 2.0
+screens, made our own: a slate ground, a dark bar as high as
+themes/iClassic-Square's status line (bar: 24 rows, 16 on the iPod photo), a
+glass battery between chrome caps with its reflection, an amber warning
+triangle, an orange disc with a dock connector.
 """
 import math
 import os
@@ -34,10 +35,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..", "..")
 SS = 8
 
-# ------------------------------------------------------------ colour stops
-# The glass's fill, top to foot: Classic's own battery-glyph greens in the
-# classic's form: a light band in the top fifth, a deep middle, a lighter
-# bounce near the foot, dark edges
+# The glass's fill, top to foot: the greens of themes/iClassic-Square's
+# Battery.bmp in the classic's form: a light band in the top fifth, a deep
+# middle, a lighter bounce near the foot, dark edges
 GREEN = [(0.00, '2d5a1b'), (0.04, '4f8f2a'), (0.10, 'a2e979'), (0.16, 'c2fa94'),
          (0.25, 'a9f06f'), (0.42, '6ada31'), (0.64, '33a50b'), (0.74, '2a9604'),
          (0.87, '4abe18'), (0.95, '3a8a18'), (1.00, '1e4a10')]
@@ -88,12 +88,10 @@ PLUG_OPACITY = 0.55
 # the curves, x to these powers, 0..1 in 16 steps
 POWERS = (1.2, 1.25, 1.5, 1.6)
 
-# ------------------------------------------------------------ the screens
 VIDEO = dict(
     W=320, H=240, bar=24, title_y=4,
-    # Charge Only's line's middle: 10 rows over the mockup's 218 (the
-    # owner's last word), clear of the battery's reflection; Connect to
-    # Power's as the mockup's
+    # Charge Only's line's middle 10 rows over Connect to Power's, clear of
+    # the battery's reflection
     words_mid=208, power_mid=218,
     head_top=170, sub_top=192,
     bx=83, by=86, bw=154, bh=72, cap=8, cap_r=3, tw=6, th=30, term_r=2,
@@ -105,7 +103,6 @@ VIDEO = dict(
 )
 PHOTO = dict(
     W=220, H=176, bar=16, title_y=1,
-    # both lines about 7 rows over the mockup's 160 (the owner's word)
     words_mid=153, power_mid=153,
     head_top=121, sub_top=136,
     bx=57, by=65, bw=106, bh=50, cap=6, cap_r=2, tw=4, th=20, term_r=1,
@@ -125,7 +122,6 @@ def q6(v):
     return int(round(v * 64))
 
 
-# ------------------------------------------------------------ masks
 def mask(w, h, draw):
     """draw(d, s) paints at s times the size: 255 ink, 0 none. Rows of the
     firmware's alpha, 0 opaque .. 15 clear"""
@@ -149,7 +145,7 @@ def bolt_mask(w, h):
 def icon_charging(w, h):
     """the bar's battery's inside, w x h, charging: the charge with the bolt
     cut out of it, drawn to the level's columns, and the bolt, drawn past
-    them, so that it reads whole at any level; the bolt Classic (7G)'s
+    them, so that it reads whole at any level; the bolt Classic's
     status bar's at its 22 x 10, as its Settings bar's battery has it
     (classic7g_radio.py screen_charging(), the same masks at the Video's 18
     x 7). Rows of the firmware's alpha, 0 opaque .. 15 clear"""
@@ -199,7 +195,6 @@ def corner_cov(r):
     return out
 
 
-# ------------------------------------------------------------ output
 def table(rows):
     nib = [a for row in rows for a in row]
     if len(nib) & 1:
@@ -239,8 +234,8 @@ def target(t):
               'refl_rows', 'refl_gap', 'sliver'):
         d(k.upper(), t[k])
     d('REFL_A', int(round(t['refl_a'] * 4096)), 'of 4096, fading to none')
-    # the sign in the glass's middle, the plug's whole width with its cable
-    # (the owner's word on the iPod), with Python's rounding
+    # the sign in the glass's middle, the plug's whole width with its cable,
+    # with Python's rounding
     ix0, ix1 = t['bx'] + t['cap'], t['bx'] + t['bw'] - t['cap'] - 1
     cx, cy = (ix0 + ix1 + 1) / 2, t['by'] + t['bh'] / 2
     bw, bh = t['bolt']

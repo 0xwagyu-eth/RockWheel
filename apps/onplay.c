@@ -148,11 +148,10 @@ static bool clipboard_clip(struct clipboard *clip, const char *path,
 }
 
 /* CONTEXT_WPS playlist options */
-/* Up Next: the queue, the songs to come, as Apple's Music has it, always
-   (the owner's decision, 2026-11-09); where they're from is Playing From. A
-   screen of the history's over Now Playing, which leaves for it (the owner's
-   decision, 2026-11-25): a song chosen there to Now Playing over it, Menu
-   there back to it */
+/* Up Next: the queue, the songs to come, as Apple's Music has it, always;
+   where they are from is Playing From. A screen of the history's over Now
+   Playing, which leaves for it: a song chosen there goes to Now Playing over
+   it, Menu there back to it. */
 static int wps_view_cur_playlist(void)
 {
     root_menu_ask_up_next();
@@ -166,8 +165,7 @@ static void view_album_art(void)
 }
 #endif
 
-/* the songs to come, opened at once: saving them needed the keyboard, and the
-   rest of Rockbox's menu here was for its own playlists */
+/* The songs to come, opened at once. */
 MENUITEM_FUNCTION(wps_view_cur_playlist_item,
                   MENU_EXITAFTERTHISMENU|MENU_FUNC_OPENS_SCREEN|MENU_FUNC_CHECK_RETVAL,
                   ID2P(LANG_UP_NEXT), wps_view_cur_playlist, NULL, Icon_NOICON);
@@ -184,7 +182,7 @@ struct add_to_pl_param
 
 static struct add_to_pl_param addtopl_insert           = {PLAYLIST_INSERT, PL_NONE};
 /* Play Next and Play Last, as iOS's: queued, so each plays once and leaves
-   the list; at the queue's front, right after the song playing, or its end */
+   the list; at the queue's front, right after the playing song, or its end. */
 static struct add_to_pl_param addtopl_insert_first     = {PLAYLIST_INSERT_FIRST, PL_QUEUE};
 static struct add_to_pl_param addtopl_insert_last      = {PLAYLIST_INSERT_QUEUE_END, PL_QUEUE};
 static struct add_to_pl_param addtopl_insert_shuf      = {PLAYLIST_INSERT_SHUFFLED, PL_NONE};
@@ -279,8 +277,8 @@ static int add_to_playlist(void* arg)
             playlist_set_last_shuffled_start();
     }
 
-    /* queued into the list playing, or with the music stopped into the
-       one to resume, which nothing starts */
+    /* queued into the playing list, or with the music stopped into the one
+       to resume, which nothing starts */
     if (queue && !new_playlist)
     {
         if (!playlist_queue_prepare())
@@ -432,20 +430,20 @@ static int treeplaylist_callback(int action,
         {
             struct add_to_pl_param *param = this_item->function_param->param;
 
-            /* what plays, now that these are in the first menu too */
+            /* what plays, as these are in the first menu too */
             if (sel_file_attr != FILE_ATTR_AUDIO &&
                 sel_file_attr != FILE_ATTR_M3U &&
                 (selected_file.attr & ATTR_DIRECTORY) == 0)
                 return ACTION_EXIT_MENUITEM;
 #ifdef HAVE_TAGCACHE
             /* nor Music's own rows, as Songs, the whole library, or Albums,
-               as On-The-Go hasn't them either: a stock iPod's open nothing */
+               as On-The-Go lacks them too: a stock iPod's open nothing */
             if (selected_file.context == CONTEXT_ID3DB && tagtree_at_top())
                 return ACTION_EXIT_MENUITEM;
 #endif
 
-            /* Play Next and Play Last: whenever songs can be queued, with
-               the music stopped into the list to resume too */
+            /* Play Next and Play Last: whenever songs can be queued, with the
+               music stopped into the list to resume too */
             const bool play_next_last = this_item == &i_first_pl_item
                                         || this_item == &i_last_pl_item;
             if (play_next_last)
@@ -495,12 +493,12 @@ void onplay_show_playlist_menu(const char* path, int attr, void (*playlist_inser
 }
 
 /* On-The-Go, as on a stock iPod: the song, album, artist or the like, or the
-   playlist, at its end; over Now Playing, the song playing */
+   playlist, at its end; over Now Playing, the playing song. */
 static int add_to_on_the_go(void)
 {
 #ifdef HAVE_TAGCACHE
-    /* as into any playlist made on the iPod: its index and, if it plays,
-       the queue with it */
+    /* as into any playlist made on the iPod: its index and, if it plays, the
+       queue with it */
     switch (selected_file.context)
     {
         case CONTEXT_ID3DB:
@@ -537,7 +535,7 @@ static int on_the_go_callback(int action, const struct menu_item_ex *this_item,
         case CONTEXT_ID3DB:
         {
             /* not Music's own rows, as Songs, which would add all of them, nor
-               a list empty, which has no row */
+               an empty list, which has no row */
             const int attr = selected_file.attr & FILE_ATTR_MASK;
             return tagtree_at_top()
                 || (attr != FILE_ATTR_AUDIO && !(selected_file.attr & ATTR_DIRECTORY)) ?
@@ -562,20 +560,20 @@ MENUITEM_FUNCTION(on_the_go_item, 0, ID2P(LANG_ADD_TO_ON_THE_GO),
 #ifdef HAVE_TAGCACHE
 /* The same, at the end of a playlist made on the iPod, picked from the
    catalogue or made there: as Add to Playlist on a stock iPod, but not into
-   one synced from Finder, which the next sync writes again */
+   one synced from Finder, which the next sync rewrites. */
 static int add_to_picked_playlist(void)
 {
     char target[MAX_PATH];
     /* the song, as the selected file, in its buffer: not a copy on main's
        stack under the catalogue and its keyboard. What onplay() put there,
-       which selected_file.path points at, is written over (for a row of
+       which selected_file.path points at, is overwritten (for a row of
        Music's lists "/<its name>", the name catalog_add_to_a_playlist()
-       offers; emptied for a row of a list of songs that isn't one): nothing
+       offers; emptied for a row of a list of songs that is not one): nothing
        reads it after this, as both menus close after their item
        (MENU_EXITAFTERTHISMENU) and the catalogue opens no menu
        (BROWSE_NO_CONTEXT_MENU) */
     const char *song = NULL;
-    /* the song playing as it is now, before the catalogue is gone through */
+    /* the playing song as it is now, before going through the catalogue */
     if (selected_file.context == CONTEXT_WPS)
     {
         const struct mp3entry *id3 = audio_current_track();
@@ -584,9 +582,9 @@ static int add_to_picked_playlist(void)
         strmemccpy(selected_file.buf, id3->path, sizeof(selected_file.buf));
         song = selected_file.buf;
     }
-    /* a song of Music's lists by its file, while the list has it, kept
-       where prepare_database_sel() keeps one: the catalogue's listing takes
-       the list's room, which the list's own loop loads again after the menu
+    /* a song of Music's lists by its file, while the list has it, kept where
+       prepare_database_sel() keeps one: the catalogue's listing takes the
+       list's room, which the list's own loop reloads after the menu
        (ONPLAY_RELOAD_DIR) */
     else if (selected_file.context == CONTEXT_ID3DB
              && (selected_file.attr & FILE_ATTR_MASK) == FILE_ATTR_AUDIO
@@ -608,7 +606,8 @@ static int add_to_picked_playlist(void)
         case CONTEXT_ID3DB:
             if (song)
             {
-                /* said, as the list's own add (catalog_insert_into()) did */
+                /* reported, as the list's own add (catalog_insert_into())
+                   did */
                 if (!ip_add_file(target, song))
                     splash(HZ*2, ID2P(LANG_FAILED));
                 onplay_result = ONPLAY_RELOAD_DIR;
@@ -1222,8 +1221,8 @@ static int clipboard_callback(int action,
     switch (action)
     {
         case ACTION_REQUEST_MENUITEM:
-            /* Rockbox's actions on files, its plugins and its info pages: there's
-               no file browser here, and the files are Finder's */
+            /* Rockbox's actions on files, its plugins and its info pages:
+               there is no file browser here, and the files are Finder's */
             return ACTION_EXIT_MENUITEM;
 #ifdef HAVE_MULTIVOLUME
             /* no rename+delete for volumes */
@@ -1237,8 +1236,8 @@ static int clipboard_callback(int action,
 #ifdef HAVE_TAGCACHE
             if (selected_file.context == CONTEXT_ID3DB)
             {
-                /* no PictureFlow, which is Cover Flow in the Music menu,
-                   and no files, which RockWheel's menus don't show */
+                /* no PictureFlow, which is Cover Flow in the Music menu, and
+                   no files, which RockWheel's menus do not show */
                 if (this_item == &track_info_item)
                     return action;
                 return ACTION_EXIT_MENUITEM;
@@ -1323,8 +1322,8 @@ static int onplaymenu_callback(int action,
                                struct gui_synclist *this_list);
 
 #ifdef HAVE_TAGCACHE
-/* Cover Flow at the album playing, a screen of the history's over Now
-   Playing, which leaves for it: Menu there back to Now Playing */
+/* Cover Flow at the playing album, a screen of the history's over Now
+   Playing, which leaves for it: Menu there goes back to Now Playing. */
 static int open_cover_flow(void)
 {
     root_menu_ask_cover_flow();
@@ -1334,24 +1333,24 @@ MENUITEM_FUNCTION(cover_flow_item, MENU_FUNC_CHECK_RETVAL, ID2P(LANG_COVER_FLOW)
                   open_cover_flow, NULL, Icon_NOICON);
 
 /* Select with Play in Now Playing, the hotkey's default: Cover Flow as this
-   menu's row opens it, Menu there back to Now Playing; the screen it ended
-   at as the menu over Now Playing would have it (gui_wps_show()) */
+   menu's row opens it, Menu there back to Now Playing; the screen it ended at
+   as the menu over Now Playing would have it (gui_wps_show()). */
 static int hotkey_cover_flow(void)
 {
     open_cover_flow();
     return ONPLAY_OK;
 }
 
-/* where the lists open from a menu over another screen */
+/* Where the lists open from a menu over another screen. */
 enum {
-    LISTS_AT_PLAYING,   /* the track playing */
+    LISTS_AT_PLAYING,   /* the playing track */
     LISTS_AT_FROM,      /* where it was started */
     LISTS_AT_SONG,      /* the song of the menu, of Search or a playlist */
 };
 
-/* The Music lists opened from the menu over Now Playing, Search or a playlist:
-   the history's entry over that screen, which leaves for them, Menu there back
-   to it as it was */
+/* Opens the Music lists from the menu over Now Playing, Search or a
+   playlist: the history's entry over that screen, which leaves for them,
+   Menu there back to it as it was. */
 static int go_to_lists(int at, bool artist)
 {
     switch (at)
@@ -1376,8 +1375,8 @@ static int go_to_album(void)
 {
     return go_to_lists(LISTS_AT_PLAYING, false);
 }
-/* none for a song the library hasn't, as of a playlist from Finder whose
-   file was added since: they did nothing */
+/* None for a song the library lacks, as of a playlist from Finder whose file
+   was added since: they would do nothing. */
 static int go_to_playing_callback(int action, const struct menu_item_ex *this_item,
                                   struct gui_synclist *this_list)
 {
@@ -1388,9 +1387,9 @@ static int go_to_playing_callback(int action, const struct menu_item_ex *this_it
         return ACTION_EXIT_MENUITEM;
     return action;
 }
-/* none for an episode or a book's part: Artists lists music, and its author
+/* None for an episode or a book's part: Artists lists music, and its author
    is no row there; nor for a compilation's song while Music has
-   Compilations, whose artist Artists leaves out */
+   Compilations, whose artist Artists leaves out. */
 static int go_to_artist_callback(int action, const struct menu_item_ex *this_item,
                                  struct gui_synclist *this_list)
 {
@@ -1410,11 +1409,11 @@ MENUITEM_FUNCTION(go_to_album_item,
                   ID2P(LANG_GO_TO_ALBUM), go_to_album, go_to_playing_callback,
                   Icon_NOICON);
 
-/* Playing From: where the music playing was started, at the song playing: a
+/* Playing From: where the playing music was started, at the playing song: a
    list of Music's, a playlist, of Playlists, On-The-Go or another, or Smart
-   Mixes at the mix. None if that isn't known, as for Search's songs, Cover
-   Flow, Shuffle Songs or a mix started from a song, which Smart Mixes doesn't
-   list; Up Next is there anyway (the owner's decision, 2026-11-09) */
+   Mixes at the mix. None if that is not known, as for Search's songs, Cover
+   Flow, Shuffle Songs or a mix started from a song, which Smart Mixes does
+   not list; Up Next is there anyway. */
 static int playing_from(void)
 {
     char name[MAX_PATH];
@@ -1446,10 +1445,9 @@ MENUITEM_FUNCTION(playing_from_item,
                   Icon_NOICON);
 
 /* Go to Artist and Go to Album on a song of a list, as over Now Playing for
-   the song playing, and Go to Artist on an album: lists of their own, the
-   history's entry over the list, Search or the playlist, Menu there back to it
-   at that row (the owner's decision, 2026-11-25). After Play Last, before a
-   playlist's Remove (the owner's decision, 2026-11-09). */
+   the playing song, and Go to Artist on an album: lists of their own, the
+   history's entry over the list, Search or the playlist, Menu there back to
+   it at that row. */
 static int song_go_to(bool artist)
 {
     if (selected_file.context == CONTEXT_ID3DB)
@@ -1475,10 +1473,10 @@ MENUITEM_FUNCTION(song_go_to_artist_item, MENU_FUNC_CHECK_RETVAL,
 MENUITEM_FUNCTION(song_go_to_album_item, MENU_FUNC_CHECK_RETVAL,
                   ID2P(LANG_GO_TO_ALBUM), song_go_to_album, song_go_to_callback,
                   Icon_NOICON);
-/* a song of the library, of Music's lists or of Search and the playlists,
+/* A song of the library, of Music's lists or of Search and the playlists,
    which list those alone; Go to Artist on an album too, and no Go to Album in
    its own list (tagtree_row_goes_to()); no Go to Artist for a compilation's
-   song or album while Music has Compilations */
+   song or album while Music has Compilations. */
 static int song_go_to_callback(int action, const struct menu_item_ex *this_item,
                                struct gui_synclist *this_list)
 {
@@ -1504,9 +1502,7 @@ static int song_go_to_callback(int action, const struct menu_item_ex *this_item,
 }
 
 /* Start Mix on a song of the library's music, as a stock iPod's Start
-   Genius: a mix of songs like it (song_mix.c), then Now Playing. On a song
-   of a list, of Search or of a playlist, before Go to Artist; over Now
-   Playing for the song playing, after Go to Album */
+   Genius: a mix of songs like it (song_mix.c), then Now Playing. */
 static char mix_path[MAX_PATH];
 static bool start_mix_row(void)
 {
@@ -1581,7 +1577,7 @@ static int pin_callback(int action, const struct menu_item_ex *this_item,
     return action;
 }
 #endif
-/* the song playing's, its path kept: the mix may stop it */
+/* For the playing song, its path kept: the mix may stop it. */
 static bool wps_start_mix_song(void)
 {
     const struct mp3entry *id3 = audio_current_track();
@@ -1610,43 +1606,50 @@ MENUITEM_FUNCTION(wps_start_mix_item, 0, ID2P(LANG_START_MIX), wps_start_mix,
 #endif
 
 #ifdef HAVE_PITCHCONTROL
-/* Pitch, of music: back to Now Playing, its view of it open there (wps.c),
-   as Brightness opens its strip */
-static int wps_open_pitch(void)
+/* the row Pitch (music) or Speed (a podcast, an audiobook): back to Now Playing
+   with its view open (wps.c) */
+static int wps_open_speed(void)
 {
-    wps_pitch_view_ask();
+    wps_speed_view_ask();
     return GO_TO_WPS;
 }
 
-static char *pitch_item_name(int selected_item, void *data,
+static char *speed_item_name(int selected_item, void *data,
                              char *buffer, size_t buffer_len)
 {
     (void)selected_item; (void)data;
+    const int kind = audio_track_kind(audio_current_track());
+    const int *speed = speech_speed_setting(kind);
+    if (speed)
+    {
+        snprintf(buffer, buffer_len, "%s\t%s", str(LANG_SPEED),
+                 speech_speed_name(speech_speed_percent(kind, *speed), false));
+        return buffer;
+    }
     char value[8];
     snprintf(buffer, buffer_len, "%s\t%s", str(LANG_MUSIC_PITCH),
              music_pitch_name(music_pitch_percent(), value, sizeof(value)));
     return buffer;
 }
 
-/* while music plays, in a skin with a place for the view: a podcast's or an
-   audiobook's speed is the track's view Select goes to */
-static int pitch_item_callback(int action, const struct menu_item_ex *this_item,
+/* shown in a skin with a place for the view */
+static int speed_item_callback(int action, const struct menu_item_ex *this_item,
                                struct gui_synclist *this_list)
 {
     (void)this_item; (void)this_list;
-    if (action == ACTION_REQUEST_MENUITEM && !wps_pitch_view_available())
+    if (action == ACTION_REQUEST_MENUITEM && !wps_speed_view_available())
         return ACTION_EXIT_MENUITEM;
     return action;
 }
 
-MENUITEM_FUNCTION_DYNTEXT(wps_pitch_item, MENU_FUNC_CHECK_RETVAL,
-                          wps_open_pitch, pitch_item_name,
-                          NULL, NULL, pitch_item_callback, Icon_NOICON);
+MENUITEM_FUNCTION_DYNTEXT(wps_speed_item, MENU_FUNC_CHECK_RETVAL,
+                          wps_open_speed, speed_item_name,
+                          NULL, NULL, speed_item_callback, Icon_NOICON);
 #endif
 
 MENUITEM_GROUP(wps_group_playback, ID2P(LANG_PLAYBACK));
 
-/* Chapters, of a track playing that has them: their list */
+/* Chapters, for a playing track that has them: their list. */
 static int chapters_callback(int action, const struct menu_item_ex *this_item,
                              struct gui_synclist *this_list)
 {
@@ -1656,7 +1659,7 @@ static int chapters_callback(int action, const struct menu_item_ex *this_item,
         return ACTION_EXIT_MENUITEM;
     return action;
 }
-/* their list, a screen of its own, its menus not this one's */
+/* Their list, a screen of its own, its menus not this one's. */
 static int open_chapters(void)
 {
     menu_now_playing_away(true);
@@ -1671,7 +1674,7 @@ MENUITEM_FUNCTION(chapters_item,
 
 /* The last row of the menus a held Select opens, as on a stock iPod: Select
    on it is Menu there (onplay_cancel_row()), back to the screen and the row
-   the menu was opened on. Leaving the menu, it opens nothing: no chevron */
+   the menu was opened on. Leaving the menu, it opens nothing: no chevron. */
 static int cancel_row(void)
 {
     return 0;
@@ -1702,10 +1705,10 @@ MAKE_ONPLAYMENU( wps_onplay_menu, ID2P(LANG_NOW_PLAYING),
            &add_to_playlist_item,
 #endif
 #ifdef HAVE_PITCHCONTROL
-           /* music's, not one of the rows Settings > Now Playing Menu shows
-              or not. Shuffle, Repeat and Brightness are on the Control
-              Center's page 1, the settings that were here on its page 2 */
-           &wps_pitch_item,
+           /* not one of the rows of Settings > Now Playing Menu. Shuffle,
+              Repeat and Brightness are on the Control Center's page 1, the
+              other settings on its page 2 */
+           &wps_speed_item,
 #endif
 #ifndef HAVE_HOTKEY
            &context_item_0,
@@ -1719,7 +1722,7 @@ MAKE_ONPLAYMENU( wps_onplay_menu, ID2P(LANG_NOW_PLAYING),
          );
 
 /* Settings > Now Playing Menu: each row of that menu shown or not, by its
-   setting; Rockbox's configurable items after them go by their own */
+   setting; Rockbox's configurable items after them follow their own. */
 static const struct {
     const struct menu_item_ex *item;
     int row;
@@ -1729,7 +1732,7 @@ static const struct {
     { &go_to_artist_item, WPS_MENU_GO_TO_ARTIST },
     { &go_to_album_item, WPS_MENU_GO_TO_ALBUM },
 #endif
-    /* Up Next; Playing From, when it's known, has no row of its own */
+    /* Up Next; Playing From, when it is known, has no row of its own */
     { &wps_view_cur_playlist_item, WPS_MENU_CURRENT_PLAYLIST },
     { &on_the_go_item, WPS_MENU_ON_THE_GO },
 #ifdef HAVE_TAGCACHE
@@ -1738,7 +1741,7 @@ static const struct {
 #endif
 };
 
-/* -1 for one that isn't of them */
+/* Returns the row's setting, -1 for an item that is not one of them. */
 static int wps_row(const struct menu_item_ex *item)
 {
     for (unsigned i = 0; i < ARRAYLEN(wps_rows); i++)
@@ -1749,7 +1752,8 @@ static int wps_row(const struct menu_item_ex *item)
     return -1;
 }
 
-/* a row of the menu over Now Playing shown, as init_menu_lists() asks it */
+/* True if a row of the menu over Now Playing is shown, as
+   init_menu_lists() asks it. */
 static bool wps_row_shown(const struct menu_item_ex *menu, int i)
 {
     const struct menu_item_ex *item = menu->submenus[i];
@@ -1761,9 +1765,9 @@ static bool wps_row_shown(const struct menu_item_ex *menu, int i)
                             != ACTION_EXIT_MENUITEM);
 }
 
-/* a group's bar with none of its rows shown before the next bar or Cancel:
-   gone. init_menu_lists() drops one only when a bar or the end follows it,
-   and Cancel follows whichever group is the last one left */
+/* True for a group's bar with none of its rows shown before the next bar or
+   Cancel. init_menu_lists() drops one only when a bar or the end follows it,
+   and Cancel follows whichever group is the last one left. */
 bool onplay_row_hidden(const struct menu_item_ex *menu, int i)
 {
     if (menu != &wps_onplay_menu)
@@ -1802,8 +1806,8 @@ bool onplay_is_wps_menu(const struct menu_item_ex *menu)
     return menu == &wps_onplay_menu;
 }
 
-/* none of its rows shown: held Select does nothing there, rather than open
-   an empty menu */
+/* True if none of its rows show: held Select does nothing there, rather than
+   open an empty menu. */
 bool onplay_wps_menu_empty(void)
 {
     /* Rockbox's configurable items, set in config.cfg, after them: the
@@ -1821,8 +1825,8 @@ bool onplay_wps_menu_empty(void)
     if (chapters_count(audio_current_track()))
         return false;
 #ifdef HAVE_PITCHCONTROL
-    /* nor Pitch: there while music plays */
-    if (wps_pitch_view_available())
+    /* nor have Pitch and Speed: there in a skin with their view */
+    if (wps_speed_view_available())
         return false;
 #endif
     for (unsigned i = 0; i < ARRAYLEN(wps_rows); i++)
@@ -1840,7 +1844,7 @@ MENUITEM_FUNCTION(view_playlist_item, 0, ID2P(LANG_VIEW),
 
 #ifdef HAVE_TAGCACHE
 /* A playlist made on the iPod, held in the catalogue: Rename, Move to Folder
-   and Delete, which the import's haven't, as the next sync makes them again */
+   and Delete, which the import's lack, as the next sync remakes them. */
 static int ipod_playlist_callback(int action,
                                   const struct menu_item_ex *this_item,
                                   struct gui_synclist *this_list)
@@ -1874,8 +1878,8 @@ static int ipod_playlist_rename(void)
     return 0;
 }
 
-/* the folders a playlist made on the iPod may go to: those of Unsynced,
-   none synced from the computer */
+/* The folders a playlist made on the iPod may go to: those of Unsynced, none
+   synced from the computer. */
 static bool folders_only(char *name, int attr, struct tree_context *tc)
 {
     if (!(attr & ATTR_DIRECTORY))
@@ -1895,8 +1899,8 @@ static int ipod_playlist_move(void)
         .dirfilter = SHOW_M3U,
         .flags = BROWSE_SELECTONLY | BROWSE_NO_CONTEXT_MENU | BROWSE_PICK_FOLDER,
         .callback_show_item = folders_only,
-        /* what it shows at its top, as it always opens there; a folder
-           below by its name (tree.c) */
+        /* what it shows at its top, as it always opens there; a folder below
+           by its name (tree.c) */
         .title = str(LANG_UNSYNCED),
         .icon = Icon_Playlist,
         .root = root,
@@ -1911,7 +1915,7 @@ static int ipod_playlist_move(void)
     int r = 0;
     if (browse.flags & BROWSE_SELECTED)
     {
-        /* the folder without the separator at its end the browser gives */
+        /* the folder without the trailing separator the browser gives */
         size_t len = strlen(folder);
         if (len > 1 && folder[len - 1] == '/')
             folder[len - 1] = '\0';
@@ -1934,7 +1938,7 @@ static int ipod_playlist_delete(void)
     return 0;
 }
 
-/* a song of a playlist made on the iPod, as its screen asks */
+/* A song of a playlist made on the iPod, as its screen asks. */
 static bool song_removable;
 void onplay_set_removable(bool removable)
 {
@@ -1959,9 +1963,9 @@ static int remove_song(void)
 MENUITEM_FUNCTION(remove_song_item, 0, ID2P(LANG_REMOVE),
                   remove_song, remove_song_callback, Icon_NOICON);
 
-/* a smart one of the iPod's own, of this version: its conditions in the
-   editor (smart_editor.c); not while the music plays from it, as they
-   couldn't be written */
+/* An own smart playlist of this version: its conditions in the editor
+   (smart_editor.c); not while the music plays from it, as they could not be
+   written. */
 static int smart_edit_callback(int action, const struct menu_item_ex *this_item,
                                struct gui_synclist *this_list)
 {
@@ -1990,8 +1994,8 @@ MENUITEM_FUNCTION(ipod_delete_item, 0, ID2P(LANG_DELETE),
 #endif
 
 #ifdef HAVE_TAGCACHE
-/* an episode's own rows: Mark as Played, Mark as Unplayed (Finder's), Start
-   from Beginning on one begun; the one playing has the last alone */
+/* An episode's own rows: Mark as Played, Mark as Unplayed (Finder's), Start
+   from Beginning on one begun; the playing one has the last alone. */
 static int episode_mark(bool played)
 {
     if (tagtree_row_mark(played))
@@ -2013,7 +2017,7 @@ static int episode_start_over(void)
     return 0;
 }
 /* A book's part in Audiobooks: Start Over for a book begun, Mark as Finished
-   for one not heard to its end, unless it plays */
+   for one not heard to its end, unless it plays. */
 static int book_start_over(void)
 {
     onplay_result = tagtree_book_start_over() ? ONPLAY_START_PLAY
@@ -2073,9 +2077,9 @@ static int episode_callback(int action, const struct menu_item_ex *this_item,
 }
 #endif
 
-/* used when onplay() is not called in the CONTEXT_WPS context: for a song, an album
-   or the like, or a playlist, what plays it, at once rather than in a submenu. Its
-   title is the name the list shows for it. */
+/* Used when onplay() is not called in the CONTEXT_WPS context: for a song,
+   an album or the like, or a playlist, what plays it, at once rather than in
+   a submenu. Its title is the name the list shows for it. */
 static char tree_menu_title[MAX_PATH];
 void onplay_set_title(const char *title)
 {
@@ -2083,11 +2087,11 @@ void onplay_set_title(const char *title)
 }
 
 #ifdef HAVE_TAGCACHE
-/* Delete on an episode copied to the iPod by hand, and Delete Played Episodes
-   on its show, their menus' last rows; none on an episode iTunesDB has, nor on
-   the one playing, as a stock iPod deletes none: Finder and the programs on
-   libgpod remove theirs (the owner's decision, 2026-11-20). Asked as a
-   playlist's Delete is, under the row's name, Cancel selected. */
+/* Delete on an episode copied to the iPod by hand, and Delete Played
+   Episodes on its show, their menus' last rows; none on an episode iTunesDB
+   has, nor on the playing one, as a stock iPod deletes none: Finder and the
+   programs on libgpod remove theirs. Asked as a playlist's Delete is, under
+   the row's name, Cancel selected. */
 static bool delete_asked(const char *what)
 {
     const int choice = confirm_option(tree_menu_title, (const unsigned char *)what, -1);
@@ -2117,7 +2121,7 @@ static int show_delete_played(void)
                         LANG_DELETE_PLAYED_EPISODES_MANY), n);
     if (delete_asked(what))
     {
-        /* "Failed" once, for any that couldn't be deleted */
+        /* "Failed" once, for any that could not be deleted */
         if (tagtree_show_delete_played(n) < 0)
             splash(HZ*2, ID2P(LANG_FAILED));
         onplay_result = ONPLAY_RELOAD_DIR;
@@ -2146,10 +2150,10 @@ static int delete_callback(int action, const struct menu_item_ex *this_item,
 /* Sort By, in the menu of a held Select on a row of a list with an order to
    choose (tree_sort_setting()): Albums, Songs, Podcasts' shows, a person's
    albums, their All Songs and Playlists. Its value at the right end; Select
-   switches it in place to the list's next order, as a setting of Settings
-   is, the menu staying open, the new one said; the list in it as the menu
+   switches it in place to the list's next order, as a Settings setting is,
+   the menu staying open, the new one spoken; the list takes it as the menu
    closes, on the row it was on (tree_sort_chosen()). Its first showing ends
-   the hint of where it is (tree.c) */
+   the hint of where it is (tree.c). */
 bool onplay_sort_next(void)
 {
     int *var = tree_sort_setting();
@@ -2177,7 +2181,8 @@ static char *sort_by_name(int selected_item, void *data, char *buffer,
     return buffer;
 }
 
-/* where the list open has an order to choose, ending the hint as it shows */
+/* Shown where the open list has an order to choose, ending the hint as it
+   shows. */
 static int sort_by_shown(int action)
 {
     if (action != ACTION_REQUEST_MENUITEM)
@@ -2192,8 +2197,8 @@ static int sort_by_shown(int action)
     return action;
 }
 
-/* last before Cancel; not in Playlists, which has it at the top
-   (catalog_sort_by_item) */
+/* Last before Cancel; not in Playlists, which has it at the top
+   (catalog_sort_by_item). */
 static int sort_by_callback(int action, const struct menu_item_ex *this_item,
                             struct gui_synclist *this_list)
 {
@@ -2205,14 +2210,14 @@ static int sort_by_callback(int action, const struct menu_item_ex *this_item,
     return sort_by_shown(action);
 }
 
-/* with this flag, the menu stays open */
+/* With this flag, the menu stays open. */
 MENUITEM_FUNCTION_DYNTEXT(sort_by_item, MENU_EXITAFTERTHISMENU,
                           sort_by_do, sort_by_name, NULL, NULL,
                           sort_by_callback, Icon_NOICON);
 
 #ifdef HAVE_TAGCACHE
-/* and in Playlists, after the New rows, as it sorts the list of playlists,
-   not a playlist's songs */
+/* And in Playlists, after the New rows, as it sorts the list of playlists,
+   not a playlist's songs. */
 static int catalog_sort_by_callback(int action,
                                     const struct menu_item_ex *this_item,
                                     struct gui_synclist *this_list)
@@ -2227,9 +2232,9 @@ MENUITEM_FUNCTION_DYNTEXT(catalog_sort_by_item, MENU_EXITAFTERTHISMENU,
                           sort_by_do, sort_by_name, NULL, NULL,
                           catalog_sort_by_callback, Icon_NOICON);
 
-/* New Playlist, New Folder and New Smart Playlist, at the top of the menu
-   at any place of Playlists (tree_catalog_makes()), Sort By after them: made
-   where tree_catalog_new() puts them */
+/* New Playlist, New Folder and New Smart Playlist, at the top of the menu at
+   any place of Playlists (tree_catalog_makes()), Sort By after them: made
+   where tree_catalog_new() puts them. */
 static int catalog_new_callback(int action, const struct menu_item_ex *this_item,
                                 struct gui_synclist *this_list)
 {
@@ -2271,8 +2276,8 @@ MENUITEM_FUNCTION(catalog_new_smart_item, 0, ID2P(LANG_SMART_NEW),
 MENUITEM_FUNCTION(catalog_new_folder_item, 0, ID2P(LANG_NEW_FOLDER),
                   catalog_new_folder, catalog_new_callback, Icon_NOICON);
 
-/* A section's name, a bar none selects, drawn as Settings' are
-   (MENUITEM_GROUP), shown as its callback says */
+/* A section's name, an unselectable bar drawn as Settings' are
+   (MENUITEM_GROUP), shown as its callback says. */
 #define ONPLAY_GROUP(name, str, callback)                                   \
     static const struct menu_callback_with_desc name##_ =                  \
         {callback, str, Icon_NOICON};                                       \
@@ -2282,8 +2287,8 @@ MENUITEM_FUNCTION(catalog_new_folder_item, 0, ID2P(LANG_NEW_FOLDER),
 
 /* In Playlists, under the New rows and Sort By, the row's own rows below a
    heading: This Playlist over a playlist's, of which Add to On-The-Go always
-   shows (on_the_go_callback()), so that a row is under it; a folder's in
-   onplay_sort_menu()'s */
+   shows (on_the_go_callback()), so a row is under it; a folder's in
+   onplay_sort_menu()'s. */
 static int this_playlist_callback(int action,
                                   const struct menu_item_ex *this_item,
                                   struct gui_synclist *this_list)
@@ -2298,8 +2303,8 @@ static int this_playlist_callback(int action,
 ONPLAY_GROUP(this_playlist_group, ID2P(LANG_THIS_PLAYLIST),
              this_playlist_callback);
 
-/* and This Folder over the Rename and Delete of a folder made on the iPod,
-   the folder onplay_sort_menu() was given */
+/* And This Folder over the Rename and Delete of a folder made on the iPod,
+   the folder onplay_sort_menu() was given. */
 static const char *menu_folder, *menu_folder_name;
 
 static int this_folder_callback(int action,
@@ -2334,10 +2339,10 @@ MENUITEM_FUNCTION(folder_delete_item, 0, ID2P(LANG_DELETE),
                   folder_delete, this_folder_callback, Icon_NOICON);
 #endif
 
-/* and the menu of a row with no other, as the catalogue's Unsynced, or of a
-   place of it with no rows: its New rows, Sort By and Cancel, by the row's
-   name or the place's; of a folder made on the iPod, its own rows before
-   Cancel */
+/* And the menu of a row with no other, as the catalogue's Unsynced, or of a
+   place of it with no rows: its New rows, Sort By and Cancel, titled by the
+   row's or the place's name; for a folder made on the iPod, its own rows
+   before Cancel. */
 static char sort_menu_title[MAX_PATH];
 MAKE_ONPLAYMENU(sort_onplay_menu, sort_menu_title, onplay_cancel_callback,
                 Icon_NOICON,
@@ -2372,16 +2377,15 @@ int onplay_sort_menu(const char *title, const char *folder)
 MAKE_ONPLAYMENU( tree_onplay_menu, tree_menu_title,
            onplaymenu_callback, Icon_file_view_menu,
 #ifdef HAVE_TAGCACHE
-           /* in Playlists first, as they're of the list of playlists */
+           /* in Playlists first, as they are of the list of playlists */
            &catalog_new_playlist_item, &catalog_new_folder_item,
            &catalog_new_smart_item, &catalog_sort_by_item,
            &this_playlist_group,
 #endif
-           /* no Add to Playlist, as on a stock iPod: it picked any playlist,
-              those of the library too, which the next sync writes again, and
-              named a new one by its path with the keyboard; On-The-Go goes to
-              the Mac instead. Play Next and Play Last first of the row's own,
-              a Select away outside Playlists. */
+           /* no Add to Playlist, as on a stock iPod: it would pick any
+              playlist, the library's too, which the next sync rewrites;
+              On-The-Go goes to the Mac instead. Play Next and Play Last first
+              of the row's own, a Select away outside Playlists. */
            &i_first_pl_item, &i_last_pl_item,
 #ifdef HAVE_TAGCACHE
            &episode_start_over_item, &book_start_over_item,
@@ -2427,7 +2431,8 @@ static int onplaymenu_callback(int action,
     switch (action)
     {
         case ACTION_TREE_STOP:
-            /* back to the track playing, as holding Play goes there elsewhere */
+            /* back to the playing track, as holding Play goes there
+               elsewhere */
             if (this_item == &wps_onplay_menu)
                 return ACTION_STD_CANCEL;
             break;
@@ -2841,9 +2846,9 @@ int onplay(char* file, int attr, int from_context, bool hotkey, int customaction
         if (!tree_menu_title[0])
             onplay_set_title(str(LANG_ONPLAY_MENU_TITLE));
     }
-    /* from Now Playing it began there, before Now Playing left its screen,
-       so that the menu slides over it: held longer, for the theme drawn twice
-       since, for the menu's activity and its width */
+    /* from Now Playing it began there, before Now Playing left its screen, so
+       the menu slides over it: held longer, for the theme drawn twice since,
+       for the menu's activity and its width */
     if (from_context != CONTEXT_WPS)
         transition_begin(TRANSITION_FORWARD);
     else
@@ -2857,7 +2862,8 @@ int onplay(char* file, int attr, int from_context, bool hotkey, int customaction
         menu_set_wide(was_wide);
     pop_current_activity();
 
-    /* the latter: Play held, over a list; Now Playing stays where it is anyway */
+    /* the latter: Play held, over a list; Now Playing stays where it is
+       anyway */
     if (menu_selection == GO_TO_WPS || menu_selection == GO_TO_PREVIOUS_MUSIC)
         return ONPLAY_START_PLAY;
     if (menu_selection == GO_TO_ROOT)

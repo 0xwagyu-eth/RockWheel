@@ -31,15 +31,12 @@
 
 /* What panicf() or an ARM exception last reported, kept in RAM that a reset
  * leaves alone, for the next boot to append to .rockbox/crash.log. The
- * functions here are pure (no locks, no yield, no I/O, no library calls but
- * crc_32()) and host-tested; where the record lives, and who writes it, is
- * not here. Whoever holds a record in RAM writes it through its uncached
- * alias only, so no dirty cache line is lost at a reset or written over it
- * later.
- *
- * Menu+Select flips a few bits of the RAM it keeps (the survive test of
- * 2026-11-15: 2 to 7 of 4096), so the record is kept in PANIC_REC_COPIES
- * copies, read back by a vote on each bit. */
+ * functions here are pure (no locks, yield, I/O or library calls but
+ * crc_32()) and host-tested. Whoever holds a record in RAM writes it through
+ * its uncached alias only, so no dirty cache line is lost at a reset or
+ * written over it later. Menu+Select flips a few bits of that RAM (2 to 7 of
+ * 4096 on a test iPod), so the record is kept in PANIC_REC_COPIES copies,
+ * read back by a vote on each bit. */
 
 #include <stdint.h>
 #include <stdbool.h>

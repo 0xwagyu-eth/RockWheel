@@ -26,6 +26,7 @@
 #include "usb_drv.h"
 
 #include "../usb_iap.h"
+#include "acclog.h"
 #include "usb_iap2.h"
 #include "audio.h"
 #include "buffer.h"
@@ -79,22 +80,28 @@ static void sink_set_freq(uint16_t freq) {
     }
     set_freq = freq;
     cur_freq = freq;
-    /* the rate an iAP2 car is told (DA01), and the car then sets */
+    /* an iAP2 car is told the rate by DA01, not by iAP1's packet, which would
+     * go out amid that link's */
     usb_iap2_sink_rate(samprs[freq]);
+    if(usb_iap2_engaged()) {
+        return;
+    }
 
-    struct IAPContext* ctx = _iap_acquire_ctx(true);
-    check_act(iap_select_sampr(ctx, samprs[freq]), );
+    struct IAPContext* ctx  = _iap_acquire_ctx(true);
+    const bool         sent = iap_select_sampr(ctx, samprs[freq]);
     _iap_release_ctx();
+    if(!sent) {
+        acclog_note("iap: %lu Hz not announced", samprs[freq]);
+    }
 }
 
-/* The rates the accessory takes, from its list (iap_platform_on_acc_samprs_received()).
- * A second list, after the accessory identified again, may come with this
- * sink already playing: then the rate played is kept, at its index in the
- * new list, and announced again, as the packets are sized by the index;
- * left at the old index, they were sized for another rate, set back to the
- * list's first. A rate the new list lacks gives way to the built-in sink
- * until the caller switches back, so that the mixer takes one of the new
- * list (after PodBox df287ce13f A-2.7). */
+/* The rates the accessory takes, from its list
+ * (iap_platform_on_acc_samprs_received()). A second list, after the
+ * accessory identified again, may come with this sink already playing: the
+ * rate played is kept, at its index in the new list, and announced again, as
+ * the packets are sized by the index. A rate the new list lacks gives way to
+ * the built-in sink until the caller switches back, so that the mixer takes
+ * one of the new list (after PodBox df287ce13f A-2.7). */
 void iap_audio_configure_samprs(uint8_t sampr_mask) {
     unsigned long list[ARRAYLEN(samprs)];
     size_t        count = 0;
@@ -360,7 +367,11 @@ bool iap_audio_set_sampr(uint32_t sampr) {
             break;
         }
     }
-    check_act(freq < iap_pcm_sink.caps.num_samprs, return false);
+    if(freq == iap_pcm_sink.caps.num_samprs) {
+        /* a rate of the descriptor that the accessory's own list lacks:
+         * ignored, as below */
+        return sampr == SAMPR_48 || sampr == SAMPR_44 || sampr == SAMPR_32;
+    }
 
     if(set_freq >= 0 && freq != set_freq) {
         /* Accessories should only set the frequency we requested via

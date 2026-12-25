@@ -193,7 +193,7 @@ int get_cpu_boost_counter(void)
 #ifdef HAVE_CPU_TIME
 /* Written under the frequency's lock by whichever core changes the clock or
    boosts: uncached, as boost_counter is, so that neither core's cached copy
-   of a line, written back, undoes what the other wrote (922737a0e9) */
+   of a line, written back, undoes what the other wrote */
 static struct
 {
     uint64_t usec[CPU_TIME_CLOCKS];

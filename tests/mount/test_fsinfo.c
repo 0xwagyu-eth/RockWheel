@@ -1,13 +1,11 @@
 /* tests/mount: fat.c's mount of a FAT32 volume by its FSInfo, BASE's fat.c
-   (ref, out of git by make_ref.py) or the tree's (new), with the file
-   system tools/fstest builds around it, over images this test writes:
-   4 KB clusters of 512- or 2048-byte sectors, the FSInfo's sector number
-   and contents as each case has them. A case mounts, writes a file of three
-   clusters, unmounts and mounts again. The test checks its own column of
-   the table and prints a line per case; given ref's lines, new also checks
-   that each case both columns agree on gives the same line: return codes,
-   free space, sectors read, the FSInfo after the write and the whole
-   image, byte for byte.
+   (ref, out of git by make_ref.py) or the tree's (new), with the file system
+   tools/fstest builds around it, over images of 4 KB clusters of 512- or
+   2048-byte sectors, the FSInfo's sector number and contents as each case has
+   them. A case mounts, writes a file of three clusters, unmounts and mounts
+   again. Each build checks its own column of the table; given ref's lines, new
+   also checks that each case both agree on gives the same line: return codes,
+   free space, sectors read, the FSInfo after the write and the whole image.
 
    test_fsinfo IMG [REF_LINES]   the images are written to IMG, one at a time */
 #include <stdio.h>
@@ -32,8 +30,8 @@
 #define STRUC 0x61417272u
 #define TRAIL 0xaa550000u
 
-/* past 0xffff sectors of 512 bytes in all, so that FSInfo number 0xffff is
-   a sector of the data */
+/* Past 0xffff sectors of 512 bytes in all, so that FSInfo number 0xffff is a
+   sector of the data. */
 #define CLUSTERS 8200u
 #define FREE     (CLUSTERS - 1)   /* the root folder has one */
 #define WRITTEN  3                /* the file's clusters */
@@ -41,8 +39,8 @@
 
 static const char *img_path;
 
-/* the image: its FAT sectors' size, and in those the reserved sectors, one
-   FAT's and the whole volume's */
+/* The image: its FAT sectors' size, and in those the reserved sectors, one
+   FAT's and the whole volume's. */
 struct geo { unsigned int bytes, spc, rsvd, fatsz; unsigned long total; };
 
 static struct geo geo_of(unsigned int bytes)
@@ -54,7 +52,7 @@ static struct geo geo_of(unsigned int bytes)
     return g;
 }
 
-/* the 512-byte sector after the reserved sectors and the FATs */
+/* Returns the 512-byte sector after the reserved sectors and the FATs. */
 static unsigned long data_lba(const struct geo *g)
 {
     return (unsigned long)(g->rsvd + 2 * g->fatsz) * (g->bytes / 512);
@@ -95,14 +93,12 @@ static void get_at(unsigned long long at, void *p, size_t n)
     fclose(f);
 }
 
-/** The cases **/
-
 enum after { NONE, KEPT, CHANGED };
 
-/* what a column expects: the first mount's code and free KB, whether it
-   read the whole FAT (the count made at the mount), the FSInfo sector after
-   the write (KEPT: as it was; CHANGED: the count WRITTEN fewer), and the
-   second mount's free KB and FAT walk */
+/* What a column expects: the first mount's code and free KB, whether it read
+   the whole FAT (the count made at the mount), the FSInfo sector after the
+   write (KEPT: as it was; CHANGED: the count WRITTEN fewer), and the second
+   mount's free KB and FAT walk. */
 struct want { int rc; long free1; bool walk1; enum after fsinfo;
               long free2; bool walk2; };
 
@@ -136,7 +132,7 @@ static const struct fcase cases[] = {
       TRUSTED, TRUSTED },
     { "lead-bad-trail",  512, 1, true, LEAD, STRUC, 0x12345678, 8190, 3, 0,
       TRUSTED, TRUSTED },
-    /* not FSInfo, as before */
+    /* not FSInfo, for both */
     { "bad-lead",        512, 1, true, 0x52526141, STRUC, TRAIL, 8190, 3, 0,
       NO_MOUNT(-92), NO_MOUNT(-92) },
     { "trail-only",      512, 1, true, 0, 0, TRAIL, 0, 0, 0,
@@ -149,7 +145,7 @@ static const struct fcase cases[] = {
     /* past the image's end: the read fails */
     { "past-end-2048",  2048, 0xffff, false, 0, 0, 0, 0, 0, 0,
       NO_MOUNT(-182), NO_MOUNT(-182) },
-    /* zeroed, among the reserved sectors: mounted now */
+    /* zeroed, among the reserved sectors: new mounts it */
     { "zeroed",          512, 1, true, 0, 0, 0, 0, 0, 0,
       NO_MOUNT(-92), COUNTED },
     { "zeroed-2048",    2048, 1, true, 0, 0, 0, 0, 0, 0,
@@ -163,7 +159,7 @@ static const struct fcase cases[] = {
     { "at-ffff-zero",    512, 0xffff, false, 0, 0, 0, 0, 0, 0,
       NO_MOUNT(-92), NO_MOUNT(-102) },
     /* a first signature at 0xffff, in the data: BASE takes its counts and
-       writes them in a file's sector; new makes them, and writes nothing */
+       writes them in a file's sector; new makes them and writes nothing */
     { "at-ffff-planted", 512, 0xffff, true, LEAD, STRUC, TRAIL, 8190, 3, 0,
       TRUSTED, COUNTED },
 };
@@ -245,8 +241,8 @@ static unsigned long long image_hash(void)
     return h;
 }
 
-/* fat_mount() of the image: its code, the free KB fat_size() gives and the
-   sectors read below the data meanwhile */
+/* fat_mount() of the image: returns its code, and gives the free KB fat_size()
+   says and the sectors read below the data meanwhile. */
 static int mount(const struct geo *g, long *free_kb, long *reads)
 {
     host_open(img_path);
@@ -287,7 +283,7 @@ static void write_file(void)
         die("A.BIN");
 }
 
-/* ref's line of the case, from its output, without its "ref " */
+/* Reads ref's line of the case from its output, without its "ref ". */
 static bool ref_line(const char *path, const char *name, char *out, size_t n)
 {
     FILE *f = fopen(path, "r");
@@ -380,7 +376,7 @@ static int run(const struct fcase *c, const char *ref_lines)
               w->walk2 ? "expected" : "not expected");
     }
 
-    /* the cases the columns agree on: new does what ref does */
+    /* The cases the columns agree on: new does what ref does. */
     if (ref_lines && !memcmp(&c->ref, &c->new, sizeof c->ref))
     {
         char ref[256];

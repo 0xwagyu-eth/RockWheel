@@ -23,18 +23,16 @@
 
 #ifdef HAVE_BACKLIGHT_BRIGHTNESS
 #ifdef HAVE_LCD_COLOR
-/* Settings > Brightness: a slider screen laid out as Volume Limit's, its
-   text over the bar in Volume Limit's row, the suns at its speakers' places,
-   no number. The wheel sets it at once; Select or Menu leaves with it so,
-   held Menu for the main menu. True if USB was connected meanwhile, as
-   option_screen() */
+/* Settings > Brightness: a slider screen laid out as Volume Limit's, which
+   sets the brightness at once as the wheel turns. True if USB was connected
+   meanwhile, as option_screen() */
 bool brightness_slider_screen(void);
 /* while it shows: Select and Menu together don't open the Control Center
    over it (action.c) */
 bool brightness_slider_shows(void);
 #else
 /* a greyscale screen, the iPod 4G's, has the setting's list of values
-   (option_select.c), as before */
+   (option_select.c) */
 static inline bool brightness_slider_shows(void) { return false; }
 #endif
 

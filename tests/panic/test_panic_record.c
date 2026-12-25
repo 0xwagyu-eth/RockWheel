@@ -16,9 +16,10 @@
  *
  ****************************************************************************/
 
-/* firmware/common/panic_record.c: the record, sealed, torn, foreign, counted,
- * its strings and its scrub of paths; and its three copies, voted and mended
- * after bits flipped as Menu+Select flips them (2 to 7 in 4096) and far more */
+/* firmware/common/panic_record.c: the record sealed, torn, foreign and
+ * counted, its strings and its scrub of paths; and its three copies, voted and
+ * mended after bits flipped as a Menu+Select reset flips them (2 to 7 in 4096)
+ * and far more. */
 
 #include <stddef.h>
 #include <stdint.h>
@@ -44,7 +45,7 @@ static void fill_random(void *p, size_t n)
         b[i] = rnd();
 }
 
-/* the record lives in 512 bytes of RAM that held anything before */
+/* The record lives in 512 bytes of RAM that held anything before. */
 static union { struct panic_record r; unsigned char b[PANIC_REC_RESERVE]; } area;
 
 static void write_sample(struct panic_record *r, const char *msg)
@@ -69,7 +70,7 @@ static void test_layout(void)
     CHECK(offsetof(struct panic_record, msg) == 152);
     CHECK(PANIC_REC_MAGIC == 0x31505752u
           && memcmp((const char[]){ 'R', 'W', 'P', '1' }, &(uint32_t){ PANIC_REC_MAGIC }, 4) == 0);
-    {   /* no one-byte change turns one magic into the other */
+    {   /* No one-byte change turns one magic into the other. */
         int bytes = 0;
         for (int i = 0; i < 4; i++)
             bytes += ((PANIC_REC_MAGIC ^ PANIC_REC_USED) >> (8 * i)) & 0xff ? 1 : 0;
@@ -99,7 +100,7 @@ static void test_valid(void)
         CHECK(r->trace[i] == 0);
     CHECK(r->uptime == 0 && r->wall == 0);
 
-    /* fill the rest, as the hook does: clear magic, set, seal */
+    /* Fill the rest as the hook does: clear magic, set, seal. */
     r->magic = 0;
     CHECK(!panic_record_valid(r));
     for (int i = 0; i < 8; i++)
@@ -123,8 +124,8 @@ static void test_valid(void)
     }
 }
 
-/* every byte changed every way (one byte at a time): never valid; peek
-   takes none */
+/* Every byte changed every way, one byte at a time, is never valid, and peek
+   takes none. */
 static void test_torn(void)
 {
     struct panic_record good, t;
@@ -199,7 +200,7 @@ static void test_foreign(void)
     CHECK(!panic_record_valid(&area.r) && !panic_record_peek(&area.r));
     CHECK(!panic_record_bump(&area.r));
 
-    /* a record written over foreign bytes counts from 1 */
+    /* A record written over foreign bytes counts from 1. */
     fill_random(&area, sizeof(area));
     area.r.magic = PANIC_REC_MAGIC;
     area.r.count = 41;
@@ -327,13 +328,13 @@ static void test_scrub(void)
     scrub_case("tab\t/a/b", 120, "tab\t<path>");
     scrub_case("quote '/unterminated path", 120, "quote '<path>");
 
-    /* size 0 writes nothing */
+    /* Size 0 writes nothing. */
     {
         char c = 'z';
         panic_record_scrub(&c, 0, "/abc");
         CHECK(c == 'z');
     }
-    /* NULL source: empty */
+    /* A NULL source gives an empty string. */
     {
         char out[8] = "xxxxxxx";
         panic_record_scrub(out, sizeof(out), NULL);
@@ -342,7 +343,7 @@ static void test_scrub(void)
 }
 
 
-/* the copies: written as the panic writes them (copy 0, then replicated) */
+/* the copies, written as the panic writes them (copy 0, then replicated) */
 static union { struct panic_record r[PANIC_REC_COPIES];
                unsigned char b[PANIC_REC_RESERVE]; } copies;
 
@@ -376,13 +377,13 @@ static void test_vote(void)
     CHECK(panic_record_recover(&out, copies.r, &mended) == &out);
     CHECK(mended == 0 && !memcmp(&out, &good, sizeof(good)));
 
-    /* the panic's own vote, in place: a different bit in each copy */
+    /* the panic's own vote, in place, a different bit in each copy */
     flip(0, 100); flip(1, 900); flip(2, 2000);
     panic_record_vote(copies.r);
     CHECK(!memcmp(&copies.r[0], &good, sizeof(good)));
     CHECK(panic_record_valid(&copies.r[0]));
 
-    /* a whole copy can't be told from the vote by anything recover changes */
+    /* A whole copy can't be told from the vote by anything recover changes. */
     make_copies(&good, false);
     struct panic_record before[PANIC_REC_COPIES];
     flip(1, 77);
@@ -391,8 +392,8 @@ static void test_vote(void)
     CHECK(!memcmp(before, copies.r, sizeof(before)));   /* area unchanged */
 }
 
-/* every bit flipped alike in two copies (the vote then wrong there), with a
-   few more single flips about: mended back to the very record */
+/* Every bit flipped alike in two copies (the vote then wrong there), with a
+   few more single flips about, is mended back to the very record. */
 static void test_mend_one(void)
 {
     struct panic_record good, out;
@@ -404,7 +405,7 @@ static void test_mend_one(void)
         const int a = bit % 3, b = (a + 1) % 3;
         flip(a, bit);
         flip(b, bit);
-        for (int k = 0; k < 6; k++)     /* the survive test's other damage */
+        for (int k = 0; k < 6; k++)     /* a reset's other flips */
             flip(rnd() % 3, rnd() % REC_BITS);
         const struct panic_record *r = panic_record_recover(&out, copies.r,
                                                             &mended);
@@ -417,12 +418,12 @@ static void test_mend_one(void)
     }
     if (0) printf("mend one: %d ok, %d lost, %d wrong\n", ok, lost, wrong);
     CHECK_EQ(wrong, 0);
-    /* lost only where a random flip hit a third copy at the same bit, or
-       made three twin bits */
+    /* Lost only where a random flip hit a third copy at the same bit, or made
+       three twin bits. */
     CHECK(lost <= REC_BITS / 100);
 }
 
-/* two twin flips: mended; three or more: lost, never wrong */
+/* Two twin flips are mended; three or more are lost, never wrong. */
 static void test_mend_more(void)
 {
     struct panic_record good, out;
@@ -449,8 +450,8 @@ static void test_mend_more(void)
     CHECK(ok2 >= trials / 3 * 9 / 10);
 }
 
-/* bits flipped at random, from the survive test's rate to fifty times it:
-   the record back as it was, or none */
+/* Bits flipped at random, from a Menu+Select reset's rate to fifty times it:
+   the record comes back as it was, or none does. */
 static void test_flips(void)
 {
     struct panic_record good, out;
@@ -473,8 +474,8 @@ static void test_flips(void)
     CHECK_EQ(lost_low, 0);
 }
 
-/* the CRC: every change of one or two bits of a sealed record is caught,
-   and changes of three and four at random */
+/* The CRC catches every change of one or two bits of a sealed record, and
+   changes of three and four at random. */
 static void test_crc(void)
 {
     struct panic_record good, t;
@@ -508,7 +509,7 @@ static void test_crc(void)
     CHECK(caught);
 }
 
-/* RAM as a power-on leaves it: no record */
+/* RAM as a power-on leaves it holds no record. */
 static void test_foreign_copies(void)
 {
     struct panic_record out;

@@ -44,6 +44,14 @@
  * These functions provide a roughly POSIX-compatible file I/O API.
  */
 
+/* A bootloader only reads files: with no descriptor opened to write, the
+   compiler and the linker leave out the writing code, fat.c's too */
+#ifdef FILES_READ_ONLY
+#define FILES_WRITABLE false
+#else
+#define FILES_WRITABLE true
+#endif
+
 /* structure used for open file descriptors */
 static struct filestr_desc
 {
@@ -342,7 +350,13 @@ static int fsync_internal(struct filestr_desc *file)
             rc = rc2;
         }
         else if (rc2 < 0)
+        {
+            /* a new sector that isn't written may have no cluster, and the
+               entry's size mustn't count one the chain lacks */
+            if (cachep->flags & FSC_NEW)
+                size = MIN(size, (file_size_t)cachep->sector * sector_size);
             FILE_ERROR(ERRNO, rc2 * 10 - 1);
+        }
     }
 
     /* truncate? */
@@ -375,7 +389,8 @@ static int close_internal(struct filestr_desc *file)
     /* call only when holding WRITER lock (updates directory entries) */
     int rc;
 
-    if ((file->stream.flags & (FD_WRITE|FD_NONEXIST)) == FD_WRITE)
+    if (FILES_WRITABLE &&
+        (file->stream.flags & (FD_WRITE|FD_NONEXIST)) == FD_WRITE)
     {
         rc = fsync_internal(file);
         if (rc < 0)
@@ -521,6 +536,15 @@ static int open_internal_inner1(const char *path, int oflag,
 
     callflags &= ~FDO_MASK;
 
+    if (!FILES_WRITABLE)
+    {
+        if (oflag & (O_ACCMODE|O_CREAT|O_TRUNC))
+            FILE_ERROR(EROFS, -4);
+
+        oflag = O_RDONLY;
+        callflags &= ~FO_TRUNC;
+    }
+
     if (oflag & O_ACCMODE)
     {
         callflags |= FD_WRITE;
@@ -606,6 +630,7 @@ static int readwrite_fill_cache(struct filestr_desc *file, unsigned long sector,
     {
         /* only reading or this sector would have been flushed if the cache
            was previously needed for a different sector */
+        cachep->sector = INVALID_SECNUM; /* a failed read leaves anything */
         rc = fat_readwrite(&file->stream.fatstr, 1, cachep->buffer, false);
         if (rc < 0)
             FILE_ERROR(rc == FAT_RC_ENOSPC ? ENOSPC : EIO, rc * 10 - 3);
@@ -1201,6 +1226,11 @@ int rbfs_rename(const char *old, const char *new)
         FILE_ERROR(rc == FAT_RC_ENOSPC ? ENOSPC : EIO, rc * 10 - 7);
     }
 
+    /* before anything below can fail: 'old' is at its new entry, and its old
+       one may be the next new file's */
+    fileop_onrename_internal(&oldstr, is_move ? &old_fileinfo : NULL,
+                             &newinfo.parentinfo, newname);
+
     if (is_overwrite)
     {
         /* 'new' would have been assigned its own directory entry and
@@ -1211,9 +1241,6 @@ int rbfs_rename(const char *old, const char *new)
         if (rc < 0)
             FILE_ERROR(ERRNO, rc * 10 - 8);
     }
-
-    fileop_onrename_internal(&oldstr, is_move ? &old_fileinfo : NULL,
-                             &newinfo.parentinfo, newname);
 
 file_error:
     /* for now, there is nothing to fail upon closing the old stream */
@@ -1265,7 +1292,7 @@ int rbfs_modtime(const char *path, time_t modtime)
     if (rc < 0)
     {
         DEBUGF("I/O error during modtime: %d\n", rc);
-        FILE_ERROR(ERRNO, rc * 10 - 2);
+        FILE_ERROR(EIO, rc * 10 - 2);
     }
 
     /* and in the dircache, whose entry had the time of the last write or of

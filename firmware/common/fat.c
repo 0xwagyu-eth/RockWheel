@@ -184,6 +184,8 @@ struct fsinfo
     uint32_t freecount; /* last known free cluster count */
     uint32_t nextfree;  /* first cluster to start looking for free
                            clusters, or 0xffffffff for no hint */
+    bool partial;       /* freecount is of the readable part of the FAT: the
+                           volume has at least that many. Never written */
 };
 /* fsinfo offsets */
 #define FSINFO_SIGNATURE   0
@@ -362,10 +364,8 @@ static void cache_discard(IF_MV_NONVOID(struct bpb *fat_bpb))
 }
 
 #ifndef BOOTLOADER
-/* The FAT's sectors read from the disk, each on its own, and the time they
-   took in microseconds where the target can tell: health.log has them for
-   each step of Updating Library, as walking long files' chains took most of
-   a large library's slides on a card slow at small reads */
+/* FAT sectors read from the disk singly, and their time in microseconds
+   where the target can tell, for health.log's Updating Library steps */
 static unsigned long fat_sector_reads, fat_sector_read_us;
 
 void fat_read_counts(unsigned long *reads, unsigned long *us)
@@ -896,20 +896,30 @@ static unsigned long cluster2sec(struct bpb *fat_bpb, long cluster)
             + fat_bpb->firstdatasector;
 }
 
+static inline bool cluster_in_volume(const struct bpb *fat_bpb, long cluster)
+{
+    return (unsigned long)cluster - 2 < fat_bpb->dataclusters;
+}
+
+/* Whether a chain goes on from cluster at next: a cluster of the volume, or
+   the next of a FAT16 root's negative ones, not the error of reading it nor
+   a damaged link, whose sector would be one of the boot sector's or the
+   FATs' */
+static bool chain_goes_on(const struct bpb *fat_bpb, long cluster, long next)
+{
+    return next < 0 ? cluster < 0 : cluster_in_volume(fat_bpb, next);
+}
+
 #if MEMORYSIZE >= 16 && !defined(BOOTLOADER)
-/* Seek marks: for the last few long files sought far into, the cluster at
-   every SEEK_MARK_STEP of their chains, so that a seek walks from the mark
-   before it instead of from the start. Finder's 500 MB artwork files come
-   in pieces after a few syncs, and walking the FAT to a cover through them
-   took a fifth of a second. Freeing clusters forgets all the marks; making
-   a chain longer leaves them right, and writing a file between seeks would
-   otherwise have them walked again each time.
-   Eight files: Cover Flow's slides are made from up to seven ithmb files of
-   500 MB (iTunes for Windows writes five of 200 px frames and two of 100 px)
-   while the slides file is written, and with four sets each frame read took
-   over another file's marks and walked its FAT from the start again. A mark
-   every 128 clusters, a FAT sector of a chain in one piece, keeps the same
-   reach, 65536 clusters, in the same memory. */
+/* Seek marks: for the last SEEK_MARK_FILES long files sought far into, the
+   cluster at every SEEK_MARK_STEP of their chains, so that a seek walks from
+   the mark before it rather than from the start; Finder's 500 MB artwork
+   files fragment after a few syncs. Freeing clusters forgets all marks;
+   lengthening a chain leaves them right, so writing between seeks keeps
+   them. Eight files cover Cover Flow's slides, made from up to seven ithmb
+   files (iTunes for Windows writes five of 200 px frames and two of 100 px)
+   while the slides file is written. A mark every 128 clusters, a FAT
+   sector of a contiguous chain, reaches 65536 clusters. */
 #define HAVE_SEEK_MARKS
 #define SEEK_MARK_SHIFT 7
 #define SEEK_MARK_STEP  (1L << SEEK_MARK_SHIFT)
@@ -938,29 +948,25 @@ static void forget_seek_marks(void)
 #endif /* MEMORYSIZE >= 16 && !BOOTLOADER */
 
 #ifndef BOOTLOADER
-/* The free clusters counted again from the FAT itself (fat_recount_free()),
-   read straight from the disk a part of it a step, between which the file
-   system goes on. The FAT's sectors, up to the last cluster's, are in parts
-   of 2^shift sectors, at most RECOUNT_PARTS of them; once counted, a part's
-   free clusters are kept, moved as clusters are taken and freed in it
-   (parts_moved()), and a part not counted yet is stale. A count reads the
-   stale parts alone, each as the disk has it by then; when none is left the
+/* Free clusters recounted from the FAT itself (fat_recount_free()), a part a
+   step, read straight from the disk while the file system goes on. Parts
+   are 2^shift FAT sectors, at most RECOUNT_PARTS, up to the last cluster's.
+   A counted part keeps its free count, moved as clusters are taken or freed
+   (parts_moved()); an uncounted part is stale. When none is stale the
    volume's count is their sum.
 
-   All are stale at boot: what happened to the disk before it can't be told,
-   as Apple's disk mode, which reboots, or another system, or a card reader.
-   Across a USB session the parts are kept, as the computer may write only
-   some of the FAT or none of it: the unmount arms them (parts_unmounting()),
-   each write to the drive meanwhile marks stale the parts it reaches in any
-   copy of the FAT (fat_disk_written(), from storage_write_sectors(), which
-   every writer goes through), and the mount after keeps them if the volume
-   is laid out as they were made for (parts_mounted()). Else they all go
-   stale, for a whole count. A step of the count holds the file system's
-   writer lock (volume_recount_free()), so no change of the FAT comes during
-   it: those come under its reader lock (write(), ftruncate()) or its writer
-   lock, each with the cache's lock, which the parts' own moves are made
-   under. The unmount and the mount hold the writer lock too; the writes
-   while armed are the USB storage driver's, the volume unmounted. */
+   All are stale at boot: Apple's disk mode, another system or a card reader
+   may have changed the disk. A USB session keeps them: the unmount arms them
+   (parts_unmounting()), every write to the drive meanwhile marks stale the
+   parts it reaches in any FAT copy (fat_disk_written(), from
+   storage_write_sectors(), which every writer goes through), and the mount
+   keeps them if the layout is unchanged (parts_mounted()).
+
+   Locks: a step holds the file system's writer lock (volume_recount_free()),
+   as do the unmount and the mount. FAT changes come under its reader lock
+   (write(), ftruncate()) or writer lock, each with the cache's lock, under
+   which the parts move. The writes while armed are the USB storage driver's,
+   the volume unmounted. */
 #define RECOUNT_PARTS       256
 /* 256 sectors: one read of RECOUNT_MAX_SECTORS */
 #define RECOUNT_SHIFT_MIN   8
@@ -1093,9 +1099,9 @@ static void parts_reset(struct bpb *fat_bpb)
     parts.bpb = fat_bpb;
 }
 
-/* by is +1 for a cluster of the FAT's sector freed, -1 for one taken: with
-   the volume's count, on the cache's lock. One that would take the part's
-   count past what it can be has it counted again instead */
+/* by: +1 for a cluster of the FAT sector freed, -1 for one taken, moved with
+   the volume's count on the cache's lock. A move past what the part can hold
+   marks it stale instead. */
 static inline void parts_moved(struct bpb *fat_bpb, unsigned long sector,
                                int by)
 {
@@ -1111,10 +1117,9 @@ static inline void parts_moved(struct bpb *fat_bpb, unsigned long sector,
         *free += by;
 }
 
-/* The volume goes, its cache written already or dropped with it: the parts
-   are armed for the writes until it's mounted again, unless a sector of it
-   is still to be written, which the drop would lose, or their count isn't
-   the volume's */
+/* At the unmount, the cache written or dropped: arms the parts for the writes
+   until the next mount, unless a sector was still to be written (the drop
+   loses it) or their sum isn't the volume's count. */
 static void parts_unmounting(struct bpb *fat_bpb)
 {
     if (parts.bpb != fat_bpb)
@@ -1135,8 +1140,8 @@ static void parts_unmounting(struct bpb *fat_bpb)
         parts.bpb = NULL;
 }
 
-/* The volume mounted: the parts kept through the time it wasn't if they
-   were armed for it and it is laid out as they were made for */
+/* At the mount: keeps the parts if they were armed and the volume's layout is
+   the one they were made for. */
 static void parts_mounted(struct bpb *fat_bpb)
 {
     if (parts.bpb != fat_bpb)
@@ -1172,9 +1177,9 @@ void fat_disk_written(IF_MD(int drive,) sector_t start, int count)
     }
 }
 
-/* For the search for a free cluster, the FAT's sectors from nr on, to its
-   part's end, that the part's count says have none free, 0 for none known:
-   on the cache's lock, as the parts' moves are made */
+/* For the free-cluster search: how many FAT sectors from nr to its part's end
+   the part's count says are full, 0 if unknown. On the cache's lock, under
+   which the parts move. */
 static unsigned long parts_full_from(const struct bpb *fat_bpb,
                                      unsigned long nr)
 {
@@ -1210,6 +1215,21 @@ static volatile unsigned long chains_gen;
 #else
 #define chains_changing() ((void)0)
 #endif /* HAVE_FILE_MAP */
+
+/* In all the functions below a part of the FAT that can't be read is an error,
+   a negative number: never the end of a chain, a free cluster, a full volume or
+   a missing file. After one nothing is written but to undo a change begun. */
+
+/* takes a count of the free clusters; one of a part of the FAT only if there is
+   none yet */
+static void take_free_count(struct bpb *fat_bpb, unsigned long free, bool whole)
+{
+    if (!whole && fat_bpb->fsinfo.freecount != 0xffffffff)
+        return;
+
+    fat_bpb->fsinfo.freecount = free;
+    fat_bpb->fsinfo.partial = !whole;
+}
 
 #ifdef HAVE_FAT16SUPPORT
 static long get_next_cluster16(struct bpb *fat_bpb, long startcluster)
@@ -1323,9 +1343,9 @@ static int update_fat_entry16(struct bpb *fat_bpb, unsigned long entry,
 
 static void fat_recalc_free_internal16(struct bpb *fat_bpb)
 {
-    unsigned long free = 0;
+    unsigned long free = 0, i;
 
-    for (unsigned long i = 0; i < fat_bpb->fatsize; i++)
+    for (i = 0; i < fat_bpb->fatsize; i++)
     {
         uint16_t *sec = cache_sector(fat_bpb, i + fat_bpb->fatrgnstart);
         if (!sec)
@@ -1347,7 +1367,7 @@ static void fat_recalc_free_internal16(struct bpb *fat_bpb)
         }
     }
 
-    fat_bpb->fsinfo.freecount = free;
+    take_free_count(fat_bpb, free, i >= fat_bpb->fatsize);
 }
 #endif /* HAVE_FAT16SUPPORT */
 
@@ -1362,7 +1382,7 @@ static bool fsinfo_in_reserved(const struct bpb *fat_bpb)
 static void update_fsinfo32(struct bpb *fat_bpb)
 {
     /* only an FSInfo whose counts the mount took (fat_mount_internal()) */
-    if (!fsinfo_in_reserved(fat_bpb))
+    if (!fsinfo_in_reserved(fat_bpb) || fat_bpb->fsinfo.partial)
         return;
 
     uint8_t *fsinfo = cache_sector(fat_bpb, fat_bpb->bpb_fsinfo);
@@ -1412,11 +1432,11 @@ static long get_next_cluster32(struct bpb *fat_bpb, long startcluster)
     return next;
 }
 
-/* The first free entry of a FAT32 sector, its entry first's cluster, of
-   per entries: from offset on, then from its first up to offset. The
-   cluster, one of the volume's, or 0 for none. Stepped, not divided: the
-   iPods' ARM cores have no divide instruction, and per isn't a constant
-   where the sector size varies. */
+/* The first free entry of a FAT32 sector of per entries, whose first entry is
+   cluster first: from offset on, then from the start up to offset. Returns
+   the cluster, or 0 for none. Stepped, not divided: the iPods' ARM cores have
+   no divide instruction, and per isn't a constant where the sector size
+   varies. */
 static unsigned long sector_free32(const struct bpb *fat_bpb,
                                    const uint32_t *sec, unsigned long first,
                                    unsigned long offset, unsigned long per)
@@ -1431,18 +1451,17 @@ static unsigned long sector_free32(const struct bpb *fat_bpb,
     return 0;
 }
 
-/* The search for a free cluster: the FAT's sectors from start's on, around
-   to it again, past those a counted part says are taken (parts_full_from()).
-   After FAT_SEARCH_RUN sectors read in a row with none free, one in
-   FAT_SEARCH_RUN is read; from one with a free entry the search goes back
-   over those passed, so that from a run of taken clusters into free ones it
-   finds the cluster a read of every sector would. If it finds none and
-   passed some, it reads every sector from start again: the volume is called
-   full only as before. Every FAT_SEARCH_YIELD sectors it gives the CPU up,
-   whatever its thread's hold and the cache's hits: a long search holds the
-   cache's lock and the file system's, which a thread may yield under, and
-   lets the others run at a bound of its own. A bootloader only reads files:
-   its search, never run, is the plain read of every sector. */
+/* The free-cluster search: the FAT's sectors from start's on, around to it
+   again, skipping those a counted part says are full (parts_full_from()).
+   After FAT_SEARCH_RUN sectors in a row with none free it reads one in
+   FAT_SEARCH_RUN; at one with a free entry it goes back over those passed,
+   so it finds the cluster a read of every sector would. If it finds none
+   after passing some, it reads every sector from start again before calling
+   the volume full. Every FAT_SEARCH_YIELD sectors it yields the CPU, whatever
+   the thread's hold and the cache's hits: it holds the cache's and the file
+   system's locks, which a thread may yield under, and lets the others run
+   at a bound of its own. A bootloader, which only reads files, keeps the
+   plain search of every sector. */
 #define FAT_SEARCH_RUN    64
 #define FAT_SEARCH_YIELD  32
 #ifdef BOOTLOADER
@@ -1460,8 +1479,8 @@ static long find_free_cluster(struct bpb *fat_bpb, unsigned long start)
 #else
     const unsigned long per = CLUSTERS_PER_FAT_SECTOR;
 #endif
-    /* up to the last cluster's, not the FAT's spare ones after it, as the
-       parts count; the plain search reads them all, as before */
+    /* up to the last cluster's sector, as the parts count; the plain search
+       reads them all */
     const unsigned long sectors = FAT_SEARCH_PLAIN ? fat_bpb->fatsize :
         MIN(fat_bpb->fatsize, (fat_bpb->dataclusters + 1) / per + 1);
     /* no hint (0xffffffff), or one that isn't a cluster of the volume, as
@@ -1611,15 +1630,17 @@ static int update_fat_entry32(struct bpb *fat_bpb, unsigned long entry,
     /* after the change: reading the FAT can yield, and marks made of the old
        chain meanwhile would stay */
     if (!val)
+    {
         forget_seek_marks();
+    }
     return 0;
 }
 
 static void fat_recalc_free_internal32(struct bpb *fat_bpb)
 {
-    unsigned long free = 0;
+    unsigned long free = 0, i;
 
-    for (unsigned long i = 0; i < fat_bpb->fatsize; i++)
+    for (i = 0; i < fat_bpb->fatsize; i++)
     {
         uint32_t *sec = cache_sector(fat_bpb, i + fat_bpb->fatrgnstart);
         if (!sec)
@@ -1641,7 +1662,7 @@ static void fat_recalc_free_internal32(struct bpb *fat_bpb)
         }
     }
 
-    fat_bpb->fsinfo.freecount = free;
+    take_free_count(fat_bpb, free, i >= fat_bpb->fatsize);
     update_fsinfo32(fat_bpb);
 }
 
@@ -1778,6 +1799,8 @@ static int fat_mount_internal(struct bpb *fat_bpb)
         FAT_ERROR(rc * 10 - 7);
     }
 
+    fat_bpb->fsinfo.partial = false;
+
 #ifdef HAVE_FAT16SUPPORT
     if (fat_bpb->is_fat16)
     {
@@ -1798,14 +1821,13 @@ static int fat_mount_internal(struct bpb *fat_bpb)
             FAT_ERROR(rc * 10 - 8);
         }
 
-        /* The counts are taken, and later written (update_fsinfo32()), from
-           an FSInfo in its place (fsinfo_in_reserved()) with its first
-           signature. They are made at the mount instead (fat_mount()), and
-           the sector is never written, for one with that signature out of
-           its place, whose sector is another's, and for a zeroed one in its
-           place, as some tools leave it. A zeroed sector out of its place is
-           the FAT's or a file's; with any other signatures it isn't an
-           FSInfo either, and the volume isn't mounted. */
+        /* The counts are taken, and later written (update_fsinfo32()), only
+           from an FSInfo in its place (fsinfo_in_reserved()) with its first
+           signature. For one with that signature out of its place, whose
+           sector is another's, or a zeroed one in its place, as some tools
+           leave it, the mount counts instead (fat_mount()) and the sector is
+           never written. A zeroed sector out of its place is the FAT's or a
+           file's; any other signatures fail the mount. */
         const uint32_t lead = BYTES2INT32(buf, FSINFO_SIGNATURE);
         const uint32_t trail = BYTES2INT32(buf, FSINFO_SIGNATURE_T);
         const bool in_place = fsinfo_in_reserved(fat_bpb);
@@ -1877,8 +1899,9 @@ static union raw_dirent * cache_direntry(struct bpb *fat_bpb,
             if (rc == FAT_SEEK_EOF)
             {
                 DEBUGF("%s() - End of dir (entry %u)\n", __func__, entry);
-                fat_seek(filestr, sector);
-                filestr->eof = true;
+                /* the folder's end, and the stream at it, where another
+                   cluster would be added (fat_extend_dir()) */
+                filestr->eof = fat_seek(filestr, sector) >= 0;
             }
 
             return NULL;
@@ -1934,7 +1957,7 @@ static long find_free_cluster_marked(struct bpb *fat_bpb, unsigned long start)
 #endif /* !BOOTLOADER */
 
 /* finds a free cluster after oldcluster (0: from nextfree) without taking
-   it */
+   it: 0 for a full volume, < 0 for a FAT that can't be read */
 static long find_write_cluster(struct bpb *fat_bpb, long oldcluster)
 {
 #ifdef HAVE_FAT16SUPPORT
@@ -1952,36 +1975,41 @@ static long find_write_cluster(struct bpb *fat_bpb, long oldcluster)
 
     long cluster = find_free_cluster_marked(fat_bpb, findstart);
 
-    if (cluster <= 0)
+    if (!cluster) /* the whole FAT read */
     {
-        if (!cluster) /* the whole FAT read, not an error of reading it */
-        {
-        #ifdef TEST_FAT
-            if (fat_bpb->fsinfo.freecount > 0)
-                panicf("There is free space, but find_free_cluster() "
-                       "didn't find it!\n");
-        #endif
-            fat_bpb->full = true;
-            fat_bpb->fsinfo.freecount = 0;
-        }
+    #ifdef TEST_FAT
+        if (fat_bpb->fsinfo.freecount > 0)
+            panicf("There is free space, but find_free_cluster() "
+                   "didn't find it!\n");
+    #endif
+        fat_bpb->full = true;
+        take_free_count(fat_bpb, 0, true);
         DEBUGF("Disk full!\n");
-        cluster = 0;
     }
 
     return cluster;
 }
 
-/* the new end first: a dirty FAT sector evicted between the two then leaves
-   a cluster taken, never a link to a free one */
-static void link_write_cluster(struct bpb *fat_bpb, long oldcluster,
-                               long cluster)
+/* The new end is written first: if only it gets to the disk, a cluster is lost,
+   but none is linked that is free. < 0 if it couldn't be linked: the search may
+   have put oldcluster's FAT sector out of the cache */
+static int link_write_cluster(struct bpb *fat_bpb, long oldcluster,
+                              long cluster)
 {
-    update_fat_entry(fat_bpb, cluster, FAT_EOF_MARK);
+    int rc = update_fat_entry(fat_bpb, cluster, FAT_EOF_MARK);
 
-    if (oldcluster)
-        update_fat_entry(fat_bpb, oldcluster, cluster);
+    if (rc >= 0 && oldcluster)
+    {
+        rc = update_fat_entry(fat_bpb, oldcluster, cluster);
+        if (rc < 0)
+            update_fat_entry(fat_bpb, cluster, 0);
+    }
+
+    return rc;
 }
 
+/* the cluster after oldcluster (0: a first one), a free one taken if there is
+   none; 0 for a full volume, < 0 for a FAT that can't be read */
 static long next_write_cluster(struct bpb *fat_bpb, long oldcluster)
 {
     DEBUGF("%s(old:%lx)\n", __func__, oldcluster);
@@ -1998,8 +2026,8 @@ static long next_write_cluster(struct bpb *fat_bpb, long oldcluster)
         dc_lock_cache();
 
         cluster = find_write_cluster(fat_bpb, oldcluster);
-        if (cluster)
-            link_write_cluster(fat_bpb, oldcluster, cluster);
+        if (cluster > 0 && link_write_cluster(fat_bpb, oldcluster, cluster) < 0)
+            cluster = -1;
 
         dc_unlock_cache();
     }
@@ -2028,9 +2056,13 @@ static int fat_extend_dir(struct bpb *fat_bpb, struct fat_filestr *dirstr)
 
     if (!newcluster)
     {
-        /* no more room or something went wrong */
         DEBUGF("Out of space\n");
         FAT_ERROR(FAT_RC_ENOSPC);
+    }
+    else if (!chain_goes_on(fat_bpb, cluster, newcluster))
+    {
+        DEBUGF("No cluster: %ld\n", newcluster);
+        FAT_ERROR(-3);
     }
 
     /* we must clear whole clusters */
@@ -2060,8 +2092,8 @@ static int fat_extend_dir(struct bpb *fat_bpb, struct fat_filestr *dirstr)
     /* linked in only once cleared on the disk: an eviction while clearing
        writes the FAT, and a cut then would leave old data read as entries.
        Callers hold the writer lock, so no write takes the cluster first. */
-    if (add)
-        link_write_cluster(fat_bpb, cluster, newcluster);
+    if (add && link_write_cluster(fat_bpb, cluster, newcluster) < 0)
+        FAT_ERROR(-4);
 
     if (!dirstr->fatfilep->firstcluster)
         dirstr->fatfilep->firstcluster = newcluster;
@@ -2347,11 +2379,11 @@ static int free_direntries(struct bpb *fat_bpb, struct fat_file *file,
 /* Readies the count entries from first for a new run, before any entry is
    written: each must be free. By the FAT spec the entries from the folder's
    end mark (0x00) on, at end (-1: none found), are free and no reader shows
-   them, but a cut may have left live ones there: another system's, or ours
-   before write_longname() kept a run's sectors in order. Those the run takes,
-   and the entry after it, which becomes the end mark, are cleared and
-   committed first, so that once the run replaces the end mark, even cut
-   between its sectors, no hidden entry shows after it. */
+   them, but a cut may have left live ones there, another system's or an
+   older firmware's. Those the run takes, and the entry after it, which
+   becomes the end mark, are cleared and committed first, so that once the
+   run replaces the end mark, even cut between its sectors, no hidden entry
+   shows after it. */
 static int ready_run(struct bpb *fat_bpb, struct fat_filestr *dirstr,
                      int first, int count, int end)
 {
@@ -2763,11 +2795,6 @@ static void note_free_stop(enum fat_free_stop why, long cluster,
     free_stops.last = why;
     free_stops.cluster = cluster;
     free_stops.freed = freed;
-}
-
-static inline bool cluster_in_volume(const struct bpb *fat_bpb, long cluster)
-{
-    return (unsigned long)cluster - 2 < fat_bpb->dataclusters;
 }
 
 /* the clusters maxsectors sectors take, the volume's at the most (fat.h) */
@@ -3239,17 +3266,17 @@ int fat_closewrite(struct fat_filestr *filestr, uint32_t size,
     }
     else if (freed)
     {
+        /* the file is written either way; a cluster that can't be freed is
+           lost */
         cache_commit(fat_bpb);
-        rc = update_fat_entry(fat_bpb, freed, 0);
-        if (rc < 0)
-            FAT_ERROR(rc * 10 - 2);
+        update_fat_entry(fat_bpb, freed, 0);
     }
 
 #ifdef TEST_FAT
     if (file->firstcluster)
     {
         unsigned long count = 0;
-        for (long next = file->firstcluster; next;
+        for (long next = file->firstcluster; next > 0;
              next = get_next_cluster(fat_bpb, next))
         {
             DEBUGF("cluster %ld: %lx\n", count, next);
@@ -3404,11 +3431,15 @@ long fat_readwrite(struct fat_filestr *filestr, unsigned long sectorcount,
         {
             /* file is empty; try to allocate its first cluster */
             newcluster = next_write_cluster(fat_bpb, 0);
-            file->firstcluster = newcluster;
+            if (newcluster > 0)
+                file->firstcluster = newcluster;
         }
 
         if (newcluster)
         {
+            if (!chain_goes_on(fat_bpb, file->firstcluster, newcluster))
+                FAT_ERROR(-4);
+
             cluster = newcluster;
             sector = cluster2sec(fat_bpb, cluster) - 1;
 
@@ -3439,6 +3470,12 @@ long fat_readwrite(struct fat_filestr *filestr, unsigned long sectorcount,
             /* out of sectors in this cluster; get the next cluster */
             long newcluster = write ? next_write_cluster(fat_bpb, cluster) :
                                       get_next_cluster(fat_bpb, cluster);
+            if (newcluster && !chain_goes_on(fat_bpb, cluster, newcluster))
+            {
+                sectornum--; /* remain in previous position */
+                FAT_ERROR(-5);
+            }
+
             if (newcluster)
             {
                 cluster = newcluster;
@@ -3464,7 +3501,10 @@ long fat_readwrite(struct fat_filestr *filestr, unsigned long sectorcount,
             /* not sequential/over limit */
             rc = transfer(fat_bpb, last - count + 1, count, buf, write);
             if (rc < 0)
+            {
+                sector++; /* the one that clusternum and sectornum count */
                 FAT_ERROR(rc * 10 - 2);
+            }
 
             transferred += count;
             buf += count * LOG_SECTOR_SIZE(fat_bpb);
@@ -3519,22 +3559,25 @@ void fat_seek_to_stream(struct fat_filestr *filestr,
     filestr->eof         = filestr_seek_to->eof;
 }
 
-/* The cluster count clusters on from this one, or 0 past the end of the
-   chain. Each FAT sector is looked up once for all the steps that stay in
-   it, and the steps don't divide (this CPU can't): a file written in one
-   piece, like Finder's 500 MB artwork files, has a sector for hundreds of
-   steps, where a lookup a step took longer than reading the cover.
-   A number on the way that is no cluster of the volume, a damaged link or
-   the one it came in with, is given back as it is, for the caller to
-   refuse (fat_seek(), fat_map_sectors()): walked on, its entry would be
-   read from the second FAT or the data, another file's chain. */
+/* The cluster count clusters on from this one, 0 past the end of the chain, or
+   -1 if the FAT can't be read. A number that is no cluster of the volume (a
+   damaged link, or the one passed in) is returned for the caller to refuse
+   (fat_seek(), fat_map_sectors()), as its entry would be read from the second
+   FAT or the data. Each FAT sector is looked up once for all the steps within
+   it, hundreds for a file written in one piece, and without division, as this
+   CPU has no divider. */
 static long skip_clusters(struct bpb *fat_bpb, long cluster, long count)
 {
 #ifdef HAVE_FAT16SUPPORT
     if (fat_bpb->is_fat16)
     {
         for (; count > 0 && cluster; count--)
-            cluster = get_next_cluster(fat_bpb, cluster);
+        {
+            const long next = get_next_cluster(fat_bpb, cluster);
+            if (next < 0 && cluster > 0)
+                return next;
+            cluster = next;
+        }
         return cluster;
     }
 #endif /* HAVE_FAT16SUPPORT */
@@ -3555,7 +3598,7 @@ static long skip_clusters(struct bpb *fat_bpb, long cluster, long count)
         {
             dc_unlock_cache();
             DEBUGF("%s: Could not cache sector %lu\n", __func__, sector);
-            return 0;
+            return -1;
         }
 
         do
@@ -3577,12 +3620,12 @@ static long skip_clusters(struct bpb *fat_bpb, long cluster, long count)
     return cluster;
 }
 
-/* The cluster at number to of the file's chain, from cluster, which is at
-   number from; 0 past the end, or a number that is no cluster (as
-   skip_clusters()) */
+/* The file's cluster at number to, reached from cluster, which is at number
+   from; returns as skip_clusters() does */
 static long seek_chain(struct bpb *fat_bpb, const struct fat_file *file,
                        long cluster, long from, long to)
 {
+    (void)file; /* without the marks */
 #ifdef HAVE_SEEK_MARKS
     if (to - from <= SEEK_MARK_STEP || file->firstcluster <= 0)
 #endif
@@ -3702,14 +3745,7 @@ int fat_seek(struct fat_filestr *filestr, unsigned long seeksector)
             }
         }
 
-        /* a damaged FAT's link to a number that is no cluster of the volume
-           (cluster2sec() lets 0 and 1 through): its sector would be one of
-           the reserved area or the FATs, read as the file's or written over */
-        if (!cluster_in_volume(fat_bpb, cluster)
-#ifdef HAVE_FAT16SUPPORT
-            && !(fat_bpb->is_fat16 && cluster < 0) /* FAT16 root dir */
-#endif
-           )
+        if (!chain_goes_on(fat_bpb, file->firstcluster, cluster))
         {
             DEBUGF("Seeking to a cluster outside the volume! "
                    "(sector %lu, cluster %ld)\n", seeksector, cluster);
@@ -3806,6 +3842,26 @@ fat_error:
 
 /** Directory stream functions **/
 
+/* 1 if the stream's cluster stands earlier in its folder's chain too, 0 if not,
+   < 0 if the FAT can't be read */
+static int chain_goes_round(const struct fat_filestr *dirstr)
+{
+    struct bpb * const fat_bpb = FAT_BPB(dirstr->fatfilep->volume);
+    if (!fat_bpb)
+        return -1;
+
+    long cluster = dirstr->fatfilep->firstcluster;
+    for (long n = dirstr->clusternum; n > 0 && cluster > 0; n--)
+    {
+        if (cluster == dirstr->lastcluster)
+            return 1;
+        cluster = get_next_cluster(fat_bpb, cluster);
+        if (cluster < 0)
+            return -1;
+    }
+    return 0;
+}
+
 int fat_readdir(struct fat_filestr *dirstr, struct fat_dirscan_info *scan,
                 struct filestr_cache *cachep, struct fat_direntry *entry)
 {
@@ -3826,16 +3882,13 @@ int fat_readdir(struct fat_filestr *dirstr, struct fat_dirscan_info *scan,
     while (1)
     {
         unsigned int direntry = ++scan->entry;
-        if (direntry >= MAX_DIRENTRIES)
-        {
-            DEBUGF("%s() - Dir is too large (entry %u)\n", __func__,
-                   direntry);
-            FAT_ERROR(-1);
-        }
-
         unsigned long sector = direntry / DIR_ENTRIES_PER_SECTOR;
         if (cachep->sector != sector)
         {
+            /* While a sector is cached the stream stands right after it:
+               whatever moves the stream or fails to fill the buffer sets
+               INVALID_SECNUM. The entries' numbers, by which files are written
+               and removed, depend on that. */
             if (cachep->sector + 1 != sector)
             {
                 /* Nothing cached or sector isn't contiguous */
@@ -3844,6 +3897,7 @@ int fat_readdir(struct fat_filestr *dirstr, struct fat_dirscan_info *scan,
                     FAT_ERROR(rc2 * 10 - 2);
             }
 
+            cachep->sector = INVALID_SECNUM;
             int rc2 = fat_readwrite(dirstr, 1, cachep->buffer, false);
             if (rc2 <= 0)
             {
@@ -3855,6 +3909,18 @@ int fat_readdir(struct fat_filestr *dirstr, struct fat_dirscan_info *scan,
             }
 
             cachep->sector = sector;
+
+            /* checked each time the clusters read double, so a chain that goes
+               round is found within twice its clusters */
+            if (dirstr->sectornum == 0 && dirstr->clusternum > 0
+                && !(dirstr->clusternum & (dirstr->clusternum - 1)))
+            {
+                const int round = chain_goes_round(dirstr);
+                if (round < 0)
+                    FAT_ERROR(-6);
+                if (round)
+                    FAT_ERROR(FAT_DIR_GOES_ROUND);
+            }
         }
 
         unsigned int index = direntry % DIR_ENTRIES_PER_SECTOR;
@@ -3868,11 +3934,15 @@ int fat_readdir(struct fat_filestr *dirstr, struct fat_dirscan_info *scan,
             /* long entries are right before their short one: any before a
                free entry have none, and name nothing after it */
             lnparse.ord_max = 0;
-            scan->entries = 0;
             continue; /* free entry */
         }
 
-        ++scan->entries;
+        if (direntry >= MAX_DIRENTRIES)
+        {
+            DEBUGF("%s() - Dir is too large (entry %u)\n", __func__,
+                   direntry);
+            FAT_ERROR(FAT_DIR_TOO_LONG);
+        }
 
         if (IS_LDIR_ATTR(ent->ldir_attr))
         {
@@ -3901,15 +3971,31 @@ int fat_readdir(struct fat_filestr *dirstr, struct fat_dirscan_info *scan,
                 }
 
                 dc_unlock_cache();
+                cachep->sector = INVALID_SECNUM;
+
+                /* the name begins where the folder can't be read: the next call
+                   starts after that */
+                if (!ent)
+                {
+                    scan->entry++;
+                    FAT_ERROR(-7);
+                }
 
                 /* retry it once from the new position */
-                scan->entries = 0;
                 continue;
             }
         }
-        else if (!IS_VOL_ID_ATTR(ent->attr)) /* ignore volume id entry */
+        else if (IS_VOL_ID_ATTR(ent->attr))
+        {
+            lnparse.ord_max = 0; /* ignored, as a free entry above */
+        }
+        else
         {
             rc = 1;
+
+            /* the name's own entries alone: long ones without their short
+               one may stand before them */
+            scan->entries = lnparse.ord_max + 1;
 
             if (!fatlong_parse_finish(&lnparse, ent, entry))
             {
@@ -3927,6 +4013,11 @@ int fat_readdir(struct fat_filestr *dirstr, struct fat_dirscan_info *scan,
     } /* end while */
 
 fat_error:
+    /* before another error the chain may have gone round, its entries given
+       twice */
+    if (rc < 0 && rc != FAT_DIR_GOES_ROUND && chain_goes_round(dirstr) > 0)
+        rc = FAT_DIR_GOES_ROUND;
+
     if (rc <= 0)
     {
         /* error or eod; stay on last good position */
@@ -4031,10 +4122,6 @@ bool fat_map_current(IF_MV(int volume,) unsigned long gen)
     return FAT_BPB(volume) && gen == chains_gen;
 }
 
-/* The file's sectors from first on, count of them, as runs of sectors in a
-   row on the drive, max at most, where the clusters were at gen: how many,
-   < 0 if more, past the chain's end, or another cluster was freed meanwhile,
-   as walking the FAT can yield. On the caller's lock of the file system */
 int fat_map_sectors(const struct fat_filestr *filestr, unsigned long first,
                     unsigned long count, struct file_map_run *runs, int max,
                     unsigned long gen)
@@ -4081,10 +4168,6 @@ int fat_map_sectors(const struct fat_filestr *filestr, unsigned long first,
     return gen == chains_gen ? n : -4;
 }
 
-/* count sectors of the volume's drive from sector on into buf, if its
-   clusters are still as they were at gen, before the read and after it:
-   those of a file mapped then. On the caller's lock of the file system,
-   which keeps the volume mounted meanwhile */
 int fat_read_mapped(IF_MV(int volume,) unsigned long gen, sector_t sector,
                     unsigned long count, void *buf)
 {
@@ -4170,9 +4253,9 @@ void fat_recalc_free(IF_MV_NONVOID(int volume))
    command takes with LBA28 */
 #define RECOUNT_MAX_SECTORS 256
 
-/* The free ones among n entries of the FAT, eight at a time: the counts
-   took 1.8 s of CPU for 7.8 million clusters a word at a time. A FAT32
-   entry is free with its low 28 bits clear, which a shift by 4 tests */
+/* The free ones among n FAT32 entries, eight at a time: one at a time took
+   1.8 s of CPU for 7.8 million clusters. An entry is free with its low 28
+   bits clear, which a shift by 4 tests. */
 static unsigned long NO_INLINE free_entries32(const uint32_t *e,
                                               unsigned long n)
 {
@@ -4234,18 +4317,9 @@ static unsigned long recount_sectors(struct bpb *fat_bpb, const void *buf,
     return free;
 }
 
-/* One step of a count of the volume's free clusters from its FAT: the next
-   stale part of it read straight from the disk into buf, as many sectors a
-   read as size bytes take (aligned as for the caller's own reads of the
-   disk), after the cache's changes are written, the FAT's first, so that the
-   disk has it as it is (parts). Once no part is stale, their sum is the
-   volume's count, and FSInfo's, written then, if the mount trusted FSInfo
-   (update_fsinfo32()), and *r has the whole count's
-   figures: at once if none was, as after a USB session that wrote none of
-   the FAT. 1 while more is to be read, 0 at the end; < 0 if the volume isn't
-   mounted, buf can't take a sector, or a read failed, which ends it, its
-   part still stale. On the caller's writer lock of the file system, for the
-   step alone (volume_recount_free()). */
+/* See fat.h. The cache's changes are written first, the FAT's ahead of the
+   rest, so that the disk has the FAT as it is. With no part stale, as after a
+   USB session that wrote none of the FAT, the count ends at once. */
 int fat_recount_free(IF_MV(int volume,) void *buf, unsigned long size,
                      struct fat_recount *r)
 {
@@ -4326,7 +4400,7 @@ int fat_recount_free(IF_MV(int volume,) void *buf, unsigned long size,
         r->off = parts_off;
     }
     recount.bpb = NULL;
-    fat_bpb->fsinfo.freecount = found;
+    take_free_count(fat_bpb, found, true);
     if (fat_bpb->fsinfo.nextfree == 0xffffffff && recount.first)
         fat_bpb->fsinfo.nextfree = recount.first;
     cache_commit(fat_bpb);

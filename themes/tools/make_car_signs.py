@@ -1,27 +1,26 @@
 #!/usr/bin/env python3
 """The car's screen's pictures, shown while iPhone Mode's table is made
 (apps/gui/usb_screen.c car_screen_show(), apps/gui/classic_power.c), our own
-drawings of the owner's approved mockups (plans 2.3, car-screen rounds 1-3),
-each drawn at its screen's size from the same geometry, never scaled as
-pixels:
+drawings, each drawn at its screen's size from the same geometry, never scaled
+as pixels:
 
     python3 themes/tools/make_car_signs.py [--modern-png FILE]
 
 writes two headers in apps/gui:
 - car_modern_sign.h: Modern's car, one mask on the Video and the iPod photo,
-  as all of Modern's glyphs: a smooth filled outline (round 3b), the
+  as all of Modern's glyphs: a smooth filled outline, the
   windshield, two lamps and a slot cut out. --modern-png takes another
   drawing instead, a picture whose alpha is the car at its size on the
   screen (cropped to its ink, kept to the 16 levels), with no change to the
   firmware, which places the mask by its own size;
 - car_signs.h: Dieter's front car in its sync sign's ink line, with the
-  theme's three grille holes (round 3, A), on the Video and on the photo;
-  Classic's black car on its USB screen's orange disc (round 1, A), with the
-  lit line over its roof, for the Video's disc and the photo's; and for
-  Classic (5G), whose screen is drawn on its USB screen's title bar and
-  ground (classic5g_power.c), the numbers of that bar's height and of its
-  battery and Now Playing's bar, from classic5g_art.py, in its light and
-  its dark look.
+  theme's three grille holes, on the Video and on the photo;
+  the Classic family's black car on the orange disc, with the lit line
+  over its roof, for the Video's disc and the photo's: Classic draws it on
+  its USB screen, Classic (5G) on its USB screen's title bar and ground
+  (classic5g_power.c), for which come the numbers of that bar's height and
+  of its battery and Now Playing's bar, from classic5g_art.py, in its light
+  and its dark look.
 
 The masks are in Rockbox's alpha format, as an anti-aliased font's glyphs:
 4 bits a pixel from 0 opaque to 15 clear, the low nibble first, the rows
@@ -48,7 +47,6 @@ GUI = os.path.join(HERE, '..', '..', 'apps', 'gui')
 SS = 8
 
 
-# ---- output ---------------------------------------------------------------------------------------------------
 def nibbles(a):
     """coverage 0..1 (h, w) to the format's bytes"""
     n = [15 - int(round(v * 15)) for v in np.clip(a, 0, 1).ravel()]
@@ -94,7 +92,7 @@ def from_png(path):
     return np.round(a[y0:y1, x0:x1] * 15) / 15
 
 
-# ---- shapes as signed distances (negative inside), sampled at SS x SS a pixel ----------------------------------
+# shapes as signed distances (negative inside), sampled at SS x SS a pixel
 def grid(w, h):
     ys = (np.arange(h * SS) + 0.5) / SS
     xs = (np.arange(w * SS) + 0.5) / SS
@@ -176,7 +174,7 @@ def smin(a, b, k):
     return b * (1 - h) + a * h - k * h * (1 - h)
 
 
-# ---- Modern: round 3b's smooth outline, lines and cubic curves filled at 16 x 16 samples a pixel ---------------
+# Modern: a smooth outline, lines and cubic curves filled at 16 x 16 samples a pixel
 VSS = 16
 K_ARC = 0.5523          # a quarter circle's cubic handles, of its radius
 
@@ -249,7 +247,7 @@ def raster(w, h, fills, holes):
 
 
 def modern_car():
-    """The owner's construction (round 3): the roof a wide gentle arc, its corners large, the pillars straight
+    """Modern's car: the roof a wide gentle arc, its corners large, the pillars straight
     and flowing into the shoulders through an S, the sides straight, the feet capsules 18% of the car wide, the
     edge between them a gentle arc, the windshield cut out under the roof's arc with a soft foot, two lamps of
     12.5% of the width on the body's middle line and a capsule slot of 30% between them. 72 x 58 (1.24 : 1),
@@ -283,9 +281,9 @@ def modern_car():
     return raster(72, 58, [mirrored(outer, W)], holes)
 
 
-# ---- Dieter: the front as one ink line round its silhouette, its sync sign's stroke ----------------------------
+# Dieter: the front as one ink line round its silhouette, its sync sign's stroke
 def dieter_car(scr):
-    """Round 3's A: the cabin joined to the body by a round shoulder, the feet part of the line, the
+    """The cabin joined to the body by a round shoulder, the feet part of the line, the
     windshield's foot one line across; two lamps and the grille's three holes between them. Round ends and
     joins, 4 px on the Video and 3 on the photo, on the USB sign's square canvas (78, 58): every number in
     Video pixels, k = 58 / 78 moving it to the photo with each straight edge put back on whole pixels"""
@@ -315,7 +313,7 @@ def dieter_car(scr):
     return down(m <= 0, size, size)
 
 
-# ---- Classic: the black car on the orange disc ----------------------------------------------------------------
+# the Classic family's black car on the orange disc
 # One geometry in units where the car is 62 wide (x -31..31) and 38 tall (y -19..19), y down, its middle at
 # (0, 0): the cabin on the body, the mirrors, the wheels, the windshield, the lamps, the grille and a seam of
 # the bumper cut out. Seen from the front.
@@ -396,7 +394,6 @@ def classic_car(r):
     return out
 
 
-# ---- the headers ----------------------------------------------------------------------------------------------
 HEAD = '/* Made by themes/tools/make_car_signs.py: made anew, not edited.'
 
 
@@ -425,7 +422,7 @@ def screen_part(out, scr):
     out.append('#define DIETER_CAR_X %d' % x0)
     out.append('#define DIETER_CAR_Y %d' % y0)
     mask_out(out, 'dieter_car', a[y0:y1, x0:x1])
-    # Classic's car on its USB screen's disc, from the disc's middle
+    # the Classic family's car on the disc, from the disc's middle
     r = (MCC.PHOTO if scr == 'photo' else MCC.VIDEO)['disc']['r']
     (ix, iy, ink), (lx, ly, lit) = classic_car(r)
     out.append('/* Classic\'s car on the disc of radius %d: its ink at CLASSIC_CAR_DX, _DY' % r)
@@ -513,7 +510,7 @@ def c5g_dark_part(out, tones, M5):
     out.append('};')
     out.append('static const struct c5g_look c5g_looks[2] = {')
     under, under_end = C5.UNDER, C5.hx('e7ebef')
-    # the lists' values' grey: the light look's, and Classic Dark's (CLASSIC5G_LOOK_DARK's)
+    # the lists' values' grey: the light look's, and Classic (5G)'s dark look's (CLASSIC5G_LOOK_DARK)
     for s, (u, ue, ground, ink, g) in (
             ('', (under, under_end, (255, 255, 255), (0, 0, 0), grey('666666'))),
             ('_dark', (MD.header_pixel(tuple(under)), MD.header_pixel(tuple(under_end)), MD.BG, MD.INK,

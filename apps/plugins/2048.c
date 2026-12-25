@@ -1086,7 +1086,7 @@ static enum plugin_status do_2048_menu(void)
 
 enum plugin_status plugin_start(const void* param)
 {
-    extras_lang_init(); /* its words: the language files' Extras section */
+    extras_lang_init();
     (void)param;
     load_hs();
     rb->lcd_setfont(WHAT_FONT);

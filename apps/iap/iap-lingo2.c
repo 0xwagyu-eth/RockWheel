@@ -109,7 +109,7 @@ void iap_handlepkt_mode2(const unsigned int len, const unsigned char *buf)
                 /* Play is a button like the others, with a tuner too: the
                  * radio screen pauses and resumes the radio on it
                  * (ACTION_FM_PLAY). Switching the tuner here as well, on
-                 * every repeat of a held press, undid that. */
+                 * every repeat of a held press, would undo that. */
                 if(buf[2] & 1)
                     btn |= BUTTON_RC_PLAY;
                 if(buf[2] & 2)

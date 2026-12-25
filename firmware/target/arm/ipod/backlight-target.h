@@ -57,6 +57,10 @@ void backlight_hw_brightness(int val);
 /* lcd-color_nano.c's: the panel on, and what's on it drawn again */
 void lcd_awake_redrawn(void);
 #endif
+#ifdef HAVE_LCD_PANEL_INFO
+/* ...and the interrupts of its frame signal, for the time it is lit */
+void lcd_refresh_watch(bool on);
+#endif
 
 #elif defined(IPOD_MINI) || defined(IPOD_MINI2G)
 

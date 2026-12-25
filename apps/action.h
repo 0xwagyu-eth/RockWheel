@@ -400,39 +400,34 @@ int get_custom_action(int context,int timeout,
                       const struct button_mapping* (*get_context_map)(int));
 /* use if one of the standard CONTEXT_ mappings will work (ALL the core should be using this! */
 int get_action(int context, int timeout);
-/* the tick of the last button's action, as of a step of the wheel */
+/* Returns the tick of the last button's action, as of a wheel step. */
 long action_last_tick(void);
-/* the action looked up for the last button get_action() took: kept through
-   timeouts and system events, which have none */
+/* Returns the action looked up for the last button get_action() took, kept
+   through timeouts and system events, which have none. */
 int action_last_action(void);
-/* the UI's thread waits in get_action() for a button: it draws nothing */
+/* True while the UI thread waits in get_action() for a button, drawing
+   nothing. */
 bool action_waiting(void);
-/* a screen whose wheel is the volume's, as Now Playing's is, until false:
-   the wheel's steps half as far, a step of the volume's hundred each, and a
-   remote's volume buttons its own while it's lit, as ACTION_SETTINGS_INC and
-   _DEC (with _INCREPEAT and _DECREPEAT), rather than the volume's */
+/* Marks a screen whose wheel is the volume, as Now Playing's is, until false:
+   its wheel steps are half as far, one of the volume's hundred each, and while
+   it is lit a remote's volume buttons give it ACTION_SETTINGS_INC and _DEC
+   (with _INCREPEAT and _DECREPEAT) rather than set the volume. */
 void action_volume_screen(bool on);
 
 /* call this if you need to check for ACTION_STD_CANCEL only (i.e user abort! */
 bool action_userabort(int timeout);
-/* action_userabort(TIMEOUT_NOBLOCK) for a long operation of the UI's own
-   that holds the list, a file or a search through it: a playlist's load or
-   insert, a database list's search, Shuffle Songs' pass. An event to be
-   acted on when the operation ends (event_waits_for_operation()), as USB or
-   the headphones' unplug, first in the queue is left there unread, and the
-   keys behind it with it, for the screen after the operation to answer:
-   false then. Menu pressed or released meanwhile doesn't stop the operation,
-   as the driver drops a press behind an unread event
-   (button_queue_post_press()) and its release isn't read; but true, the
-   operation stopped as by Menu, once a power-off or a reboot is queued or
-   the queue is half full. Any other event is read and answered as
-   action_userabort() does. */
+/* action_userabort(TIMEOUT_NOBLOCK) for a long UI operation that holds a
+   list, a file or a search through it, as a playlist's load. An event that
+   waits for the operation's end (event_waits_for_operation()), first in the
+   queue, is left unread with the keys behind it for the next screen: false,
+   and Menu can't stop it meanwhile (button_queue_post_press() drops it). True,
+   as by Menu, once a power-off or reboot is queued or the queue is half full.
+   Any other event is answered as action_userabort() does. */
 bool action_userabort_busy(void);
-/* get_action() as a long operation looks for Menu between its steps, as a
-   copy's progress does: its action given back, a system event's too, for it
-   to answer. As within action_userabort(), the screen isn't there: no
-   Control Center, no slide, and the work after USB and the list's preload
-   wait for its end */
+/* get_action() for a long operation that looks for Menu between its steps, as
+   a copy's progress does; system events come back too, for it to answer. As
+   within action_userabort(), the screen isn't there: no Control Center and no
+   slide, and the work after USB and the list's preload wait for its end. */
 int get_action_busy(int context, int timeout);
 
 /* no other code should need this apart from action.c */

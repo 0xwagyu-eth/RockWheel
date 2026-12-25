@@ -2724,7 +2724,7 @@ void III_overlap_z(mad_fixed_t overlap[18],
  * It's a Lee-style decomposition around two 9 point DCTs, as in ffmpeg's imdct36().
  * Only rounding sets it apart from III_imdct_l() and III_overlap().
  *
- * It's not in IRAM, as that seemed no faster on the PP5022.
+ * It's not in IRAM, which is no faster for it on the PP5022.
  *
  * A step of the decomposition has a factor of 1 / (2 * cos(..)), which the window
  * then undoes. It all works on Q27, for the bit of headroom that the sums need.

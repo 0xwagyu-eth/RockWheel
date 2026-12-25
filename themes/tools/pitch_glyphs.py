@@ -2,13 +2,14 @@
 # The pictures at the ends of Now Playing's speed view, which the themes draw as
 # their volume's (Pitch for music, the speed of a podcast or an audiobook): a
 # tortoise for slower in the small speaker's place and a hare for faster in
-# the large one's (the owner's V2 of three, 2026-11-30), and the mark under the
-# bar at Normal. Our own drawing. Their shapes are drawn here in units, facing
-# right, and reduced to a theme's height at SS samples a pixel's side, each
-# pixel's alpha its share of them; a theme whose speakers are lines (Neo) has
-# their outlines, a pixel wide, as its speakers have. Plain Python.
+# the large one's, and the mark under the bar at Normal. Our own drawing.
+# Their shapes are drawn here in units, facing right, and reduced to a theme's
+# height at SS samples a pixel's side, each pixel's alpha its share of them; a
+# theme whose speakers are lines (Neo) has their outlines, a pixel wide, as its
+# speakers have. Plain Python.
 #
-# make_pitch_glyphs.py writes them for Classic, Modern and Neo;
+# make_pitch_glyphs.py writes them for themes/iClassic-Square, Modern and Neo;
+# make_classic7g_theme.py draws Classic's from these shapes (pitch_pictures());
 # make_dieter_theme.py draws Dieter's with its own pictures.
 
 SS = 16

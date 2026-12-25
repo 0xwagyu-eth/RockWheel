@@ -30,6 +30,7 @@
 #include "pcf50605.h"
 #include "pcf5060x.h"
 #include "timer.h"
+#include "usb.h"
 #include "pcm.h"
 #include "pcm-internal.h"
 #include "dac_standby.h"
@@ -113,8 +114,9 @@ int sleep32_iram(struct sleep32_io *io);
    off asleep (lcd_sleep()) */
 #define SCREEN_ON() (!lcd_switched_off())
 /* GPIO0's (ports A-D) is on for USB's and FireWire's detects
-   (usb-fw-pp502x.c), and irq_handler() serves only theirs there: the pins
-   here are all GPIO0's, which this leaves on */
+   (usb-fw-pp502x.c), and irq_handler() serves only theirs there and the
+   panel's, off with the light (lcd_refresh_watch()): the pins here are all
+   GPIO0's, which this leaves on */
 #define HI_INT_OURS 0
 #else
 #error the pins of this iPod
@@ -140,7 +142,8 @@ static int sleep32_why(bool hold)
 {
     if (cpu_frequency != CPUFREQ_DEFAULT || get_cpu_boost_counter() != 0)
         return SLEEP32_WHY_CLOCK;
-    if (power_input_status() != POWER_INPUT_NONE)
+    /* until an unplug is handled USB's controller is still on */
+    if (power_input_status() != POWER_INPUT_NONE || usb_inserted())
         return SLEEP32_WHY_POWER;
     if (ide_powered())
         return SLEEP32_WHY_DISK;
@@ -286,9 +289,8 @@ int sleep32_sleep(struct sleep32 *s)
     s->mv_before = battery_mv_now();
     const bool rtc_before = rtc_seconds(&s->rtc_before);
     /* The PMU's line let go: INT1-INT3 read, which clears them; then its
-       alarm. The masks stay as Apple's firmware left them, the alarm
-       unmasked and the second's tick masked; other events it left unmasked
-       wake it as they wake Apple's sleep */
+       alarm. The masks stay as Apple's firmware left them (the alarm
+       unmasked, the second's masked): the rest wake it as they wake Apple's */
     unsigned char masks[3], ints[3];
     if (!rtc_before
         || pcf50605_read_multiple(PCF5060X_INT1M, masks, sizeof(masks)) != 0
@@ -391,13 +393,10 @@ int sleep32_sleep(struct sleep32 *s)
 #endif
     if (hi_added)
         CPU_HI_INT_DIS = hi_added;
-    /* the wheel's lines go low as Hold switching on turns its controller
-       off: theirs is the wheel's wake only with Hold still off, and its use
-       only with Hold off still at the power thread's next step, as Hold's
-       pin may change after them (powermgmt.c). The press its lost packet
-       gave asked for, or the next packet put in its place, before that
-       packet's interrupt; the lines' own interrupts are off again, and the
-       query is in SDRAM, out of its self-refresh now */
+    /* Hold switching on turns the wheel's controller off, its lines low: a
+       wake by the wheel only with Hold still off (powermgmt.c checks again).
+       The lost packet's press is asked for before its interrupt, now that the
+       lines' interrupts are off and SDRAM is out of self-refresh */
     const bool by_wheel = rc == 0 && wheel_int && !button_hold();
     if (by_wheel)
         button_wheel_woke(&s->press);

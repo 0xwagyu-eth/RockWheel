@@ -4,12 +4,12 @@
 #
 #     themes/tools/make_brightness_suns.py > apps/gui/brightness_glyphs.h
 #
-# Plain Python. As the 2.2.0 mockups drew them (sheet 5 v2, after a stock nano 2G's
-# Brightness screen): a small sun filled at the dark end, a large one a ring with rays
-# at the bright end, eight rays each. Drawn at eight times the size, each pixel as much
-# ink as the sun covers of it, in the alpha an anti-aliased font's glyphs have (0 all
-# ink, 15 none, two pixels a byte, the first in the low half); the firmware gives them
-# their colour. The Video's 15 and 23 px, the iPod photo's 11 and 15 px.
+# Plain Python. After a stock nano 2G's Brightness screen: a small sun filled at the dark
+# end, a large one a ring with rays at the bright end, eight rays each. Drawn at eight
+# times the size, each pixel as much ink as the sun covers of it, in the alpha an
+# anti-aliased font's glyphs have (0 all ink, 15 none, two pixels a byte, the first in
+# the low half); the firmware gives them their colour. The Video's 15 and 23 px, the
+# iPod photo's 11 and 15 px.
 import math
 
 SCALE = 8

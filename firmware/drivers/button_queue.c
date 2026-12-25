@@ -232,14 +232,10 @@ bool button_queue_try_post(long button, int data)
 
 /* A new press: posted, behind them, if all the queue holds is wake-ups and
    there is room; otherwise dropped, as button_queue_try_post() drops it, so
-   that presses don't pile up behind a busy screen: any press, release,
-   repeat, step of the wheel or system event still unread keeps it out.
-   A wake-up is a BUTTON_NONE, posted only to have the screen's get_action()
-   return at once, so that it does now what the poster left for it: the
-   status bar's update at a change of track, a cover come for Now Playing,
-   the EQ's makeup. Each stays in its place and is read before the press, so
-   a press loses none of them; a press that came with a change of track used
-   to be lost to them instead */
+   that presses don't pile up behind a busy screen. A wake-up is a
+   BUTTON_NONE that only makes the screen's get_action() return at once, for
+   what its poster left (the status bar at a change of track, a cover for Now
+   Playing, the EQ's makeup); each stays in its place, read before the press */
 bool button_queue_post_press(long button, intptr_t data)
 {
     note_input(button);

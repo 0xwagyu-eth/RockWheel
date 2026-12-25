@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 # The reference for tests/lines: library_playlists.c and on_the_go.c as they
 # were at BASE, taken out of git verbatim; and BASE's headers of theirs that
-# the tree's have changed, which their own folder's give them first. BASE was
-# 1be9ae95b6, each read of a playlist with a loop of its own, for the proof
-# of the line reader that replaced them (4c54eb9f2b); it is now 73831a8bd9,
-# the base the integration of 2.3 started from, whose readers read through
-# line_reader.c too. Run from anywhere in the repository:
+# the tree's have changed, which their own folder's give them first. BASE's
+# readers read through line_reader.c too. Run from anywhere in the
+# repository:
 #
 #   python3 -I tests/lines/make_ref.py          writes tests/lines/ref/
 #   python3 -I tests/lines/make_ref.py --check  compares ref/ with BASE

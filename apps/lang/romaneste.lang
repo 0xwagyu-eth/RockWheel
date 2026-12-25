@@ -10189,7 +10189,7 @@
 </phrase>
 <phrase>
   id: LANG_SPEED
-  desc: timestretch speed
+  desc: timestretch speed; and in Now Playing's menu while a podcast or an audiobook plays, the row of its speed, with its value, as Normal or 1.5×, beside it: short
   user: core
   <source>
     *: "Speed"
@@ -19282,7 +19282,7 @@
 </phrase>
 <phrase>
   id: LANG_SORT_BY
-  desc: the row of the menu a held Select opens in Music > Albums, Songs, an artist's albums, their All Songs, Podcasts and Playlists, which Select switches to the list's next order; its value, as Year or Name, shows at the right end as a setting's does
+  desc: the row of the menu a held Select opens in Music > Albums, Songs, an artist's albums, their All Songs, Podcasts and Playlists, and of Cover Flow's menu, which Select switches to the list's next order; its value, as Year or Name, shows at the right end as a setting's does
   user: core
   <source>
     *: "Sort By"
@@ -19296,7 +19296,7 @@
 </phrase>
 <phrase>
   id: LANG_SORT_YEAR
-  desc: Music > Albums, Sort By: by the year the albums came out, the oldest first
+  desc: Music > Albums and Cover Flow's menu, Sort By: by the year the albums came out, the oldest first
   user: core
   <source>
     *: "Year"
@@ -19310,7 +19310,7 @@
 </phrase>
 <phrase>
   id: LANG_SORT_NAME
-  desc: Music > Albums, Sort By: by the albums' names, A to Z
+  desc: Music > Albums and Cover Flow's menu, Sort By: by the albums' names, A to Z
   user: core
   <source>
     *: "Name"
@@ -25570,13 +25570,13 @@
 </phrase>
 <phrase>
   id: LANG_REBUILD_COVERS_RETURN
-  desc: the first line of Rebuild Synced Covers' screen when it is selected again before a sync, above LANG_REBUILD_COVERS_PUT_BACK: as the first sentence of LANG_REBUILD_COVERS_ABOUT, at the next sync the computer writes every cover again
+  desc: the first line of Rebuild Synced Covers' screen when it is selected again before a sync, above LANG_REBUILD_COVERS_PUT_BACK: the rebuild asked for before it is waiting for that sync already
   user: core
   <source>
-    *: "Your computer will make every cover again at the next sync."
+    *: "Rebuild is already waiting for the next sync."
   </source>
   <dest>
-    *: "Computerul va face din nou toate copertele la următoarea sincronizare."
+    *: "Copertele noi așteaptă deja următoarea sincronizare."
   </dest>
   <voice>
     *: ""
@@ -26070,7 +26070,7 @@
 </phrase>
 <phrase>
   id: LANG_SETTINGS_STEREO
-  desc: a folder of Settings, in its Music section after Sound Check, and the title of its screen: Stereo Crossfeed, Crossfeed Delay, Surround, Analog Effect and Balance. The language's word for effects as a player's sound settings name them, the same as in LANG_EFFECTS_IN_CAR; short, a row's name
+  desc: a folder of Settings, in its Music section after Sound Check, and the title of its screen: Stereo Crossfeed, Crossfeed Delay, Surround, Analog Effect, Mono Audio and Balance. The language's word for effects as a player's sound settings name them, the same as in LANG_EFFECTS_IN_CAR; short, a row's name
   user: core
   <source>
     *: "Effects"
@@ -29121,6 +29121,34 @@
   </source>
   <dest>
     *: "Creează aici"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_MONO_AUDIO
+  desc: in Settings > Effects, after Analog Effect, On or Off beside it: both channels mixed into one, the same in each ear, as an iPhone's Mono Audio in its accessibility settings; short, to fit beside On or Off
+  user: core
+  <source>
+    *: "Mono Audio"
+  </source>
+  <dest>
+    *: "Audio mono"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HINT_MONO_AUDIO
+  desc: the hint in the band under Settings > Effects while Mono Audio is selected, in three lines at most: what the user gets from it
+  user: core
+  <source>
+    *: "Plays both channels in each ear, for listening with one earphone."
+  </source>
+  <dest>
+    *: "Ambele canale se aud în fiecare ureche, pentru ascultare cu o singură cască."
   </dest>
   <voice>
     *: ""

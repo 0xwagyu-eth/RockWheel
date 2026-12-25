@@ -256,7 +256,7 @@ void radio_load_presets(const char *filename)
     char *filepreset = presets->filepreset;
     presets_file(filepreset, filename);
 
-    /* the browser's, inside the default folder, from now on */
+    /* the browser's, inside the default folder, from then on */
     if (filename[0] == '/' && strcasestr(filepreset, FMPRESET_PATH))
         set_file(filepreset, global_settings.fmr_file);
 

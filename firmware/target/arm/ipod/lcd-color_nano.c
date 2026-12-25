@@ -61,6 +61,10 @@
 #define LCD_TYPE13_ENTRY_MODE           0x03
 #define LCD_TYPE13_ENTRY_ROWS           0x0018
 #define LCD_TYPE13_ENTRY_COLUMNS        0x0230
+/* LCD2_TIMING while an update's columns are sent, as Apple's 1.2.1 sets it
+   (osos 0x1a0688), for lcd_type 0 and 2 and for 1 and 3 */
+#define LCD_TYPE0_TIMING                0x00060300
+#define LCD_TYPE13_TIMING               0x00030110
 #endif
 
 /*** globals ***/
@@ -89,6 +93,45 @@ static struct corelock lcd_cl SHAREDBSS_ATTR;
    lcd_shutdown()'s from the thread that powers off; the CPU's threads
    only */
 static struct mutex lcd_switch_mtx;
+
+#ifdef HAVE_LCD_PANEL_INFO
+/* the time to send a whole screen, since boot, at CPUFREQ_MAX and
+   CPUFREQ_NORMAL, for health.log; under lcd_cl */
+static struct
+{
+    uint64_t us;
+    unsigned long count;
+    unsigned long longest_us;
+    unsigned long last_us;
+} lcd_whole[2] SHAREDBSS_ATTR;
+
+/* The panel's refresh by the edges of GPIO A0, its frame signal: seen on a type
+   0. Apple's driver of it drives type 2 too. On types 1 and 3 nobody has seen
+   A0: there lcd_await_refresh() relies on its period alone. Set by
+   lcd_refresh_int(), with the updates timed by it; the CPU's only */
+#define REFRESH_PIN     0x01
+#define REFRESH_MIN_US  9500
+#define REFRESH_MAX_US  19000
+#define REFRESH_STEADY  4   /* periods alike, in a row, before it's used */
+#define REFRESH_FAST    100 /* rises too close to be one, before A0 is left */
+static struct
+{
+    unsigned long rise;   /* the last one, by USEC_TIMER */
+    unsigned long period; /* the time to it from the one before */
+    unsigned long high;   /* how long A0 stays high */
+    int steady;
+    int fast;
+    unsigned long in_time, waited, longest_wait, untimed;
+} lcd_refresh;
+
+/* Interrupts off, or GPIO0's not enabled yet: one pending, which irq_handler()
+   serves no more, would come back for ever */
+static void lcd_refresh_int_off(void)
+{
+    GPIO_CLEAR_BITWISE(GPIOA_INT_EN, REFRESH_PIN);
+    GPIOA_INT_CLR = REFRESH_PIN;
+}
+#endif
 
 #if NUM_CORES > 1 && !defined(BOOTLOADER)
 /* With interrupts off, as panicf, UIE and the HANG screen draw (on the CPU),
@@ -142,10 +185,30 @@ static inline void lcd_unlock(void)
 }
 #endif /* HAVE_LCD_SLEEP */
 
+#if CONFIG_LCD == LCD_IPODCOLOR
+/* The LCD bus as the flash's loader set it. The timing is put back after each
+   update's columns, for the video's rows, the panel's power sequences and a
+   firmware started from this one. Uncached, as either core reads it. */
+static struct
+{
+    unsigned long timing; /* LCD2_TIMING */
+    unsigned long config; /* LCD2_CONFIG */
+    unsigned long clock;  /* CLCD_CLOCK_SRC */
+} lcd_bus SHAREDBSS_ATTR;
+#endif
+
 static inline void lcd_wait_write(void)
 {
     while (LCD2_PORT & LCD2_BUSY_MASK);
 }
+
+#if CONFIG_LCD == LCD_IPODCOLOR
+static void lcd_set_timing(unsigned long timing)
+{
+    lcd_wait_write(); /* the bytes before it need the old timing */
+    LCD2_TIMING = timing;
+}
+#endif
 
 static void lcd_cmd_data(unsigned cmd, unsigned data)
 {
@@ -380,6 +443,15 @@ void lcd_init_device(void)
     mutex_init(&lcd_switch_mtx);
 #endif
 #if CONFIG_LCD == LCD_IPODCOLOR
+#ifdef HAVE_LCD_PANEL_INFO
+    /* left pending by a firmware that started this one by ROLO; usb_init()
+       enables GPIO0's before the light comes on */
+    lcd_refresh_int_off();
+#endif
+    lcd_bus.timing = LCD2_TIMING;
+    lcd_bus.config = LCD2_CONFIG;
+    lcd_bus.clock = CLCD_CLOCK_SRC;
+
     if (IPOD_HW_REVISION == 0x60000) {
         lcd_type = 0;
     } else {
@@ -405,6 +477,77 @@ void lcd_get_panel_info(struct lcd_panel_info *info)
 {
     info->type = lcd_type;
     info->hw_revision = IPOD_HW_REVISION;
+    info->bus_timing = lcd_bus.timing;
+    info->bus_config = lcd_bus.config;
+    info->bus_clock = lcd_bus.clock;
+
+    lcd_lock();
+    for (int i = 0; i < 2; i++)
+    {
+        const unsigned long count = lcd_whole[i].count;
+        info->whole[i].count = count;
+        info->whole[i].average_us = count ? lcd_whole[i].us / count : 0;
+        info->whole[i].longest_us = lcd_whole[i].longest_us;
+    }
+    info->refresh_steady = lcd_refresh.steady >= REFRESH_STEADY;
+    info->refresh_us = lcd_refresh.period;
+    info->refresh_high_us = lcd_refresh.high;
+    info->in_time = lcd_refresh.in_time;
+    info->waited = lcd_refresh.waited;
+    info->longest_wait_us = lcd_refresh.longest_wait;
+    info->untimed = lcd_refresh.untimed;
+    lcd_unlock();
+}
+
+/* A0's interrupt, level-triggered, at each of its edges */
+void lcd_refresh_int(void)
+{
+    const unsigned long now = USEC_TIMER;
+    const unsigned long period = now - lcd_refresh.rise;
+    const bool rose = GPIOA_INT_LEV & REFRESH_PIN; /* the level waited for */
+    const bool high = GPIOA_INPUT_VAL & REFRESH_PIN;
+
+    GPIO_WRITE_BITWISE(GPIOA_INT_LEV, high ? 0 : REFRESH_PIN, REFRESH_PIN);
+    GPIOA_INT_CLR = REFRESH_PIN;
+
+    if (!rose)
+        lcd_refresh.high = period;
+    else if (!high) /* a pulse over already */
+        lcd_refresh.high = 0;
+    if (!rose && !high)
+        return;
+
+    const unsigned long change = period > lcd_refresh.period
+                                     ? period - lcd_refresh.period
+                                     : lcd_refresh.period - period;
+    if (period < REFRESH_MIN_US || period > REFRESH_MAX_US ||
+        change > period / 16)
+        lcd_refresh.steady = 0;
+    else if (++lcd_refresh.steady >= REFRESH_STEADY)
+        lcd_refresh.fast = 0;
+
+    if (period < REFRESH_MIN_US / 8 && ++lcd_refresh.fast > REFRESH_FAST)
+        lcd_refresh_int_off();
+
+    lcd_refresh.rise = now;
+    lcd_refresh.period = period;
+}
+
+/* With the light, from its thread or a crash screen */
+void lcd_refresh_watch(bool on)
+{
+    const int oldlevel = disable_irq_save();
+    lcd_refresh_int_off();
+    restore_irq(oldlevel);
+    if (!on)
+        return;
+
+    lcd_refresh.steady = 0;
+    lcd_refresh.fast = 0;
+    GPIO_SET_BITWISE(GPIOA_INT_LEV, REFRESH_PIN);
+    GPIOA_INT_CLR = REFRESH_PIN;
+    /* GPIO0's in CPU_HI_INT_EN are on for USB's detect (usb-fw-pp502x.c) */
+    GPIO_SET_BITWISE(GPIOA_INT_EN, REFRESH_PIN);
 }
 #endif
 
@@ -602,7 +745,7 @@ static inline unsigned long tint_pair(unsigned long p, unsigned long green,
 }
 
 /* lcd_write_line() warmed by tint. Its arithmetic goes on while the FIFO
-   empties: the bus takes about 50 cycles a word (LCD_BUS_CYCLES_PX) */
+   empties */
 static void lcd_write_line_tint(int count, unsigned long *src,
                                 unsigned int tint)
 {
@@ -616,8 +759,8 @@ static void lcd_write_line_tint(int count, unsigned long *src,
     } while (count > 0);
 }
 
-/* lcd_write_line(), warmed if tint: lcd_tint as read for the rectangle.
-   Inlined: a test and a branch more than before, untinted */
+/* lcd_write_line(), warmed if tint (lcd_tint as read for the rectangle).
+   Inlined, so that the untinted path costs only a test and a branch. */
 static FORCE_INLINE void write_line(int count, unsigned long *src,
                                     unsigned int tint)
 {
@@ -688,8 +831,9 @@ static NO_INLINE void lcd_write_column_tint(const fb_data *src, int pairs,
 }
 #endif
 
-/* The panel's region for a rectangle sent column by column, in the order the
-   panel refreshes them (LCD_TYPE0_ENTRY_COLUMNS, LCD_TYPE13_ENTRY_COLUMNS) */
+/* Sets the panel's region for a rectangle sent column by column and the bus's
+   timing for it: what Apple's 1.2.1 sends before an update's pixels, in the
+   same order (osos 0x1a0d20) */
 static void lcd_columns_region(int x, int y, int width, int height)
 {
     /* the panel's address of our rightmost column, the first */
@@ -697,12 +841,14 @@ static void lcd_columns_region(int x, int y, int width, int height)
 
     if ((lcd_type&1) == 0) {
         lcd_cmd_data(LCD_TYPE0_ENTRY_MODE, LCD_TYPE0_ENTRY_COLUMNS);
+        lcd_set_timing(LCD_TYPE0_TIMING);
         lcd_cmd_data(0x12, y);                             /* start vert */
         lcd_cmd_data(0x13, v0);                            /* start horiz */
         lcd_cmd_data(0x15, y + height - 1);                /* end vert */
         lcd_cmd_data(0x16, (LCD_WIDTH - 1) - x);           /* end horiz */
     } else {
         lcd_cmd_data(LCD_TYPE13_ENTRY_MODE, LCD_TYPE13_ENTRY_COLUMNS);
+        lcd_set_timing(LCD_TYPE13_TIMING);
         lcd_cmd_data(LCD_CNTL_HORIZ_RAM_ADDR_POS, ((y + height - 1) << 8) | y);
         lcd_cmd_data(LCD_CNTL_VERT_RAM_ADDR_POS,
                      (((LCD_WIDTH - 1) - x) << 8) | v0);
@@ -714,37 +860,106 @@ static void lcd_columns_region(int x, int y, int width, int height)
     }
 }
 
-/* The panel's frame time. A write that crosses the screen as fast as the
-   refresh does can't meet it, wherever each starts, so each column gets
-   1/LCD_WIDTH of a frame. Faster or slower, the two would meet in about
-   |1 - write/frame| of whole-screen updates, fewer of narrower ones, and
-   that frame would show the picture cut along a column. On the iPod Photo
-   M9829 the refresh is 60 Hz: 16.667 ms per screen showed no tearing,
-   16.0 and 16.333 a rare cut, 15 and 17 more */
-#define LCD_FRAME_US        16667
-/* Paced from this height: text lines, 12 px and up in the 220x176 themes,
-   and list rows, 22 and up, are. Thinner bars aren't: Updating Library's,
-   6 px, Modern's and Neo's, 9 and 11. From one of their steps to the next
-   only a bar's end changes, so a cut through it can't show */
-#define LCD_PACE_HEIGHT     12
-/* The LCD bus runs at the CPU's clock, a pixel in about 25 of its cycles:
-   a screen takes 12 ms at 80 MHz, 31 at 30 */
-#define LCD_BUS_CYCLES_PX   26
-
-/* Every lcd_type: the rectangle column by column, in the order the panel
-   refreshes them, at the pace above, tuned on a type 0 panel */
-static void lcd_update_rect_columns(int x, int y, int width, int height)
+#ifdef HAVE_LCD_PANEL_INFO
+static void lcd_count_whole(unsigned long us)
 {
-    /* paced where a cut could be seen: not in a bar, nor with the backlight
-       off, unless boosted for a whole screen, as for a button's redraw, which
-       may come before the backlight thread lights the screen */
-    bool pace = height >= LCD_PACE_HEIGHT;
-#if defined(HAVE_BACKLIGHT) && !defined(BOOTLOADER)
-    if (pace && !is_backlight_on(true))
-        pace = cpu_frequency == CPUFREQ_MAX &&
-               width == LCD_WIDTH && height == LCD_HEIGHT;
+    int i;
+    if (cpu_frequency == CPUFREQ_MAX)
+        i = 0;
+    else if (cpu_frequency == CPUFREQ_NORMAL)
+        i = 1;
+    else
+        return;
+
+    lcd_whole[i].us += us;
+    lcd_whole[i].count++;
+    lcd_whole[i].last_us = us;
+    if (us > lcd_whole[i].longest_us)
+        lcd_whole[i].longest_us = us;
+}
+
+/* Waits until the refresh can't meet the rectangle's write. Both go the same
+   way, the write in less time (sent) than the refresh takes over the same
+   columns (shown): so begun from shown - sent after the refresh of its first
+   column up to the next one. The margins are for what isn't known: where A0's
+   edge falls against the panel's first line, and how late it was seen.
+   On types 1 and 3 that edge may fall anywhere in the frame. There the write
+   goes at the refresh's own pace and can't meet it unless both begin at once,
+   which is avoided with the edge taken as on type 0 (and as the HD66789R's
+   datasheet has its FLM). Returns the time for each column at that pace, in
+   1/16 us; 0 for as fast as the bus takes them. */
+#define REFRESH_AFTER_US  2000
+#define REFRESH_BEFORE_US 1000
+#define LCD_WHOLE_US      11700 /* a type 0's at CPUFREQ_MAX, before the first */
+/* a refresh's lines, the blank ones too, as R01 and R08 set them */
+#define LCD_TYPE1_LINES   (224 + 8)
+#define LCD_TYPE3_LINES   (224 + 6)
+
+static unsigned long lcd_await_refresh(int x, int width, int height)
+{
+    const bool paced = lcd_type & 1;
+    const int lines = !paced ? LCD_WIDTH :
+                      lcd_type == 1 ? LCD_TYPE1_LINES : LCD_TYPE3_LINES;
+    const int oldlevel = disable_irq_save();
+    const unsigned long now = USEC_TIMER;
+    const unsigned long age = now - lcd_refresh.rise;
+    const long period = lcd_refresh.period;
+    const long high = lcd_refresh.high;
+    const bool steady = lcd_refresh.steady >= REFRESH_STEADY;
+    restore_irq(oldlevel);
+
+    if (!steady || age > 5 * REFRESH_MAX_US || cpu_frequency != CPUFREQ_MAX)
+    {
+        lcd_refresh.untimed++;
+        return 0;
+    }
+
+    const long whole = lcd_whole[0].last_us ? lcd_whole[0].last_us
+                                            : LCD_WHOLE_US;
+    const long shown = period * width / lines;
+    const long sent = paced ? shown
+                            : whole * width / LCD_WIDTH * height / LCD_HEIGHT;
+    const long first = MAX(shown - sent, 0) + REFRESH_AFTER_US;
+    const long last = period - MAX(sent - shown, 0) - REFRESH_BEFORE_US;
+    if (last - first < period / 3) /* flat and wide: the wait would be long */
+    {
+        lcd_refresh.untimed++;
+        return 0;
+    }
+
+    const unsigned long slot = paced ? (period << 4) / lines : 0;
+    /* since the refresh of the first column, the right one; a frame taken to
+       begin with the shorter of A0's two levels */
+    long since = age - (high > period / 2 ? high : 0)
+                     - period * (LCD_WIDTH - x - width) / lines;
+    since = (since + 2 * period) % period;
+    if (since >= first && since <= last)
+    {
+        lcd_refresh.in_time++;
+        return slot;
+    }
+
+    unsigned long wait = first - since + (since > last ? period : 0);
+    if (paced)
+        /* not up to first: were the edge elsewhere and the refresh due just
+           then, each of these would be cut */
+        wait = REFRESH_AFTER_US + REFRESH_BEFORE_US;
+    while (USEC_TIMER - now < wait);
+    lcd_refresh.waited++;
+    if (wait > lcd_refresh.longest_wait)
+        lcd_refresh.longest_wait = wait;
+    return slot;
+}
 #endif
 
+/* Sends the rectangle column by column, in the order the panel refreshes them,
+   as Apple's firmware does. Unlike Apple's, with the light on, one from half
+   the screen's height up is timed not to meet the refresh, as the columns on
+   either side of the meeting would show a refresh apart: on types 0 and 2 by
+   when it begins, unless too flat for its width, on types 1 and 3 by its pace
+   (lcd_await_refresh()). */
+static void lcd_update_rect_columns(int x, int y, int width, int height)
+{
     if (lcd_type & 1) {
         /* the high speed write mode's groups of 4 down each column, from a
            multiple of 4, and 8 at least: at the bottom edge, from 168 */
@@ -760,19 +975,22 @@ static void lcd_update_rect_columns(int x, int y, int width, int height)
         height = (height + 1) & ~1;
     }
 
-    /* a column's slot, in 1/16 us */
-    const unsigned long step = (LCD_FRAME_US << 4) / LCD_WIDTH;
-
 #if defined(HAVE_ADJUSTABLE_CPU_FREQ) && !defined(BOOTLOADER)
-    /* boosted if its columns don't fit their slots at this clock, as a
-       whole screen's don't at 30 MHz. Not with interrupts off (a panic's
-       screen); nor on the COP, by choice: nothing there needs the pace */
-    const bool boost = pace && cpu_frequency != CPUFREQ_MAX &&
-                       irq_enabled() && CURRENT_CORE == CPU &&
-                       (unsigned long)height * (LCD_BUS_CYCLES_PX << 4) >
-                       step * (cpu_frequency / 1000000);
+    /* The bus runs at the CPU's clock, and at 30 MHz a whole screen takes
+       longer than a refresh. So boosted if a column would take longer at this
+       clock than a full one at 80 MHz, the clock Apple's firmware keeps. Not
+       with the light or interrupts off (a panic's screen), nor on the COP. */
+    const bool lit = irq_enabled() && CURRENT_CORE == CPU &&
+                     is_backlight_on(true);
+    const bool boost = lit && cpu_frequency != CPUFREQ_MAX &&
+                       height * (CPUFREQ_MAX / 1000000) >
+                       LCD_HEIGHT * (cpu_frequency / 1000000);
     if (boost)
         cpu_boost(true);
+#ifdef HAVE_LCD_PANEL_INFO
+    const unsigned long slot = lit && height >= LCD_HEIGHT / 2
+                                   ? lcd_await_refresh(x, width, height) : 0;
+#endif
 #endif
 
     lcd_columns_region(x, y, width, height);
@@ -783,7 +1001,11 @@ static void lcd_update_rect_columns(int x, int y, int width, int height)
 #ifdef HAVE_LCD_TINT
     const unsigned int tint = lcd_tint;
 #endif
-    unsigned long slot = USEC_TIMER << 4;
+#ifdef HAVE_LCD_PANEL_INFO
+    const bool whole = width == LCD_WIDTH && height == LCD_HEIGHT;
+    const unsigned long start = USEC_TIMER;
+    unsigned long due = start << 4;
+#endif
 
     while (width > 0) {
         int c, columns = width;
@@ -804,10 +1026,12 @@ static void lcd_update_rect_columns(int x, int y, int width, int height)
 #endif
             lcd_write_column(column, height / 2);
 
-            /* to the next column's slot, if there's one */
-            slot += step;
-            if (pace && (c < columns - 1 || width > columns))
-                while ((long)(slot - (USEC_TIMER << 4)) > 0);
+#ifdef HAVE_LCD_PANEL_INFO
+            if (slot) { /* one behind its time doesn't wait */
+                due += slot;
+                while ((long)(due - (USEC_TIMER << 4)) > 0);
+            }
+#endif
         }
 
         /* transfer of the block finished */
@@ -817,9 +1041,14 @@ static void lcd_update_rect_columns(int x, int y, int width, int height)
         width -= columns;
     }
 
-    /* back in the row order, for a firmware started from this one without a
-       reset (ROLO after a USB copy, the bootloader's jump): no earlier
-       firmware sets R03 on these panels, and their rows need it */
+#ifdef HAVE_LCD_PANEL_INFO
+    if (whole)
+        lcd_count_whole(USEC_TIMER - start);
+#endif
+
+    /* the loader's timing and the row order again, also for a firmware started
+       from this one without a reset: older ones set neither but need both */
+    lcd_set_timing(lcd_bus.timing);
     if (lcd_type & 1)
         lcd_cmd_data(LCD_TYPE13_ENTRY_MODE, LCD_TYPE13_ENTRY_ROWS);
 
@@ -1002,9 +1231,14 @@ void lcd_awake_crash(void)
 /* ROLO's (rolo.c), interrupts off, just before the jump: lcd_init_device()
    sends types 1 and 3 nothing, as the flash's loader sets them up, so the
    started firmware needs them on. Powered on as for the HANG screen, also
-   from a sequence stopped midway; no light, no picture */
+   from a sequence stopped midway; no light, no picture. A0's interrupt goes
+   off on every type: pending over the jump, it would hang a firmware that
+   doesn't know it */
 void lcd_awake_rolo(void)
 {
+#ifdef HAVE_LCD_PANEL_INFO
+    lcd_refresh_int_off();
+#endif
     if (!(lcd_type & 1) || !lcd_off)
         return;
     lcd_lock();
@@ -1072,12 +1306,12 @@ void lcd_awake(void)
     send_event(LCD_EVENT_ACTIVATION, NULL);
 }
 
-/* As the light comes on (backlight-4g_color.c): the panel on, if it was off,
-   and the light kept back until the screens that stopped drawing while it
-   was off (lcd_active()) have drawn again, the status bar's clock first:
-   their first update and those right after it, LCD_REDRAW_TICKS at most.
-   Lit at once, the picture of the moment the panel went off showed, a night's
-   old clock. From the backlight thread, which sleeps meanwhile. */
+/* As the light comes on (backlight-4g_color.c): powers the panel on if it was
+   off and holds the light back until the screens that stopped drawing while
+   it was off (lcd_active()) have drawn again, the status bar's clock first,
+   for LCD_REDRAW_TICKS at most; lit at once, the panel would show the picture
+   from when it went off, a night-old clock. From the backlight thread, which
+   sleeps meanwhile. */
 #define LCD_REDRAW_TICKS (HZ / 5)
 
 void lcd_awake_redrawn(void)

@@ -186,8 +186,7 @@
 #endif
 /* each sleep's battery in health.log, at its start, each hour of it on
    battery and at its end, its time at 32 kHz and what woke it there, kept
-   in memory until USB or a power-off writes it: what a sleep takes, as
-   measured (powermgmt.c, health_log.c) */
+   in memory until USB or a power-off writes it (powermgmt.c, health_log.c) */
 #define HAVE_SLEEP_LOG
 #endif
 
@@ -233,11 +232,7 @@
    none, in mA: asleep, awake dark (playing), lit, and added at 216 MHz.
    About 0.85 of the currents estimated: 15 asleep, from a night's sleep
    log (12 to 18), 20 dark (CURRENT_NORMAL's 18), 45 lit (the light's 23
-   besides) and the boost's 45. With Battery Capacity set to the battery's,
-   a part of the load's sag is left in rather than a level read high; left
-   at the default under a large replacement, the resistance taken from it
-   is 1.5 to 2 times the battery's, and the level reads up to about 5 to 7 %
-   high in use (powermgmt.c, level_current(), level_r_mohm()). PROVISIONAL,
+   besides) and the boost's 45 (powermgmt.c, level_current()). PROVISIONAL,
    as the estimates are */
 #define LEVEL_COMP_SLEEP_MA 13
 #define LEVEL_COMP_DARK_MA  17
@@ -262,6 +257,7 @@
 #define CONFIG_I2C I2C_S5L8702
 
 #define HAVE_USB_CHARGING_ENABLE
+#define TARGET_USB_CHARGING_DEFAULT USB_CHARGING_FORCE
 
 /* The size of the flash ROM */
 #define FLASH_SIZE 0x100000
@@ -334,9 +330,66 @@
 #define HAVE_BOOTLOADER_USB_MODE
 #ifdef BOOTLOADER
 #define USBPOWER_BTN_IGNORE (~0)
+/* it only reads files, and has to fit in the NOR (bootloader.make) */
+#define FILES_READ_ONLY
 #endif
 
 #define USB_READ_BUFFER_SIZE (1024*24)
+
+#if !defined(SIMULATOR) && !defined(BOOTLOADER)
+/* USB as in Apple's firmware for the iPod classic (2.0.5). Without a switch
+   that part is as in the bootloader. */
+
+/* the controller is off the bus around its reset, and is reset once more at a
+   connection's end, before its clocks go off (usb-designware.c) */
+#define USB_DW_RESET_AT_EXIT
+
+/* a halt set or cleared cancels its endpoint's transfer, and an answer on a
+   halted endpoint starts once the computer clears it (usb-designware.c). A
+   cancelled transfer isn't answered, but the receive of the next command
+   starts again (usb_storage.c) */
+#define USB_HALT_HOLDS_TRANSFER
+
+/* the PHY's own values, written in Apple's order at its start, around the
+   controller's reset, once on the bus and at its stop (usb-s5l8702.c) */
+#define USB_DW_PHY_STEPS
+
+/* the FIFOs sized from the controller's own parameters (usb-designware.c) */
+#define USB_DW_FIFOS_FROM_HW
+
+/* a write is answered with its blocks still in memory, up to Apple's 6 MB of
+   them, and a thread writes them to the disk; unlike with Apple's, a write
+   that fails there fails the computer's next command (usb_storage.c) */
+#define USB_WRITE_BUFFER_SIZE (1024*32)
+#define USB_WRITE_BEHIND
+#define USB_WRITE_QUEUE_SIZE (1024*1024*6)
+
+/* a read is all off the disk before it is sent; one that goes on from the
+   last reads up to this much, for the next ones too (usb_storage.c) */
+#define USB_READ_AHEAD_SIZE (1024*512)
+
+/* while the bus is suspended the disk's endpoints and the PHY's clock are off
+   (usb-designware.c); after a second of it all the computer wrote goes to the
+   disk (usb.c) */
+#define USB_DW_SUSPEND
+
+/* a request that comes while a bus reset waits for the USB thread, busy with
+   the disk, is answered after the reset (usb_core.c) */
+#define USB_KEEP_SETUP_AT_RESET
+
+/* endpoint 0 receives only into the driver's buffer, so that a request that
+   comes in place of a data or status stage is found there (usb-designware.c) */
+#define USB_DW_EP0_OWN_BUFFER
+
+/* the data lines are measured before USB starts: an adapter that Apple's
+   firmware knows by them gets 500 mA at once, and USB isn't started for it
+   (usb.c, usb-s5l8702.c) */
+#define USB_LOOKS_FOR_ADAPTER
+
+/* the dips of USB's power and what the last plug met are kept for health.log
+   (usb.h). Needs USB_LOOKS_FOR_ADAPTER */
+#define USB_LOGS_PLUGS
+#endif
 
 /* Rockbox's own USB mode answers as Apple's firmware does, with its names,
    the FireWire GUID from this iPod's SysCfg as the serial number and a
@@ -400,9 +453,10 @@
 /* Six thread slots more than the 17. Made at boot: the main, backlight,
    storage, USB, scroll, power, database, audio, buffering, codec, playlist,
    serial iAP, PMU and Mikey threads, 14, and the dircache's while it builds.
+   At the first USB connection: the disk's writer (USB_WRITE_BEHIND).
    On demand: the album cover reader, Cover Flow's, a voice file's, the iAP
    worker once a car or dock over USB was used, a plugin left running: about
-   20 at most. A thread that can't be made costs playback, Cover Flow or the
+   21 at most. A thread that can't be made costs playback, Cover Flow or the
    cover's reader */
 #define TARGET_EXTRA_THREADS 6
 #endif

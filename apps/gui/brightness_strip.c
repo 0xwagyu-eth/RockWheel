@@ -49,7 +49,7 @@
 #if defined(UI_CLASSIC_7G) && defined(USB_IPOD_IDENTITY) \
     && defined(UI_CLASSIC_5G_POWER)
 #include "classic5g_power.h"
-/* Classic (7G)'s slider screen as stock 2.0.5's (slider_draw_7g()) */
+/* Classic's slider screen as stock 2.0.5's (slider_draw_7g()) */
 #define SLIDER_7G
 #endif
 
@@ -58,7 +58,7 @@ extern void lcd_alpha_bitmap_part(const unsigned char *src, int src_x,
                                   int width, int height);
 
 /* a bar's body: a taller bar has its reflection under it, as Classic's
-   (PB.bmp's rows 14-22) */
+   Bar Fill.bmp (rows 15-24, classic7g_art.py) */
 #define BODY_ROWS  14
 
 /* a toward b by pct; the parts signed, as b's may be the smaller */
@@ -83,8 +83,8 @@ static int bar_fill(int width)
            / MAX_BRIGHTNESS_SETTING;
 }
 
-/* a sun with its top at y, its colour from top to foot: Classic's the
-   speakers' greys, as its Now Playing's, another theme's its grey */
+/* a sun with its top at y, its colour from top to foot: the Classic family's
+   the speakers' greys, as its Now Playing's, another theme's its grey */
 static void draw_sun(const unsigned char *alpha, int size, int x, int y)
 {
     unsigned top, foot;
@@ -154,8 +154,8 @@ static fb_data art_pixel(unsigned c)
 
 /* Classic (5G)'s slider screen, as a stock 5G's (UI_METRIC_BRIGHTNESS_5G):
    no text, on the look's ground, white in the light one, Now Playing's bar
-   across the middle between the suns, filled to the brightness, in
-   Classic's colour if it has one. The pictures are runs of pixels at their
+   across the middle between the suns, filled to the brightness, in the
+   theme's accent if it shows one. The pictures are runs of pixels at their
    places on the screen, each look's its own, written into the frame buffer
    as they are, the same in every language */
 static void slider_draw_5g(struct viewport *vp)
@@ -179,7 +179,7 @@ static void slider_draw_5g(struct viewport *vp)
             p[i] = art_pixel(w[repeat ? 3 : 3 + i]);
         w += repeat ? 4 : 3 + n;
     }
-    /* the fill's tile, in Classic's colour as Now Playing's bar takes it */
+    /* the fill's tile, in the accent as Now Playing's bar takes it */
     fb_data tile[CLASSIC5G_BRIGHTNESS_ROWS][CLASSIC5G_BRIGHTNESS_TILE];
     const bool accent = ui_theme_accent_shown();
     for (int r = 0; r < CLASSIC5G_BRIGHTNESS_ROWS; r++)
@@ -208,9 +208,9 @@ static bool slider_7g(void)
     return global_settings.ui_theme == UI_THEME_CLASSIC;
 }
 
-/* Classic (7G)'s, as stock 2.0.5's, in the whole screen without the skin:
-   the dark title bar, the ground, the box with the moon, the track filled
-   to the brightness and the sun, the percentage under it (classic5g_power.c).
+/* Classic's, as stock 2.0.5's, in the whole screen without the skin: the
+   dark title bar, the ground, the box with the moon, the track filled to
+   the brightness and the sun, the percentage under it (classic5g_power.c).
    Whole, or the box and the percentage alone for a step, or the bar alone
    for a change of what it shows */
 enum { SLIDER_WHOLE, SLIDER_STEP, SLIDER_BAR };
@@ -249,9 +249,9 @@ static void slider_draw_7g(struct viewport *vp, int part)
 #endif
 
 /* The slider screen in its viewport under the status line, whole, laid
-   out as Volume Limit's (the owner, 2026-11-29; volume_limit.h): its text
-   over the row, the bar in Volume Limit's place filled to the brightness,
-   the suns at its speakers' places; Classic (5G)'s as a stock 5G's */
+   out as Volume Limit's (volume_limit.h): its text over the row, the bar in
+   Volume Limit's place filled to the brightness, the suns at its speakers'
+   places; Classic (5G)'s as a stock 5G's */
 static void slider_draw(struct viewport *vp)
 {
 #ifdef UI_CLASSIC_5G_BRIGHTNESS
@@ -321,7 +321,7 @@ bool brightness_slider_screen(void)
         menu_set_wide(true);
     push_current_activity(ACTIVITY_OPTIONSELECT);
     sb_set_persistent_title(str(LANG_BRIGHTNESS), Icon_NOICON, SCREEN_MAIN);
-    /* Classic (7G)'s draws its own title bar in the whole screen */
+    /* Classic's draws its own title bar in the whole screen */
     viewportmanager_theme_enable(SCREEN_MAIN, !own, &vp);
     /* the text centred and the bar left to right in every language, as
        Volume Limit's */

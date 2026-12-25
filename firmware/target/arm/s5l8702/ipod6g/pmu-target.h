@@ -49,7 +49,7 @@ enum pcf50635_reg_gpiostat {
 #define GPIO_EINT_PMU   0x7b
 
 /* LDOs - enumeration starts at 1 as pcf50635 DS does */
-#define LDO_UNK1        1   /* SoC voltage (USB+TBC section) */
+#define LDO_USB         1   /* SoC voltage (USB+TBC section) */
 #define LDO_UNK2        2   /* SoC voltage (I/O+TBC section) */
 #define LDO_LCD         3
 #define LDO_CODEC       4
@@ -100,7 +100,7 @@ bool pmu_is_hibernated(void);
 #endif
 
 void pmu_ldo_on_in_standby(unsigned int ldo, int onoff);
-void pmu_ldo_set_voltage(unsigned int ldo, unsigned char voltage);
+int pmu_ldo_set_voltage(unsigned int ldo, unsigned char voltage); /* 0: done */
 void pmu_ldo_power_on(unsigned int ldo);
 void pmu_ldo_power_off(unsigned int ldo);
 void pmu_set_wake_condition(unsigned char condition);

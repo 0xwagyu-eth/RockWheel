@@ -207,7 +207,7 @@ static void soon_run(void)
 void register_storage_idle_func_soon(void (*function)(void),
                                      bool (*wanted)(void))
 {
-    /* another one before it ran: at the idle, as before */
+    /* another one still waiting goes to the idle's list */
     if (soon.func && soon.func != function)
         register_storage_idle_func(soon.func);
     soon.func = function;
@@ -250,8 +250,7 @@ static bool storage_is_flash(void)
    does for 30 s. A disk asleep is given SOON_ASLEEP_TICKS more, taken as soon
    as it is up for something else, then spun up by the write: only for a
    write still wanted, and not on a battery too low for the power-off's
-   writes. Else, and in USB mode, the idle runs it, as before; held, the
-   flush does */
+   writes. Else, and in USB mode, the idle runs it; held, the flush does */
 static void storage_run_soon(bool usb_mode)
 {
     if (soon.mode == SOON_OFF || soon_held())

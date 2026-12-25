@@ -22,17 +22,14 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Music > Artists' rows with a cover, as Settings > Appearance > Artist
-   Covers has them, a genre's artists too: each artist's cover the one of
-   the first of their albums by year that has one, the album their albums'
-   list opens on, and "5 albums · 61 songs" under the name, as that list
-   counts them. A table of them made at Updating Library, after the table
-   of years and the lists' covers (list_covers.dat), whose albums it names
-   by their numbers: of the albums' artists and of the songs' own, as Group
-   by Album Artist lists them, each with all their songs of music and with
-   those off compilations, as Artists has them while Music has
-   Compilations. Taken into memory with the covers' (list_covers_apply()),
-   music stopped; nothing is read from the disk as a list scrolls. */
+/* Each artist's row with a cover, in a table made at Updating Library after
+   the table of years and the lists' covers (list_covers.dat), whose albums
+   it names by number. An artist's cover is the first of their albums by year
+   with one, the album their albums' list opens on. Rows are kept for the
+   albums' artists and the songs' own, as Group by Album Artist lists them,
+   of all their songs of music and of those off compilations. Loaded with
+   the covers' memory (list_covers_apply()), music stopped; nothing is read
+   from the disk as a list scrolls. */
 
 struct artist_row {
     int cover;      /* its album's number in the table of years, -1: the note */
@@ -54,27 +51,28 @@ bool artist_rows_get(int tag, bool solo, int32_t seek, struct artist_row *row);
 int32_t artist_rows_find(int tag,
                          int (*is)(int tag, int32_t seek, const void *data),
                          const void *data);
-/* the table is in memory and of the library as it is; and has the artists
-   of tag, which it lacks when their songs had no room as it was made */
+/* Whether the table is in memory and of the library as it is, and has the
+   artists of tag, which it lacks when their songs had no room. */
 bool artist_rows_ready(void);
 bool artist_rows_of(int tag);
-/* how many times it was taken in, which the lists made of it go by */
+/* How many times it was loaded; the lists made of it go by it. */
 unsigned artist_rows_generation(void);
 
-/* Updating Library: the file isn't of the database, its table of years and
-   its compilations as they are; making it, from the database in memory, in
-   the plugins' buffer, until go_on() says to stop; and forgotten, as the
-   lists' covers are made again, which it chooses among */
+/* Updating Library: artist_rows_stale() says the file isn't of the
+   database, its table of years and its compilations as they are;
+   artist_rows_make() makes it from the database in memory, in the plugins'
+   buffer, until go_on() says to stop; artist_rows_forget() as the lists'
+   covers, which it chooses among, are made again. */
 bool artist_rows_stale(void);
 void artist_rows_make(void (*progress)(int done, int total), bool (*go_on)(void));
 void artist_rows_forget(void);
 
-/* Its memory, by list_covers.c as the covers' is: taken in from the file,
-   music stopped, true if it is now; and let go of */
+/* Its memory, loaded by list_covers.c as the covers' is: taken in from the
+   file with music stopped, true if it is now; and let go of. */
 bool artist_rows_load(void);
 void artist_rows_free(void);
 bool artist_rows_loaded(void);
-/* that memory as it is now, 0 without it */
+/* That memory as it is now, 0 without it. */
 size_t artist_rows_bytes(void);
 
 #endif /* _ARTIST_ROWS_H_ */

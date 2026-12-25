@@ -201,14 +201,27 @@ const struct fat_free_stops *fat_get_free_stops(void);
 struct file_map_run;
 unsigned long fat_map_gen(void);
 bool fat_map_current(IF_MV(int volume,) unsigned long gen);
+/* Maps count sectors of the file from first into at most max runs of
+   consecutive drive sectors, as the clusters were at gen. Returns the number
+   of runs; < 0 if more are needed, past the chain's end, or if a cluster was
+   freed meanwhile, as walking the FAT can yield. Under the caller's file
+   system lock. */
 int fat_map_sectors(const struct fat_filestr *filestr, unsigned long first,
                     unsigned long count, struct file_map_run *runs, int max,
                     unsigned long gen);
+/* Reads count drive sectors from sector into buf if the volume's clusters are
+   still as at gen, before and after the read: a file mapped then. Under the
+   caller's file system lock, which keeps the volume mounted. */
 int fat_read_mapped(IF_MV(int volume,) unsigned long gen, sector_t sector,
                     unsigned long count, void *buf);
 
 /** Directory stream functions **/
 struct filestr_cache;
+/* Two of fat_readdir()'s errors; the others, < 0 too, are failed reads or bad
+   links. FAT_DIR_TOO_LONG: an entry in use past MAX_DIRENTRIES, as macOS can
+   make one; deleted ones there are passed over. */
+#define FAT_DIR_TOO_LONG   (-1)
+#define FAT_DIR_GOES_ROUND (-5) /* its clusters, on a damaged volume */
 int fat_readdir(struct fat_filestr *dirstr, struct fat_dirscan_info *scan,
                 struct filestr_cache *cachep, struct fat_direntry *entry);
 void fat_rewinddir(struct fat_dirscan_info *scan);
@@ -227,13 +240,12 @@ bool fat_get_offsets(IF_MV(int volume,) uint64_t *start, uint64_t *data);
 void fat_recalc_free(IF_MV_NONVOID(int volume));
 bool fat_size(IF_MV(int volume,) sector_t *size, sector_t *free);
 #ifndef BOOTLOADER
-/* What a computer that had the volume left in the two places a host's
-   driver may mark it in use while mounted: the boot sector's state byte,
-   as the mount read it (bit 0: in use, for the hosts that mark it; macOS
-   doesn't clear it, so a clean volume can read non-zero); and FAT[1]'s two
-   flags, read from the disk or the cache, both set when clean by the FAT
-   specification. Which hosts mark which is for health.log to show; nothing
-   relies on it. Nothing is written. False when not mounted. */
+/* What a computer left in the two places a host's driver may mark the volume
+   in use: the boot sector's state byte as the mount read it (bit 0: in use;
+   macOS doesn't clear it, so a clean volume can read non-zero), and FAT[1]'s
+   two flags, from the disk or the cache, both set when clean by the FAT
+   specification. For health.log only: nothing relies on it, nothing is
+   written. False when not mounted. */
 struct fat_host_marks
 {
     uint8_t boot_state;  /* the boot sector's state byte */
@@ -243,8 +255,7 @@ struct fat_host_marks
 };
 bool fat_host_marks(IF_MV(int volume,) struct fat_host_marks *m);
 
-/* The free clusters counted from the FAT read straight from the disk, many
-   sectors a read, in steps: fat_recount_free() in fat.c, which says how */
+/* the figures of a recount of the free clusters (fat_recount_free()) */
 struct fat_recount
 {
     unsigned long kept;       /* the volume's count before it was replaced */
@@ -259,6 +270,12 @@ struct fat_recount
     unsigned long off;        /* since boot, the times the parts' count
                                  differed from the volume's at an unmount */
 };
+/* One step of the recount (fat.c): reads the next stale part of the FAT from
+   the disk into buf, size bytes aligned as for the caller's reads. When none
+   is left, the parts' sum becomes the volume's count and FSInfo's if the
+   mount trusted it, and *r gets the figures. Returns 1 while more is to read,
+   0 at the end, < 0 if unmounted, buf can't take a sector or a read failed.
+   Call under the file system's writer lock (volume_recount_free()). */
 int fat_recount_free(IF_MV(int volume,) void *buf, unsigned long size,
                      struct fat_recount *r);
 /* a write to the drive, from storage_write_sectors(): while the counted

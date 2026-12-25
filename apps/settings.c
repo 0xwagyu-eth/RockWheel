@@ -27,6 +27,7 @@
 #include <stddef.h>
 #include <stdlib.h>
 #include <limits.h>
+#include <errno.h>
 #include "inttypes.h"
 #include "config.h"
 #include "rbpaths.h"
@@ -95,6 +96,7 @@
 #include "scroll_engine.h"
 #include "wheel_policy.h" /* button_wheel_sensitivity() */
 #include "file_write.h"
+#include "health_log.h"
 #ifdef HAVE_GENERAL_PURPOSE_LED
 #include "led-general-purpose.h"
 #endif
@@ -104,13 +106,13 @@
 struct user_settings global_settings;
 struct system_status global_status;
 static uint32_t user_settings_crc;
-/* the settings' CRC whose write failed, as on a full disk: not worth a
-   sleeping disk's spin-up again until they change */
+/* The CRC of the settings whose write failed, as on a full disk: not worth a
+   sleeping disk's spin-up again until they change. */
 static uint32_t failed_crc;
-/* global_status.volume as .resume.cfg has it, had it at the boot, or as
-   its write failed (as failed_crc) */
+/* global_status.volume as .resume.cfg has it or had it at boot, or as its
+   write failed (as failed_crc). */
 static int status_volume;
-/* a settings_save() since flush_config_block_callback() last ran */
+/* True after a settings_save() until flush_config_block_callback() runs. */
 static bool config_pending;
 static long next_status_update_tick;
 static long lasttime = 0;
@@ -152,17 +154,17 @@ static char *debug_get_flags(uint32_t flags);
 
 #ifndef __PCTOOL__
 
-/* A save of config.cfg or .resume.cfg goes to .new, promoted at the next
-   boot if whole (settings_file_recover()): nothing is renamed while in use.
-   Most saves are the storage thread's, at the disk's idle, whose 2 KB stack
-   can't take the file system's rename under a commit's (file_write.h). */
+/* config.cfg and .resume.cfg are FW_KEEP files (settings_save_file()). An
+   earlier firmware saved them to .new in place, raised at the next boot
+   (settings_file_recover()). */
 #define CONFIGFILE_NEW CONFIGFILE".new"
 #define RESUMEFILE_NEW RESUMEFILE".new"
 
 static void debug_available_settings(void);
 
-/* Not empty; ours also ends with a line break, which one cut short may
-   lack, and is at most 64 KB. One edited on a computer may lack the break. */
+/* Whether the file is whole: not empty, and with ours also at most 64 KB and
+   ending with a line break, which one cut short may lack. One edited on a
+   computer may lack the break. */
 static bool settings_file_whole(const char *path, bool ours)
 {
     int fd = open(path, O_RDONLY);
@@ -182,18 +184,24 @@ static bool settings_file_whole(const char *path, bool ours)
     return whole;
 }
 
-/* At boot, before it's read: the last save if whole, raised as FW_KEEP's
-   .new is (fw_recover()), the file before kept as .old until it has the
-   name. One cut short goes, and an empty file is none: the .old beside it
-   if there is one (a cut's, or the copy an earlier firmware kept), else
-   none, so that a first start asks its questions. */
-static void settings_file_recover(const char *file, const char *new)
+/* At boot, before the file is read or written: gives the name to the newest
+   whole copy, as fw_recover() does. First an earlier firmware's .new that was
+   cut short is removed, and an empty file, so that its .old is taken or the
+   first start asks its questions. False if one couldn't be read: the newest
+   may still be beside the name. */
+static bool settings_file_recover(const char *file, const char *new)
 {
-    if (file_exists(new) && !settings_file_whole(new, true))
+    errno = 0;
+    const bool new_cut = file_exists(new) && !settings_file_whole(new, true);
+    const bool unread = file_unread();
+    const bool empty = file_exists(file) && !settings_file_whole(file, false);
+    if (unread || file_unread())
+        return false;
+    if (new_cut)
         remove(new);
-    if (file_exists(file) && !settings_file_whole(file, false))
+    if (empty)
         remove(file);
-    fw_recover(file);
+    return fw_recover(file);
 }
 
 #endif // !__PCTOOL__
@@ -255,17 +263,33 @@ bool settings_first_start(void)
     return first_start;
 }
 
+/* config.cfg is there but couldn't be read to its end at boot: the rest of the
+   settings are defaults (settings_save_file()) */
+static bool config_unread = false;
+
+/* At boot: false if the file couldn't be read to its end in three tries. */
+static bool settings_load_file(const char *file, const char *new)
+{
+    for (int tries = 3; tries > 0; tries--)
+    {
+        const bool newest = settings_file_recover(file, new);
+        errno = 0;
+        if ((settings_load_config(file, false) || !file_unread()) && newest)
+            return true;
+        sleep(HZ / 2);
+    }
+    health_note("settings: %s not read", file);
+    return false;
+}
+
 void settings_load(void)
 {
     logf("\r\n%s()\r\n", __func__);
     debug_available_settings();
 
-    settings_file_recover(RESUMEFILE, RESUMEFILE_NEW);
-    settings_file_recover(CONFIGFILE, CONFIGFILE_NEW);
-    first_start = !file_exists(CONFIGFILE);
-
-    settings_load_config(CONFIGFILE, false); /* load user_settings items */
-    settings_load_config(RESUMEFILE, false); /* load system_status items */
+    config_unread = !settings_load_file(CONFIGFILE, CONFIGFILE_NEW);
+    first_start = file_gone(CONFIGFILE);
+    settings_load_file(RESUMEFILE, RESUMEFILE_NEW); /* system_status items */
 
     /* fixed settings file has final say on user_settings AND system_status items */
     settings_load_config(FIXEDSETTINGSFILE, false);
@@ -357,11 +381,11 @@ bool copy_filename_setting(char *buf, size_t buflen, const char *input,
     return true;
 }
 
-/* A value a setting no longer has, as a .cfg names it, read as the value
-   that took its place: Classic (7G), whose look Classic took
-   (gui/ui_theme.h UI_CLASSIC_7G); its Colour is a setting of its own
-   (classic colour). Turn Off After Sleep's Auto, as its default, 24h.
-   Only for a setting that keeps the value itself, not a table's index */
+/* Values a setting no longer has, as a .cfg names them, read as the values
+   that took their place: Classic (7G), whose look Classic took (gui/ui_theme.h
+   UI_CLASSIC_7G), its colour a setting of its own (classic colour); and Turn
+   Off After Sleep's Auto as its default, 24h. Only for a setting that keeps
+   the value itself, not a table's index. */
 static const struct {
     const char *cfg_name;
     const char *was;
@@ -418,9 +442,9 @@ bool string_to_cfg(const char *name, char* value, bool *theme_changed)
             if (setting_get_cfgvals(setting) == NULL)
             {
                 int v = atoi(value);
-                /* a value no menu gives, from a damaged or hand-made .cfg:
-                   kept in its range, which some give high to low, as code
-                   divides and loops by them */
+                /* A value no menu gives, from a damaged or hand-made .cfg,
+                   is kept in its range, which some give high to low, as code
+                   divides and loops by these values. */
                 if (flags & F_INT_SETTING)
                 {
                     const struct int_setting *info = setting->int_setting;
@@ -520,11 +544,9 @@ bool settings_load_config(const char* file, bool apply)
 {
     logf("%s()\r\n", __func__);
     int fd;
-    /* the longest line, the status' "resume file": cut at 127 as it was, a
-       longer path was read as another, and its end as a line of its own.
-       Not on the stack, the main thread's, under the settings applied
-       below: only that thread loads a file, at boot and from a list, and
-       no line is read once they're applied */
+    /* Room for the longest line, the status' "resume file" with a whole path.
+       Static, off the main thread's stack under the settings applied below:
+       only that thread loads a file, and reads no line once they're applied. */
     static char line[MAX_PATH + 16];
     bool theme_changed = false;
     bool import_open_plugins = false;
@@ -540,10 +562,11 @@ bool settings_load_config(const char* file, bool apply)
     if (apply)
         night_mode_settings_loading();
 
-    /* its lines read: settings_loading_config() */
+    /* True while its lines are read (settings_loading_config()). */
     const bool outer_loading = loading_config;
     loading_config = true;
-    while (read_line(fd, line, sizeof line) > 0)
+    int got;
+    while ((got = read_line(fd, line, sizeof line)) > 0)
     {
         char *name, *value;
         if (!settings_parseline(line, &name, &value))
@@ -565,9 +588,9 @@ bool settings_load_config(const char* file, bool apply)
     close(fd);
 
 #ifndef HAVE_LCD_COLOR
-    /* a greyscale screen, the iPod 4G's, has Classic's sizes only, as its
-       Appearance has no Theme to go back with: another theme named by a
-       file, a colour iPod's config.cfg, is read as Classic */
+    /* A greyscale screen has Classic's sizes only, and its Appearance has no
+       Theme to go back with: another theme named by a file, as a colour
+       iPod's config.cfg, is read as Classic. */
     global_settings.ui_theme = UI_THEME_CLASSIC;
 #endif
 
@@ -591,20 +614,20 @@ bool settings_load_config(const char* file, bool apply)
         night_mode_boot();
         settings_save();
 #ifdef HAVE_TAGCACHE
-        /* of a language or Use Sort Fields its caller sorts the library
-           for, once for both after the skins: not the lines above, whose
-           callbacks left it to the caller (settings_loading_config()) */
+        /* A new language or Use Sort Fields has the library sorted here,
+           once for both after the skins; the callbacks of the lines above
+           left it to this caller (settings_loading_config()). */
         library_language_stop_music();
         library_sort_fields_stop_music();
 #endif
-        /* another theme: all of it, the music stopped while it loads */
+        /* Another theme loads whole, with the music stopped. */
         if (global_settings.ui_theme != old_theme)
         {
             ui_theme_switch();
             return true;
         }
-        /* its fonts too taken with the music stopped: under music each
-           would start the track again */
+        /* Its fonts load with the music stopped too: under music each would
+           start the track again. */
         const bool skins = theme_changed
                            || global_settings.dark_theme != old_dark;
         if (skins)
@@ -617,7 +640,7 @@ bool settings_load_config(const char* file, bool apply)
             audio_reload_end();
         }
     }
-    return true;
+    return apply || got >= 0;
 }
 
 /** Writing to a config file and saving settings **/
@@ -753,7 +776,7 @@ static bool is_changed(const struct settings_list *setting)
         break;
     case F_T_CHARPTR:
     case F_T_UCHARPTR:
-        /* the status' own are '.resume.cfg's, as its numbers above */
+        /* The status' own strings go to .resume.cfg, as its numbers do. */
         if (setting->flags & F_RESUMESETTING)
             return false;
         if (!strcmp((char*)setting->setting, setting->default_val.charptr))
@@ -763,15 +786,12 @@ static bool is_changed(const struct settings_list *setting)
     return true;
 }
 
-static bool settings_write_config(const char* filename, int options)
+/* False once a write to w failed. */
+static bool settings_write_config(struct fw *w, int options)
 {
     logf("%s\r\n", __func__);
     int i;
-    int fd;
     char value[MAX_PATH];
-    fd = open(filename,O_CREAT|O_TRUNC|O_WRONLY, 0666);
-    if (fd < 0)
-        return false;
 
     bool ok = true;
     if (options != SETTINGS_SAVE_RESUMEINFO)
@@ -779,7 +799,7 @@ static bool settings_write_config(const char* filename, int options)
         int len = snprintf(value, sizeof(value), "# .cfg file created by "
                            "rockbox %s - http://www.rockbox.org\r\n\r\n",
                            rbversion);
-        ok = write(fd, value, len) == len;
+        ok = fw_put(w, value, len);
     }
 
     for(i=0; ok && i<nb_settings; i++)
@@ -787,8 +807,8 @@ static bool settings_write_config(const char* filename, int options)
         const struct settings_list *setting = &settings[i];
         if (!setting->cfg_name || (setting->flags & F_DEPRECATED))
             continue;
-        /* a theme's names, font and colours are the table's, not the file's:
-           a firmware without the theme reads Classic's there */
+        /* A theme's names, font and colours come from its table, not the
+           file, so a firmware without the theme reads Classic's there. */
         if (global_settings.ui_theme != UI_THEME_CLASSIC
             && ui_theme_owns(setting->setting))
             continue;
@@ -838,42 +858,53 @@ static bool settings_write_config(const char* filename, int options)
         cfg_to_string(setting, value, MAX_PATH);
         logf("Written: '%s: %s'\r\n",setting->cfg_name, value);
 
-        /* fdprintf() counts only the bytes that reached the file */
-        ok = fdprintf(fd,"%s: %s\r\n",setting->cfg_name,value) ==
-             (int)(strlen(setting->cfg_name) + strlen(value) + 4);
+        ok = fw_put(w, setting->cfg_name, strlen(setting->cfg_name))
+             && fw_put(w, ": ", 2) && fw_put(w, value, strlen(value))
+             && fw_put(w, "\r\n", 2);
     } /* for(...) */
 #ifndef __PCTOOL__
-    if (options == SETTINGS_SAVE_ALL)
+    if (options == SETTINGS_SAVE_ALL && ok)
     {
-        /* add openplugin entries to the open settings file */
-        open_plugin_export(fd);
+        /* add openplugin entries, which are written to the file directly, so
+           what w holds goes first */
+        ok = fw_flush(w);
+        if (ok)
+            open_plugin_export(w->fd);
     }
 #endif
-    return close(fd) == 0 && ok;
+    return ok;
 }
 
-/* One at a time: a second save, as the flush at a switch off or USB while
-   the storage thread's is under way, would write the same .new over it. It
-   waits for that one however long its write takes, a spin-up or a card's
-   free-cluster scan: skipped, a flush with nothing written after it left
-   .resume.cfg older than its own changes. The writer needs nothing the
-   waiter holds: the callers are threads' top levels, and the drivers don't
-   wait on the storage thread. Set and tested without a yield between, the
-   threads on one core. */
-static bool settings_save_new(const char *new, int options)
+/* One save at a time, as a second would write the same .tmp: the flush at a
+   power-off or USB waits for the storage thread's, however long it takes, as a
+   skipped one would lose the last changes. The writer needs nothing the waiter
+   holds: the callers are threads' top levels, and the drivers don't wait on the
+   storage thread. saving is set and tested with no yield between, the threads
+   being on one core. w and buf are static for the storage thread's 4 KB stack.
+   A config.cfg that couldn't be read at boot but can be now isn't overwritten
+   with the defaults: the next boot loads it. One that still can't be is. */
+static bool settings_save_file(const char *file, enum fw_policy policy,
+                               int options)
 {
     static bool saving;
+    static struct fw w;
+    static char buf[512];
     while (saving)
         sleep(1);
     saving = true;
-    /* a leftover .new under 64 KB would be overwritten in place, its old
-       tail kept until closed */
-    remove(new);
-    const bool ok = settings_write_config(new, options);
-    if (!ok)
-        remove(new);
+    bool saved = false;
+    if (options != SETTINGS_SAVE_CHANGED || !config_unread
+        || !settings_file_recover(CONFIGFILE, CONFIGFILE_NEW)
+        || file_gone(file) || !file_reads(file, buf, sizeof(buf)))
+    {
+        const bool ok = fw_open(&w, file, policy, buf, sizeof(buf))
+                        && settings_write_config(&w, options);
+        saved = fw_close(&w, ok);
+        if (saved && options == SETTINGS_SAVE_CHANGED)
+            config_unread = false;
+    }
     saving = false;
-    return ok;
+    return saved;
 }
 
 static void flush_global_status_callback(void)
@@ -887,7 +918,7 @@ static void flush_global_status_callback(void)
         logf("Writing system_status to disk");
 
         const int volume = global_status.volume;
-        settings_save_new(RESUMEFILE_NEW, SETTINGS_SAVE_RESUMEINFO);
+        settings_save_file(RESUMEFILE, FW_KEEP, SETTINGS_SAVE_RESUMEINFO);
         status_volume = volume;
     }
 }
@@ -900,7 +931,7 @@ static void flush_config_block_callback(void)
         DEBUGF("Writing changed user_settings to disk\n");
         logf("Writing changed user_settings to disk");
 
-        if (!settings_save_new(CONFIGFILE_NEW, SETTINGS_SAVE_CHANGED))
+        if (!settings_save_file(CONFIGFILE, FW_KEEP, SETTINGS_SAVE_CHANGED))
         {
             failed_crc = user_settings_crc;
             user_settings_crc = 0;
@@ -959,7 +990,7 @@ void status_save(bool force)
 
 void status_save_at_flush(void)
 {
-    /* flush_config_block_callback(), pending, writes it then itself */
+    /* A pending flush_config_block_callback() writes it itself. */
     if (config_pending)
         return;
     next_status_update_tick = current_tick - 1;
@@ -970,7 +1001,7 @@ bool settings_save_now(void)
 {
     if (!settings_crc_changed())
         return true;
-    if (settings_save_new(CONFIGFILE_NEW, SETTINGS_SAVE_CHANGED))
+    if (settings_save_file(CONFIGFILE, FW_KEEP, SETTINGS_SAVE_CHANGED))
         return true;
     failed_crc = user_settings_crc;
     user_settings_crc = 0; /* tried again by the next save */
@@ -987,11 +1018,11 @@ void settings_flush_first(void)
 #endif
 }
 
-/* flush_config_block_callback() has a change to write, worth a sleeping
-   disk's spin-up: a setting, Control Center's rows or the volume; a save
-   with none, as a pause's for the place, or with only changes whose write
-   failed, waits for the disk's idle. On the storage thread
-   (register_storage_idle_func_soon()) */
+/* Whether flush_config_block_callback() has a change worth a sleeping disk's
+   spin-up: a setting, the Control Center's rows or the volume. A save with
+   none, as a pause's for the place, or with only changes whose write failed,
+   waits for the disk's idle. Runs on the storage thread
+   (register_storage_idle_func_soon()). */
 static bool settings_unsaved(void)
 {
     if (global_status.volume != status_volume)
@@ -1058,7 +1089,9 @@ bool settings_save_config(int options)
         }
     }
 
-    if (settings_write_config(filename, options))
+    /* not FW_KEEP, as only eq_files.c puts right what a cut leaves beside a
+       name the user chose, and only in EQS_DIR itself */
+    if (settings_save_file(filename, FW_CACHE, options))
         splash(HZ, ID2P(LANG_SETTINGS_SAVED));
     else
         splash(HZ, ID2P(LANG_FAILED));
@@ -1157,9 +1190,9 @@ void settings_apply_videoout(int mode)
 }
 #endif
 
-/* What the iPod settings don't offer: a config file can't leave one on
-   where nothing would show it. Automatic resume is for every track; the
-   podcasts and audiobooks resume without it. */
+/* Resets what the iPod's settings don't offer, so that a config file can't
+   leave one on where nothing would show it. Automatic resume is for every
+   track; podcasts and audiobooks resume without it. */
 static void reset_hidden_settings(void)
 {
     static void * const hidden[] = {
@@ -1174,7 +1207,6 @@ static void reset_hidden_settings(void)
 #endif
         &global_settings.replaygain_settings.preamp,
         &global_settings.replaygain_settings.noclip,
-        &global_settings.channel_config,
         &global_settings.playlist_viewer_indices,
         &global_settings.playlist_viewer_track_display,
 #ifdef HAVE_PERCEPTUAL_VOLUME
@@ -1206,8 +1238,8 @@ static void reset_hidden_settings(void)
 #ifdef HAVE_IDLE_SLEEP
 void sleep_poweroff_apply(int choice)
 {
-    /* the hours of sleep, in the setting's order: 2h, ..., Never; 24 for
-       a value it doesn't have */
+    /* Hours of sleep in the setting's order, 2h to Never (-1); a value it
+       doesn't have takes the default, 24h. */
     static const signed char hours[] = { 2, 6, 12, 24, 48, -1 };
     if ((unsigned)choice >= ARRAYLEN(hours))
         choice = SLEEP_POWEROFF_DEFAULT;
@@ -1229,15 +1261,14 @@ void settings_apply(bool read_disk)
     int rc;
 #ifndef HAVE_LCD_COLOR
     /* Classic only on a greyscale screen (settings_load_config()), whatever
-       set another since: an apply shortcut's string_to_cfg() too, which
-       calls no callback. Its settings_save() only asks for the write,
-       which the storage thread makes later, so the other theme is never
-       written: the settings are as they were, or written with Classic */
+       set another since, as an apply shortcut's string_to_cfg(), which calls
+       no callback. Its settings_save() only asks for the storage thread's
+       later write, so the other theme is never written. */
     global_settings.ui_theme = UI_THEME_CLASSIC;
 #endif
     reset_hidden_settings();
 #ifdef HAVE_CPU_OVERCLOCK
-    /* Off: the clock held at 80 MHz at once; On is only ever the check's */
+    /* Off holds the clock at the boost at once; only the check turns it On. */
     overclock_apply();
 #endif
     CHART(">set_codepage");
@@ -1250,27 +1281,27 @@ void settings_apply(bool read_disk)
 #endif
 
 #if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
-    /* at boot before music, so that the audio buffer has to give way to nothing */
+    /* At boot, before music, so that the audio buffer gives way to nothing. */
     cover_palette_set_mode(ui_theme_cover_colours(global_settings.cover_colours));
 #endif
 #ifdef HAVE_SCROBBLER
-    /* and Last.fm's log's, the same way */
+    /* Last.fm's log takes its room the same way. */
     scrobbler_apply(global_settings.scrobbler);
 #endif
 #ifdef HAVE_LISTENING_HISTORY
-    /* and Listening History's, only with the music stopped: switched on
-       under music, at the next start from stopped (history_start()) or
-       the next apply here without it, as after USB */
+    /* So does Listening History, only with the music stopped: switched on
+       under music, it takes it at the next start from stopped
+       (history_start()) or the next apply here without music, as after USB. */
     history_apply(global_settings.listening_history);
 #endif
 #ifdef HAVE_CAR_SETTING
-    /* and iPhone Mode's, the same way, before a car may connect */
+    /* So does iPhone Mode, before a car may connect. */
     car_mode_apply(global_settings.car_mode);
 #endif
     menu_cover_changed(global_settings.moving_cover);
 #ifdef HAVE_TAGCACHE
-    /* and the covers of lists' rows, as theirs; and Albums' rows, which a
-       .cfg or a reset may have split by album artists or not */
+    /* So do the lists' row covers; and Albums' rows are checked, which a .cfg
+       or a reset may have split by album artist or not. */
     list_covers_apply();
     tagtree_album_rows_check();
 #endif
@@ -1426,11 +1457,12 @@ void settings_apply(bool read_disk)
         icons_init();
         CHART("<icons_init");
 
-        /* the HANG screen's in the language and font just loaded: a .cfg's
-           language loads no skins, and doesn't come to settings_apply_skins() */
+        /* The HANG screen's text, in the language and font just loaded: a
+           .cfg's language loads no skins and doesn't reach
+           settings_apply_skins(). */
         hang_text_render();
-        /* and Classic's Connect to Power's words, drawn when the disk may
-           no longer be read */
+        /* So are Classic's Connect to Power words, drawn when the disk may
+           not be read. */
         classic_power_prime();
 
 #ifdef HAVE_LCD_COLOR
@@ -1449,8 +1481,8 @@ void settings_apply(bool read_disk)
     lcd_scroll_delay(global_settings.scroll_delay);
 
 #ifdef HAVE_ALBUMART
-    /* covers always shown: no menu has the setting, and an Off read from
-       an older or upstream .cfg hid them with no way back */
+    /* Covers are always shown: no menu has the setting, and an Off from an
+       older or upstream .cfg would hide them with no way back. */
     global_settings.album_art = AA_PREFER_EMBEDDED;
     set_albumart_mode(global_settings.album_art);
 #endif
@@ -1463,9 +1495,9 @@ void settings_apply(bool read_disk)
     audio_set_crossfade(global_settings.crossfade);
 #endif
     replaygain_update();
-    /* the EQ as it plays, its bands checked, before Crossfeed Delay's share
-       of the precut is worked out from it: the user's presets read from the
-       disk first, at boot and after USB */
+    /* The EQ as it plays, its bands checked, before Crossfeed Delay's share of
+       the precut is worked out from it; read_disk reads the user's presets
+       first, at boot and after USB. */
     eq_update_preset(read_disk);
     crossfeed_apply();
 
@@ -1486,9 +1518,9 @@ void settings_apply(bool read_disk)
     /* the effects left out or not as the output and Effects in Car have it */
     car_effects_follow();
 #endif
-    /* Fatigue Reduction cut 3 and 8 kHz after the EQ, undoing the presets made for
-       earphones there, at a cost for every sample: off, as it is no longer in
-       Settings, even where an older config.cfg turned it on */
+    /* Fatigue Reduction stays off, even where an older config.cfg turned it
+       on: Settings don't offer it, as it cuts 3 and 8 kHz after the EQ,
+       undoing the presets made for earphones there, at a cost per sample. */
     dsp_afr_enable(0);
     dsp_pbe_precut(global_settings.pbe_precut);
     dsp_pbe_enable(global_settings.pbe);
@@ -1511,7 +1543,8 @@ void settings_apply(bool read_disk)
 #endif
 #ifdef HAS_BUTTON_HOLD
     /* Dark on Hold is Off or On: an older config's "on", lit all the time
-       under Hold, is Off, under which Hold doesn't darken the screen either */
+       under Hold, reads as Off, under which Hold doesn't darken the screen
+       either. */
     if ((unsigned)global_settings.backlight_on_button_hold > 1)
         global_settings.backlight_on_button_hold = 0;
 #endif
@@ -1566,8 +1599,8 @@ void settings_apply(bool read_disk)
 
 #ifdef HAVE_TAGCACHE
     /* Artists as Group by Album Artist has it, after Reset Settings too,
-       which calls no setting's callback; and as Music Menu > Compilations
-       has them, the places in Artists from their top if that changed */
+       which calls no setting's callback; and Compilations as Music Menu has
+       them, the places in Artists back to their top if that changed. */
     root_menu_artists_grouping_changed(global_settings.artists_by_album_artist);
     root_menu_compilations_check();
 #endif
@@ -1734,6 +1767,7 @@ bool set_int_ex(const unsigned char* string,
 }
 
 
+/* the rows of the list open, on its caller's stack */
 static const struct opt_items *set_option_options;
 static const char* set_option_formatter(char* buf, size_t size, int item, const char* unit)
 {
@@ -1762,6 +1796,9 @@ bool set_option(const char* string, const void* variable, enum optiontype type,
         .formatter = set_option_formatter,
         .get_talk_id = set_option_get_talk_id
     };
+    /* put back after it, for a list this one is opened over, as from the
+       Control Center */
+    const struct opt_items *const under = set_option_options;
     memset(&item, 0, sizeof(struct settings_list));
     set_option_options = options;
     item.int_setting = &data;
@@ -1772,7 +1809,9 @@ bool set_option(const char* string, const void* variable, enum optiontype type,
         temp = *(bool*)variable? 1: 0;
     else
         temp = *(int*)variable;
-    if (!option_screen(&item, NULL, false, string))
+    const bool usb = option_screen(&item, NULL, false, string);
+    set_option_options = under;
+    if (!usb)
     {
         if (type == RB_BOOL)
 

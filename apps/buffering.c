@@ -171,11 +171,10 @@ static struct data_counters
    filling has no track's metadata to read next */
 #define HOLD_SPARE_TICKS    HZ
 #define HOLD_MAX_TICKS      (2 * HZ)
-/* A track's rate taken as twice its file's average and at least 320 kbps,
-   the most an MP3 takes: VBR and lossless vary around their average, louder
-   or busier parts rarely by over twice it for seconds, and a file's tags and
-   pictures, counted in the average, make it the higher. A part denser than
-   that runs the audio ahead down faster, which ends the hold the sooner. */
+/* A track's rate taken as twice its file's average and at least 320 kbps, the
+   most an MP3 takes: VBR and lossless rarely pass twice their average for
+   seconds, and tags and pictures raise the average. A denser part runs the
+   audio ahead down faster, which ends the hold the sooner. */
 #define HOLD_RATE_FACTOR    2
 #define HOLD_MIN_BYTES_PER_SEC (320000 / 8)
 /* and without its length and bitrate, or its metadata not in the buffer: a
@@ -764,15 +763,12 @@ static int update_data_counters(struct data_counters *dc)
     return num;
 }
 
-/* On the buffering thread, its counters up to date: the filling ahead held
-   now. The hold ends by itself at its time, and gives way while it's on to
-   less audio ahead than is taken to play for the rest of it and a second
-   more (hold_audio_ms()): as that runs down, the filling goes on. Nor does
-   it hold while the filling has a track's metadata to read next: read, it
-   lets the track's other handles open, whose audio the hold then stops
-   after a chunk. Held, the track could change without them, once the bytes
-   taken for the audio before it had played, some of them not audio, as a
-   cover at its file's end. */
+/* On the buffering thread, its counters up to date (see buf_hold_fill()). No
+   hold while the filling has a track's metadata to read next: read, it lets
+   the track's other handles open, whose audio the hold then stops after a
+   chunk. Held, the track could change without them, once the bytes taken for
+   the audio before it had played, some of them not audio, as a cover at its
+   file's end. */
 static bool fill_held(void)
 {
     if (!hold_on || data_counters.id3_unread)
@@ -820,8 +816,10 @@ static bool buffer_handle(int handle_id, size_t to_buffer, bool holdable)
             h->fd = open(h->path, O_RDONLY);
 
         if (h->fd < 0) {
-            /* could not open the file, truncate it where it is */
+            /* could not open the file, truncate it where it is: it then counts
+               as finished, which playback waits for with a track's metadata */
             h->filesize = h->end;
+            send_event(BUFFER_EVENT_FINISHED, &handle_id);
             return true;
         }
 
@@ -835,15 +833,14 @@ static bool buffer_handle(int handle_id, size_t to_buffer, bool holdable)
         struct mp3entry *id3 = ringbuf_ptr(h->data);
         get_metadata_ex(id3, h->fd, h->path, METADATA_CLOSE_FD_ON_EXIT);
 #if defined(HAVE_TC_RAMCACHE) && defined(HAVE_DIRCACHE)
-        /* The rating isn't in the file, and it's from this that Now Playing shows
-           the track: it shouldn't have to wait for the database's when the track
-           starts to play */
+        /* The rating isn't in the file: Now Playing shows the track from this,
+           and shouldn't wait for the database's as the track starts */
         if (!id3->rating)
             id3->rating = tagcache_get_rating(h->path);
 #endif
 #ifdef HAVE_TAGCACHE
         /* a file without tags of its own, as iOpenPod converts them, shows
-           what iTunesDB says, as on a stock iPod, not its name and folders */
+           what iTunesDB says, not its name and folders */
         if ((!id3->title || !id3->title[0]) && itunesdb_synced_path(h->path))
             tagcache_fill_text(id3, h->path);
 #endif

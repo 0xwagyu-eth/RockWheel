@@ -16,14 +16,13 @@
  *
  ****************************************************************************/
 /* Overclock's fault mark (turbo.h): the last TURBO_MARK_BYTES of the crash
- * record's reserve after its copies, which the database's scan mark leaves
- * (it takes the first 108 bytes, tagcache.c's scan_guard_boot()). Written
- * through the reserve's uncached alias, as the record is, in three copies,
- * each with its CRC: a reset flips a few bits of that RAM (panic_record.h),
- * and the copies' vote, or one copy, whole is enough. Plain code, no lock
- * and no library, for the crash screens, interrupts off and the clock at
- * 24 MHz or as the fault left it. The simulator keeps the reserve in a
- * file, as crash_log.c does. */
+ * record's reserve, after its copies and the database's scan mark (the first
+ * 108 bytes, tagcache.c's scan_guard_boot()). Written through the reserve's
+ * uncached alias in three copies, each with its CRC: a reset flips a few bits
+ * of that RAM (panic_record.h), and the vote, or one whole copy, is enough.
+ * Plain code, no lock and no library, for the crash screens with interrupts
+ * off and the clock at 24 MHz or as the fault left it. The simulator keeps
+ * the reserve in a file, as crash_log.c does. */
 
 #include "config.h"
 #include <string.h>
@@ -110,9 +109,9 @@ static inline uint32_t mark_vote(uint32_t a, uint32_t b, uint32_t c)
 }
 
 /* The mark, if there is one: the copies' vote, bit by bit, whole by its sum,
-   as the bits a reset flips (2 to 7 of the slot's 4096 on the owner's Video,
-   survive-20261115.log) seldom fall on one bit of two copies; else the
-   first copy whole, should they have */
+   as the bits a reset flips (2 to 7 of 4096 on a test iPod, panic_record.h)
+   seldom fall on one bit of two copies; else the first copy whole, should
+   they have */
 static bool mark_find(const volatile struct turbo_mark *m, uint32_t *fault,
                       uint32_t *flags) ICODE_ATTR;
 static bool mark_find(const volatile struct turbo_mark *m, uint32_t *fault,

@@ -213,24 +213,20 @@ static bool headers_have_same_type(unsigned long header1,
 }
 
 /* The file's bytes for get_mp3file_info()'s search of its frames, read
- * FRAME_READ_SIZE at a time rather than one per read(): over 1 MB without
- * a frame that was a million calls, about 16 s on an iPod Video. The
- * search finds what it found reading a byte at a time:
+ * FRAME_READ_SIZE at a time rather than one per read(). The search finds
+ * what it would reading a byte at a time:
  * - a byte it takes is the file's at its place, pos;
  * - its seeks and its reads of a next header are the file's own lseek()
  *   and read(), made with the file's offset brought to pos first, so they
- *   move, fail and meet the file's end as before, on the iPod (where a
+ *   move, fail and meet the file's end as those would, on the iPod (where a
  *   seek past the end fails) and in the simulator (where it doesn't);
- * - when it returns, the file's offset is pos (frame_reader_done()), where
- *   the reads of a byte left it;
+ * - when it returns, the file's offset is pos (frame_reader_done());
  * - after a read() that fails it reads a byte per read() from the file's
- *   offset, as before.
+ *   offset.
  * Nothing writes the file during a parse, so the bytes read stay its own.
- * The buffer is on the stack of the thread that parses (the database's,
- * buffering's, the audio thread's, the UI's, the iAP thread's and the USB
- * iAP worker's), so no two parses share it; with it the search's reads go
- * less deep than a WAV file's LIST chunk's (parse_list_chunk()'s 1.8 KB),
- * which each of them can meet as well. */
+ * The buffer is on the stack of the thread that parses, so no two parses
+ * share it; it takes less stack than a WAV file's LIST chunk
+ * (parse_list_chunk()'s 1.8 KB), which each parser can meet as well. */
 #define FRAME_READ_SIZE   1024 /* whole sectors after the first read */
 #define FRAME_READ_SECTOR 512
 #ifdef CACHEALIGN_SIZE
@@ -345,7 +341,7 @@ static void frame_reader_done(struct frame_reader *r)
 }
 
 /* Helper function to read 4-byte in big endian format: as many bytes as
-   an unsigned long has, as before (4 on the iPod) */
+   an unsigned long has (4 on the iPod) */
 static void read_uint32be_mp3data(struct frame_reader *r, unsigned long *data)
 {
     *data = 0;

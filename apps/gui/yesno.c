@@ -99,7 +99,7 @@ static int popup_lines(const struct text_message *message, const char **lines)
 }
 
 /* whether the question goes in a popup: not one too long for it, which is
-   asked on its screen, as before */
+   asked on its screen */
 static bool yesno_fits_popup(const struct text_message *message)
 {
     const char *lines[YESNO_POPUP_LINES];
@@ -246,7 +246,7 @@ static void gui_yesno_draw_result(struct gui_yesno * yn, const struct text_messa
     if (yn->popup)
     {
         /* in the question's panel, which it's drawn over; one longer than
-           the text holds as before, not cut */
+           the text holds is shown on the question's screen, not cut */
         static char text[256];
         bool whole = true;
         text[0] = '\0';
@@ -337,8 +337,7 @@ enum yesno_res gui_syncyesno_run_w_tmo(int ticks, enum yesno_res tmo_default_res
         viewportmanager_theme_enable(i, true, &(yn[i].vp));
         yn[i].ground = yn[i].vp;
         /* the text from where the theme's rows have theirs, and as far
-           from the right edge: at the edge in Classic and Modern it touched
-           the screen's */
+           from the right edge, not at the screen's edges */
         if (i == SCREEN_MAIN)
         {
             yn[i].vp.x += global_settings.list_text_padding;

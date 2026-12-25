@@ -17,8 +17,7 @@
  ****************************************************************************/
 /* Overclock's check (apps/overclock.c): turbo_load.h says what this is.
    Every read and write of the memory under test goes through a volatile
-   pointer, so that each is made, once, where the test says. Debug > Turbo
-   stress's load (stage A), as it ran on the owner's iPod Video. */
+   pointer, so that each is made, once, where the test says. */
 #include <string.h>
 #include "turbo_load.h"
 
@@ -37,8 +36,6 @@ void tl_error_set(struct tl_error *e, uint32_t test, uint32_t core,
     __asm__ __volatile__ ("" : : : "memory");
     e->valid = 1;
 }
-
-/** CRC **/
 
 void tl_crc_table_make(uint32_t table[256])
 {
@@ -72,8 +69,6 @@ void tl_fill_random(uint32_t *p, uint32_t words, uint32_t seed)
     while (words--)
         *v++ = tl_rand(&s);
 }
-
-/** March C- **/
 
 static const uint32_t tl_backgrounds[8] =
 {
@@ -161,8 +156,6 @@ int tl_march_run(struct tl_march *m, uint32_t n, struct tl_error *e,
     return TL_MORE;
 }
 
-/** Pattern, by either path **/
-
 static uint32_t tl_pattern_seed(uint32_t pass)
 {
     const uint32_t s = 0x2545f491u ^ (pass * 0x9e3779b9u);
@@ -185,8 +178,6 @@ int tl_pattern_run(struct tl_pattern *p, uint32_t n, struct tl_error *e,
                    uint32_t core)
 {
     const uint32_t mode = p->pass & 3;
-    /* 0: cached, then uncached; 1: uncached, cached; 2: cached, cached;
-       3: uncached, uncached */
     const bool cached = p->phase == 0 ? (mode == 0 || mode == 2)
                                       : (mode == 1 || mode == 2);
     volatile uint32_t *const base = cached ? p->cached : p->uncached;
@@ -234,8 +225,6 @@ int tl_pattern_run(struct tl_pattern *p, uint32_t n, struct tl_error *e,
     return TL_PASS_DONE;
 }
 
-/** CRC against a reference **/
-
 void tl_crc_init(struct tl_crc *c, const uint32_t *table,
                  const volatile uint32_t *cached,
                  const volatile uint32_t *uncached, uint32_t words,
@@ -277,8 +266,6 @@ int tl_crc_run(struct tl_crc *c, uint32_t n, struct tl_error *e,
     }
     return TL_PASS_DONE;
 }
-
-/** memcpy() and memmove() **/
 
 void tl_copy_init(struct tl_copy *c, const uint8_t *src, uint32_t src_bytes,
                   uint8_t *dst)
@@ -339,8 +326,6 @@ int tl_copy_run(struct tl_copy *c, struct tl_error *e, uint32_t core)
     }
     return (op & 255) == 255 ? TL_PASS_DONE : TL_MORE;
 }
-
-/** Ping-pong through IRAM **/
 
 static inline uint32_t tl_ping_word(uint32_t seq, uint32_t i)
 {
@@ -412,7 +397,7 @@ int tl_ping_cop(struct tl_ping *p, struct tl_error *e)
         {
             tl_error_set(e, TL_PING, 1, (uint32_t)(uintptr_t)&in->w[i], want,
                          got, 1);
-            p->served_seq = seq; /* answered no more */
+            p->served_seq = seq; /* not answered again */
             return TL_FAIL;
         }
     }
@@ -424,8 +409,6 @@ int tl_ping_cop(struct tl_ping *p, struct tl_error *e)
     p->served++;
     return TL_PASS_DONE;
 }
-
-/** A core's load **/
 
 static int tl_slot_run(struct tl_load *l, uint32_t slot, struct tl_error *e)
 {

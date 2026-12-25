@@ -19,30 +19,13 @@
  ****************************************************************************/
 
 /* The click wheel's policy (firmware/drivers/wheel_policy.c) on the Mac.
- *
- * Equivalence: the driver of 1be9ae95b6 (ref/button-clickwheel.c, verbatim)
- * and today's (firmware/target/arm/ipod/button-clickwheel.c), both built
- * against stub/, read the same packets at the same times in the same world;
- * whatever each does (backlight, power-off timer, posts with their data, the
- * buttons, the wheel's place, its debug values) must be the same, in the same
- * order. Their packets have no button down, except under a finger at rest
- * and in a game: today's driver takes no step under a button and for
- * WHEEL_PRESS_QUIET_USEC after it, where the base's did, but in a game
- * (button_wheel_press_quiet(false)), where the two are the same with buttons
- * held too. Presses are checked on their own, scripted on wheel_read() alone
- * (presses()) and at random through today's driver alone (random_presses()).
- * The light a driver lit in a touch is on at its next readings: today's
- * driver lights a touch by staying once, where the base's lit it again at
- * each reading while the screen stayed dark; a light gone out under a finger
- * is checked on today's driver alone (rest_light()).
- * Then the base's lines of list.c, button.c and wps.c
- * (ref/apps.c) against wheel_policy.c's for the data the drivers posted and
- * more, for lists of every length that matters.
- *
- * Behaviour: wheel_policy.c alone, against what the roadmap says it does,
- * so that the checks mean something once the reference is gone.
- *
- * WHEEL_SEED=<n> runs the random sessions from another seed. */
+ * Equivalence: the reference driver (ref/, make_ref.py's BASE) and the tree's
+ * button-clickwheel.c, both built against stub/, read the same packets at the
+ * same times, and all each does (backlight, power-off timer, posts and their
+ * data, buttons, the wheel's place, debug values) must match in order; then
+ * ref/apps.c's lines of list.c, button.c and wps.c against wheel_policy.c's.
+ * Behaviour: wheel_policy.c alone, so that the checks hold without the
+ * reference. WHEEL_SEED=<n> runs the random sessions from another seed. */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -55,17 +38,16 @@
 #include "stub/stub_env.h"
 #include "ref_api.h"
 
-/* button-target.h's, as the drivers post them */
+/* button-target.h's bits, as the drivers post them */
 #define FWD    0x00000010
 #define BACK   0x00000020
 #define REPEAT 0x04000000
 
-/* wheel_policy.h's WHEEL_PRESS_QUIET_USEC in the tests' ticks of 10 ms: the
-   quiet ends at the first reading over this many ticks after the first one
-   without a button */
+/* WHEEL_PRESS_QUIET_USEC in ticks of 10 ms: the quiet ends at the first
+   reading more than this many ticks after the first one without a button. */
 #define PRESS_QUIET_TICKS (WHEEL_PRESS_QUIET_USEC / 10000)
 
-/* What the drivers do, side 0 the base's and 1 today's */
+/* What each driver does: side 0 is the reference's, 1 the tree's. */
 struct rec { int kind; uint32_t a, b; };
 #define TRACE_MAX 32
 static struct rec trace[2][TRACE_MAX];
@@ -92,8 +74,8 @@ uint32_t stub_inl(uint32_t addr)
 void stub_outl(uint32_t value, uint32_t addr) { stub_trace(T_OUTL, value, addr); }
 void udelay(unsigned int usecs) { stub_trace(T_UDELAY, usecs, 0); }
 void backlight_on(void) { stub_trace(T_BACKLIGHT_ON, 0, 0); }
-/* the light a driver lit in this touch, on at its next readings: the drivers
-   side by side alone (feed_driver()) */
+/* The light a driver lit in this touch, on at its next readings; only the
+   drivers in lockstep set it (feed_driver()). */
 static bool lit_in_touch;
 bool is_backlight_on(bool ignore_always_off)
 {
@@ -112,7 +94,7 @@ unsigned int button_queue_clears(void) { return stub_env.clears; }
 bool button_wheel_is_fine(void) { return stub_env.fine; }
 bool button_wheel_is_press_quiet(void) { return stub_env.press_quiet; }
 
-/* xorshift64*: the sessions' own, the same on every host */
+/* xorshift64*, so that the sessions are the same on every host */
 static uint64_t rng;
 static uint64_t rnd(void)
 {
@@ -131,7 +113,7 @@ static bool chance(int per_mille)
 }
 
 /* The world both drivers live in: the time, the UI taking events from the
-   queue as it draws, the screen's settings */
+   queue as it draws, and the screen's settings. */
 struct world {
     const char *name;
     uint64_t t;           /* us since the start */
@@ -140,25 +122,25 @@ struct world {
     int queue;            /* events waiting */
     uint64_t ui_free;     /* when the UI takes the next */
     uint32_t draw_min, draw_max; /* what an event takes it, us */
-    /* what came of it */
+    /* the results */
     long packets, posts, steps, max_stage;
     long posts_at[7];     /* posts by stage */
     long busy_posts;      /* readings with a step but no room */
     bool failed;
-    /* the module alone (run_module): its state */
+    /* the module's state when it runs alone (run_script_module()) */
     struct wheel_state ws;
     bool module;
-    /* posts seen by run_module, for the behaviour checks */
+    /* the posts, for the behaviour checks */
     int ev_n;
     struct { uint64_t t; int dir; int steps; int stage; bool repeat; } ev[4096];
     int new_touches;
-    /* today's driver alone (behaviour checks of its constants) */
+    /* the tree's driver alone, for the behaviour checks of its constants */
     bool driver_only;
     /* when the stage changed, read after each packet */
     int stage_now, stage_n;
     struct { uint64_t t; int from, to; } stage_change[256];
-    /* the random sessions press buttons, today's driver alone: their quiet
-       is checked at each reading (driver_quiet) */
+    /* The random sessions with buttons run the tree's driver alone, and check
+       its quiet at each reading (driver_quiet()). */
     bool buttons;
     bool quiet;           /* a button down, or let go a moment ago */
     bool down;            /* a button down at the last reading */
@@ -167,9 +149,9 @@ struct world {
     bool after_quiet;     /* no post yet since the last quiet ended */
 };
 
-/* The base's constants, 1be9ae95b6's 0.3 s stage time included, which the
-   lockstep's copy of today's driver gets too (Makefile): the module's logic
-   is checked at them; today's own, 0.4 s, through today's driver (feel) */
+/* The reference's constants, with its 0.3 s stage time, which the lockstep's
+   copy of the tree's driver gets too (Makefile). The module's logic is checked
+   at them; the tree's own 0.4 s is checked through that driver (feel()). */
 static const struct wheel_config base_config = {
     .clicks = 96, .sensitivity = 4, .accel_start = WHEEL_ACCEL_START,
     .stage_usec = 300000,
@@ -242,10 +224,9 @@ static void note_post(struct world *w, uint32_t button, uint32_t data)
     }
 }
 
-/* A button down, and PRESS_QUIET_TICKS after the first reading without it:
-   no post, and the
-   wheel where the finger is, nothing held, as at a touch (today's driver
-   alone, its readings) */
+/* Checks that a button down, and PRESS_QUIET_TICKS after the first reading
+   without it, posts nothing and leaves the wheel where the finger is with
+   nothing held, as at a touch. The tree's driver alone, at its readings. */
 static void driver_quiet(struct world *w, uint32_t packet, int posts)
 {
     const uint32_t tick = (uint32_t)current_tick;
@@ -298,8 +279,8 @@ static void driver_quiet(struct world *w, uint32_t packet, int posts)
     }
 }
 
-/* the base's driver and today's, reading one packet; or, for the behaviour
-   checks, wheel_read() alone */
+/* Feeds one packet to the reference driver and the tree's; or, for the
+   behaviour checks, to wheel_read() alone. */
 static void feed_driver(struct world *w, uint32_t packet, bool ready)
 {
     stub_env.data = packet;
@@ -326,12 +307,11 @@ static void feed_driver(struct world *w, uint32_t packet, bool ready)
         return;
     }
 
-    /* the screen at a touch's first reading as the case has it, the light
-       perhaps gone out since the last touch; then, once the base has lit
-       it, on. Today's driver lights a touch by staying once, the base's at
-       each reading while the screen stayed dark: they differ only once the
-       light has gone out under the finger, which rest_light() checks on
-       today's alone */
+    /* The screen at a touch's first reading is as the case has it, the light
+       perhaps gone out since the last touch; once the reference has lit it,
+       it is on. The tree's driver lights a touch once by staying, the reference
+       at each reading while the screen stays dark: they differ only once the
+       light has gone out under the finger, which rest_light() checks. */
     if ((packet & 0x800000ff) == 0x8000001a
         && (!(packet & 0x40000000) || !ref_wheel_is_touched))
         lit_in_touch = false;
@@ -426,7 +406,7 @@ static void feed_module(struct world *w, uint32_t packet)
         w->busy_posts++;
 }
 
-/* one packet, dt us after the last */
+/* One packet, dt us after the last. */
 static void packet(struct world *w, uint32_t dt, uint32_t packet)
 {
     w->t += dt;
@@ -464,7 +444,7 @@ static uint32_t touched_at(int position)
 }
 #define LIFTED 0x8000001a
 
-/* Scripted turns: so many places in so many readings over so long */
+/* Scripted turns: so many places in so many readings over so long. */
 static int finger; /* where it is, in places, any number */
 
 static void touch(struct world *w, uint32_t dt, int position)
@@ -505,8 +485,8 @@ static void world_done(struct world *w)
         stage_posts[i] += w->posts_at[i];
 }
 
-/* The scripted cases: each run on both drivers in step, and on the module
-   alone, whose events the checks read */
+/* The scripted cases, each run on both drivers in step and on the module
+   alone, whose events the checks read. */
 typedef void (*script_fn)(struct world *w);
 
 static void sc_slow_turn(struct world *w)
@@ -530,7 +510,7 @@ static void sc_wrap_forward(struct world *w)
 
 static void sc_seven_bit(struct world *w)
 {
-    /* the field's places past 95, which the wheel doesn't send: as before */
+    /* The field's places past 95, which the wheel doesn't send. */
     touch(w, 10000, 92);
     for (int p = 92; p <= 127; p += 2)
         packet(w, 10000, touched_at(p));
@@ -551,8 +531,8 @@ static void sc_reversal(struct world *w)
 
 static void sc_gap(struct world *w)
 {
-    /* readings 61 ms apart: two steps at once start over, one counts; 59 ms
-       apart both count */
+    /* Readings 61 ms apart: two steps at once start over, and one counts.
+       59 ms apart, both count. */
     touch(w, 10000, 0);
     packet(w, 61000, touched_at(8));   /* two steps after a gap: dropped */
     packet(w, 61000, touched_at(12));  /* one: a step */
@@ -564,7 +544,7 @@ static void sc_gap(struct world *w)
 
 static void sc_lift(struct world *w)
 {
-    /* lifted 100 ms: the same touch goes on; 200 ms: a new one */
+    /* Lifted 100 ms, the same touch goes on; lifted 200 ms, a new one. */
     touch(w, 10000, 0);
     turn(w, 16, 8, 80000);
     lift(w, 10000);
@@ -580,8 +560,8 @@ static void sc_lift(struct world *w)
 
 static void sc_ui_hang(struct world *w)
 {
-    /* fast, the UI standing still a second: a turn's steps at most, at the
-       stage it was at, which doesn't go on meanwhile */
+    /* Fast, with the UI standing still a second: a turn's steps at most, at
+       the stage it was at, which doesn't go on meanwhile. */
     w->draw_min = w->draw_max = 30000;
     touch(w, 10000, 0);
     turn(w, 192, 200, 1000000);         /* 2 turns a second for a second */
@@ -600,8 +580,8 @@ static void fast_turn_3s(struct world *w)
 
 static void sc_usec_wrap(struct world *w)
 {
-    /* USEC_TIMER comes round in the middle of a fast turn: 0.9 s from now,
-       however far the cases before went */
+    /* USEC_TIMER comes round in the middle of a fast turn, 0.9 s from now,
+       however far the cases before went. */
     w->usec0 = 0xffffffffu - 900000 - (uint32_t)w->t;
     world_set_time(w);
     const uint32_t before = stub_env.usec;
@@ -611,8 +591,8 @@ static void sc_usec_wrap(struct world *w)
 
 static void sc_stages(struct world *w)
 {
-    /* each stage reached and dropped: by slowing down, a pause and a turn
-       the other way */
+    /* Each stage reached and dropped: by slowing down, a pause and a turn
+       the other way. */
     w->draw_min = 5000; w->draw_max = 15000;
     touch(w, 10000, 0);
     turn(w, 480, 500, 2500000);  /* 2 turns a second, 2.5 s: to stage 6 */
@@ -626,7 +606,7 @@ static void sc_stages(struct world *w)
 
 static void sc_fine(struct world *w)
 {
-    /* the volume: steps of two places, the first of four */
+    /* The volume: steps of two places, the first of four. */
     stub_env.fine = true;
     touch(w, 10000, 0);
     turn(w, 96, 400, 4000000);
@@ -639,7 +619,7 @@ static void sc_fine(struct world *w)
 
 static void sc_clear(struct world *w)
 {
-    /* steps held while the queue was full are dropped when it's cleared */
+    /* Steps held while the queue was full are dropped when it's cleared. */
     w->draw_min = w->draw_max = 500000;
     touch(w, 10000, 0);
     turn(w, 40, 40, 400000);
@@ -651,8 +631,8 @@ static void sc_clear(struct world *w)
 
 static void sc_dark(struct world *w)
 {
-    /* the screen dark: a touch lights it after 300 ms without a press, a
-       step at once unless the wheel works dark */
+    /* The screen dark: a touch lights it after 300 ms without a press, and a
+       step at once unless the wheel works dark. */
     stub_env.lit = false;
     stub_env.dark_wheel = true;
     touch(w, 10000, 0);
@@ -670,7 +650,7 @@ static void sc_dark(struct world *w)
 
 static void sc_other_packets(struct world *w)
 {
-    /* the controller's other packets: ignored, or a resync */
+    /* The controller's other packets are ignored or resync it. */
     touch(w, 10000, 0);
     packet(w, 5000, 0x8000003a);
     packet(w, 5000, 0xffffffff);
@@ -683,10 +663,10 @@ static void sc_other_packets(struct world *w)
 
 static void sc_buttons_still(struct world *w)
 {
-    /* each button, the finger resting on the wheel while it's held, and one
-       with the finger off it: the same in both drivers, their buttons, the
-       light and the steps after (only today's is quiet under a button, which
-       a still finger doesn't show) */
+    /* Each button with the finger resting on the wheel while it's held, and
+       one with the finger off it, the same in both drivers: their buttons,
+       the light and the steps after. Only the tree's driver is quiet under a
+       button, which a still finger doesn't show. */
     stub_env.lit = false;
     for (int b = 0; b < 5; b++)
     {
@@ -709,9 +689,9 @@ static void sc_buttons_still(struct world *w)
 
 static void sc_plugin(struct world *w)
 {
-    /* in a game, buttons held and the wheel turned as it does, rolled
-       under a press and let go: today's driver is the base's
-       (button_wheel_press_quiet(false), plugin_load()) */
+    /* In a game, buttons held and the wheel turned as it does, rolled under
+       a press and let go: the tree's driver behaves as the reference
+       (button_wheel_press_quiet(false), plugin_load()). */
     stub_env.press_quiet = false;
     touch(w, 10000, 0);
     for (int i = 0; i < 6; i++)
@@ -744,8 +724,8 @@ static const struct { const char *name; script_fn fn; } scripts[] = {
 };
 #define SCRIPTS (int)(sizeof(scripts) / sizeof(scripts[0]))
 
-/* the drivers' world goes on from case to case: they keep their state, as
-   on the iPod; a long lift between them */
+/* The drivers' world goes on from case to case, and they keep their state as
+   on the iPod, with a long lift between cases. */
 static uint64_t driver_t;
 static uint32_t driver_usec0 = 0;
 
@@ -769,8 +749,6 @@ static void run_script_module(struct world *w, int i)
     scripts[i].fn(w);
 }
 
-/* ---- the behaviour checks, on wheel_policy.c alone ---- */
-
 static long sum_steps(const struct world *w)
 {
     long n = 0;
@@ -779,7 +757,7 @@ static long sum_steps(const struct world *w)
     return n;
 }
 
-/* wheel_read() alone with its time in hand: ticks of 10 ms from the us */
+/* wheel_read() alone with its time in hand, in ticks of 10 ms from the us. */
 struct rig {
     struct wheel_state s;
     const struct wheel_config *cfg;  /* base_config if none */
@@ -804,7 +782,7 @@ static void rig_read(struct rig *r, uint32_t dt, int places, bool touched)
     wheel_read(&r->s, r->cfg ? r->cfg : &base_config, &in, &r->ev);
 }
 
-/* a first touch, then n steps of 4 places, us apart */
+/* A first touch, then n steps of 4 places, us apart. */
 static void rig_start(struct rig *r, int n, uint32_t us)
 {
     memset(r, 0, sizeof(*r));
@@ -815,14 +793,14 @@ static void rig_start(struct rig *r, int n, uint32_t us)
         rig_read(r, us, 4, true);
 }
 
-/* from now to the middle of the tick `ticks` after the last step's */
+/* Returns the us to the middle of the tick `ticks` after the last step's. */
 static uint32_t rig_ticks_on(const struct rig *r, int ticks)
 {
     return (uint32_t)(((uint64_t)r->s.step_tick + ticks) * 10000 + 5000 - r->t);
 }
 
-/* from now to the middle of the tick `ticks` after the first reading without
-   a button, after one with it */
+/* Returns the us from now to the middle of the tick `ticks` after the first
+   reading without a button, after one with it. */
 static uint32_t rig_press_ticks_on(const struct rig *r, int ticks)
 {
     return (uint32_t)(((uint64_t)r->s.release_tick + ticks) * 10000 + 5000
@@ -830,16 +808,16 @@ static uint32_t rig_press_ticks_on(const struct rig *r, int ticks)
 }
 
 /* A button down, and 150 ms after it's let go: the finger pressing, rolling
-   and lifting off isn't a turn. The wheel follows it, and the next step
-   counts from where it is then, as from a touch: nothing held comes out */
+   and lifting off isn't a turn. The wheel follows it, and the next step counts
+   from where it is then, as from a touch; nothing held comes out. */
 static void presses(void)
 {
     struct rig r;
     static const char *const names[] = { "press: Select", "press: next",
         "press: previous", "press: Play", "press: Menu" };
 
-    /* each button: 10 places under it and 6 as it's let go, no step; then 4
-       from where the finger was at the end, a first step */
+    /* Each button: 10 places under it and 6 as it's let go, no step; then
+       4 from where the finger was at the end, a first step. */
     for (int b = 0; b < 5; b++)
     {
         check_case = names[b];
@@ -871,8 +849,8 @@ static void presses(void)
         CHECK(r.ev.direction == 1 && r.ev.repeat);   /* turning on */
     }
 
-    /* 150 ms from the last reading with it down, to the tick, as the
-       timeouts count (TIME_AFTER) */
+    /* The quiet lasts 150 ms from the last reading with the button down, to
+       the tick, as the timeouts count (TIME_AFTER). */
     check_case = "press: quiet time";
     for (int ticks = PRESS_QUIET_TICKS; ticks <= PRESS_QUIET_TICKS + 1; ticks++)
     {
@@ -885,8 +863,9 @@ static void presses(void)
         CHECK_EQ(r.ev.direction, ticks > PRESS_QUIET_TICKS);
     }
 
-    /* the steps held while the queue was full are dropped: the base posted
-       them all with the next step, 200 ms on, under the fast-off timeout */
+    /* The steps held while the queue was full are dropped; the reference
+       posted them all with the next step, 200 ms on, under the fast-off
+       timeout. */
     check_case = "press: held steps";
     rig_start(&r, 3, 50000);
     r.busy = true;
@@ -904,7 +883,7 @@ static void presses(void)
     rig_read(&r, 10000, 4, true);
     CHECK(r.ev.post && r.ev.steps == 1);
 
-    /* a fast turn's stage and its repeat end with the press */
+    /* A fast turn's stage and its repeat end with the press. */
     check_case = "press: stage";
     rig_start(&r, 150, 20833);
     CHECK_EQ(r.ev.stage, 6);
@@ -916,7 +895,8 @@ static void presses(void)
     rig_read(&r, 20833, 4, true);
     CHECK(r.ev.direction == 1 && r.ev.stage == 0 && !r.ev.repeat);
 
-    /* let go and lifted, back 10 places on in 60 ms: the base's two steps */
+    /* Let go and lifted, then back 10 places on in 60 ms: the reference's
+       two steps. */
     check_case = "press: lifted and back";
     rig_start(&r, 3, 100000);
     r.button = 0x1000;
@@ -930,7 +910,7 @@ static void presses(void)
     rig_read(&r, 10000, 1, true);
     CHECK_EQ(r.ev.direction, 1);
 
-    /* Select with the thumb off the ring, back on it 8 places on */
+    /* Select with the thumb off the ring, then back on it 8 places on. */
     check_case = "press: wheel untouched";
     rig_start(&r, 3, 100000);
     rig_read(&r, 10000, 0, false);
@@ -941,7 +921,7 @@ static void presses(void)
     rig_read(&r, 30000, 8, true);
     CHECK_EQ(r.ev.direction, 0);
 
-    /* Menu held 2 s, the finger going back and forth: no step */
+    /* Menu held 2 s, the finger going back and forth: no step. */
     check_case = "press: held";
     rig_start(&r, 3, 100000);
     r.button = 0x1000;
@@ -954,8 +934,8 @@ static void presses(void)
     CHECK(!stepped);
     CHECK_EQ(r.s.old, r.s.position);
 
-    /* the next reading 3e9 ticks on, past where after() turns round: not
-       quiet */
+    /* The next reading 3e9 ticks on, past where after() turns round, is not
+       quiet. */
     check_case = "press: ticks far on";
     rig_start(&r, 3, 100000);
     r.button = 0x1000;
@@ -966,9 +946,9 @@ static void presses(void)
     rig_read(&r, 0, 4, true);
     CHECK_EQ(r.ev.direction, 1);
 
-    /* Menu held still with no reading for 300 ms, as the controller may
-       send none: the quiet from the release, and the roll as the finger
-       lifts no step; then steps */
+    /* Menu held still with no reading for 300 ms, as the controller may send
+       none: the quiet counts from the release, and the roll as the finger
+       lifts is no step; then steps. */
     check_case = "press: no readings while held";
     rig_start(&r, 3, 100000);
     r.button = 0x1000;
@@ -987,9 +967,9 @@ static void presses(void)
     rig_read(&r, 10000, 4, true);
     CHECK_EQ(r.ev.direction, 1);
 
-    /* in a game, as before: Menu held and the wheel turned, steps; back in
-       the firmware with Menu still held, none; and a plugin started as the
-       quiet runs steps at once */
+    /* In a game, Menu held and the wheel turned give steps; back in the
+       firmware with Menu still held, none; and a plugin started while the
+       quiet runs gives steps at once. */
     check_case = "press: plugin";
     rig_start(&r, 3, 100000);
     r.plugin = true;
@@ -1004,8 +984,8 @@ static void presses(void)
     rig_read(&r, 50000, 4, true);
     CHECK_EQ(r.ev.direction, 1);
 
-    /* Menu pressed and let go in a game, which quits on its release: the
-       roll after the return, in the firmware, no step; then steps */
+    /* Menu pressed and let go in a game, which quits on its release: the roll
+       after the return to the firmware gives no step; then steps. */
     check_case = "press: let go in a game";
     rig_start(&r, 3, 100000);
     r.plugin = true;
@@ -1027,8 +1007,8 @@ static void presses(void)
 }
 
 /* A step of 6 places, Wheel Sensitivity Low's, without its dead zone: a step
-   is 6, its remainder kept, the fine step 3, a turn 16 steps, the stages as
-   at 4 */
+   is 6 with its remainder kept, the fine step 3, a turn 16 steps, and the
+   stages as at 4. */
 static void step6(void)
 {
     static const struct wheel_config six = {
@@ -1118,15 +1098,16 @@ static void step6(void)
 }
 
 /* The dead zone, Apple's 6G decoder's at a touch's start: readings' moves
-   under 6 places add up, and the first 4 of them go; one of 6 or more goes
-   through at once; a lift, a press's quiet or the gap rule's fresh start
-   arms it again. At step 4 and 6; off, it is today's (the lockstep). And
-   Wheel Sensitivity through today's driver: Low, 6 and the dead zone; High,
-   today's; a change taken at its next reading as a touch's first */
+   under 6 places add up and the first 4 of them go, while one of 6 or more
+   goes through at once; a lift, a press's quiet or the gap rule's fresh start
+   arms it again. Checked at step 4 and 6; off, it is the lockstep's. Then
+   Wheel Sensitivity through the tree's driver: Low is 6 with the dead zone
+   and High 4 without; a change is taken at the next reading as a touch's
+   first. */
 static int dz_first_step(const struct wheel_config *cfg, int per_reading)
 {
-    /* a touch, then per_reading places a reading 100 ms apart: the places
-       gone at the first step */
+    /* A touch, then per_reading places a reading, 100 ms apart; returns the
+       places gone at the first step. */
     struct rig r;
     memset(&r, 0, sizeof(r));
     r.s = (struct wheel_state)WHEEL_STATE_INIT;
@@ -1155,14 +1136,14 @@ static void dead_zone(void)
     struct rig r;
 
     check_case = "dead zone: a slow start";
-    CHECK_EQ(dz_first_step(&base_config, 1), 4);    /* off: today's */
+    CHECK_EQ(dz_first_step(&base_config, 1), 4);    /* off: no zone */
     CHECK_EQ(dz_first_step(&dz4, 1), 4 + 4);
     CHECK_EQ(dz_first_step(&dz6, 1), 4 + 6);
     CHECK_EQ(dz_first_step(&dz4, 2), 4 + 4);
-    /* by threes: 3, then 3 more, of which 2 are past the zone, then 2 */
+    /* By threes: 3, then 3 more, of which 2 are past the zone, then 2. */
     CHECK_EQ(dz_first_step(&dz4, 3), 9);
 
-    /* Medium: a step of 4 with the zone, the first at 8, then each 4 */
+    /* Medium: a step of 4 with the zone, the first at 8, then each 4. */
     check_case = "dead zone: Medium's steps";
     memset(&r, 0, sizeof(r));
     r.s = (struct wheel_state)WHEEL_STATE_INIT;
@@ -1232,8 +1213,8 @@ static void dead_zone(void)
     }
     CHECK_EQ(step_at, 8);
 
-    /* the gap rule's fresh start arms it again: through the zone, a jump of
-       12 places after 70 ms dropped, then the zone's 4 and a step's 4 */
+    /* The gap rule's fresh start arms it again: through the zone, a jump of
+       12 places after 70 ms is dropped, then the zone's 4 and a step's 4. */
     check_case = "dead zone: after the gap rule";
     memset(&r, 0, sizeof(r));
     r.s = (struct wheel_state)WHEEL_STATE_INIT;
@@ -1253,10 +1234,10 @@ static void dead_zone(void)
     }
     CHECK_EQ(step_at, 8);
 
-    /* today's driver: High until the settings, a slow turn 24 steps; Low, 15,
-       the first 4 places gone and 6 a step; Medium, 23, the 4 gone and 4 a
-       step; a change to High halfway through a step taken at the next
-       reading, from where the finger is then */
+    /* The tree's driver: High until the settings, a slow turn of 24 steps; Low,
+       15, the first 4 places gone and 6 a step; Medium, 23, the 4 gone and 4
+       a step. A change to High halfway through a step is taken at the next
+       reading, from where the finger is then. */
     static struct world w;
     world_init(&w, "driver alone, wheel sensitivity", 0x58000000,
                (1u << 29) + (1u << 27));
@@ -1311,9 +1292,9 @@ static void dead_zone(void)
     lift(&w, 10000);
     wait_us(&w, 1000000);
 
-    /* a game's run as plugin_load() has it, with the setting at Low: its
-       value kept, High while the game runs, a slow turn its 24 steps; then
-       the value given back, the turn 15 again */
+    /* A game's run as plugin_load() has it, with the setting at Low: its value
+       is kept and High used while the game runs, a slow turn its 24 steps;
+       then the value is given back, and the turn is 15 again. */
     check_case = "wheel sensitivity: a game's run";
     real_button_wheel_sensitivity(WHEEL_SENSITIVITY_LOW);
     const int kept = real_button_wheel_get_sensitivity();
@@ -1340,15 +1321,15 @@ static void dead_zone(void)
     check_case = NULL;
 }
 
-/* The feel the owner confirmed, pinned without the reference: the speed a
-   stage needs, its time, the stall rule, the fast drop, the timeouts, the
-   lists' bounds. The driver's own constants go through today's driver. */
+/* The wheel's feel, pinned without the reference: the speed a stage needs,
+   its time, the stall rule, the fast drop, the timeouts and the lists'
+   bounds. The driver's own constants are checked through the tree's driver. */
 static void feel(void)
 {
     struct rig r;
 
-    /* timeouts, in ticks: they count from the last step's tick, and run out
-       once the tick is past it (TIME_AFTER) */
+    /* Timeouts, in ticks, count from the last step's tick and run out once
+       the tick is past it (TIME_AFTER). */
     check_case = "untouch timeout";
     for (int ticks = 15; ticks <= 16; ticks++)
     {
@@ -1374,8 +1355,8 @@ static void feel(void)
         CHECK_EQ(r.ev.stage, ticks > 25 ? 0 : 6);    /* 250 ms */
     }
 
-    /* slowing down counts at once: a step at 97 deg/s after 1.5 turns a
-       second halves the speed, under a turn a second */
+    /* Slowing down counts at once: a step at 97 deg/s after 1.5 turns a
+       second halves the speed, to under a turn a second. */
     check_case = "fast drop";
     rig_start(&r, 150, 27778);
     CHECK_EQ(r.ev.stage, 6);
@@ -1383,8 +1364,8 @@ static void feel(void)
     CHECK(r.ev.repeat);
     CHECK_EQ(r.ev.stage, 0);
 
-    /* the speed counts up to WHEEL_SPEED_MAX, 6 turns a second: after 8,
-       steps at half a turn a second halve it to under a turn the fourth */
+    /* The speed counts up to WHEEL_SPEED_MAX, 6 turns a second: after 8,
+       steps at half a turn a second halve it to under a turn by the fourth. */
     check_case = "speed max";
     rig_start(&r, 500, 5208);
     CHECK_EQ(r.ev.stage, 6);
@@ -1394,7 +1375,7 @@ static void feel(void)
         CHECK_EQ(r.ev.stage, i < 4 ? 6 : 0);
     }
 
-    /* the UI standing still: no stage further after 150 ms without a post */
+    /* The UI standing still: no further stage after 150 ms without a post. */
     check_case = "stall";
     rig_start(&r, 0, 0);
     for (int i = 0; i < 200 && r.ev.stage < 2; i++)
@@ -1416,7 +1397,7 @@ static void feel(void)
     CHECK(r.ev.post && r.ev.steps == 24);            /* a turn at most */
     CHECK(r.ev.stage <= stage0 + 1);
 
-    /* the lists' bounds: two screens, and LONG_LIST */
+    /* The lists' bounds: two screens, and LONG_LIST. */
     check_case = "list bounds";
     const unsigned int fast = wheel_data_make(3, 2);
     CHECK_EQ(wheel_list_rows(fast, 18, 9).rows, 1);
@@ -1427,8 +1408,8 @@ static void feel(void)
     CHECK_EQ(wheel_list_rows(top, 632, 9).rows, 8);  /* 8 * 17/16 */
     CHECK_EQ(wheel_list_rows(top, 633, 9).rows, 9);  /* 8 * 18/16 */
 
-    /* today's driver alone, its constants: 96 places, 4 a step, stages each
-       WHEEL_STAGE_USEC (0.4 s) over WHEEL_ACCEL_START, a turn a second here */
+    /* The tree's driver alone, its constants: 96 places, 4 a step, a stage each
+       WHEEL_STAGE_USEC (0.4 s) over WHEEL_ACCEL_START, a turn a second here. */
     static struct world w;
     check_case = "driver: config";
     CHECK_EQ(WHEEL_ACCEL_START, 360);                /* stub/config.h's too */
@@ -1437,7 +1418,7 @@ static void feel(void)
     CHECK_EQ(real->sensitivity, 4);
     CHECK_EQ(real->accel_start, 360);
     CHECK_EQ(real->stage_usec, 400000);
-    /* and the lockstep's copy, at the base's */
+    /* The lockstep's copy has the reference's. */
     CHECK_EQ(test_wheel_config()->stage_usec, 300000);
     world_init(&w, "driver alone", 0x30000000, 1000);
     w.driver_only = true;
@@ -1481,7 +1462,7 @@ static void feel(void)
             && w.stage_change[i - 1].to == w.stage_change[i].from
             && w.stage_change[i].from >= 1)
         {
-            /* over 400 ms, and by a step (20.8 ms) and a reading at most */
+            /* over 400 ms, by a step (20.8 ms) and a reading at most */
             const uint64_t dt = w.stage_change[i].t - w.stage_change[i - 1].t;
             CHECK(dt > 400000 && dt <= 400000 + 21000 + 1000);
             rises++;
@@ -1490,7 +1471,7 @@ static void feel(void)
     check_case = NULL;
 }
 
-/* today's driver's backlight_on() calls in the last reading */
+/* Returns the tree's driver's backlight_on() calls in the last reading. */
 static int lit_calls(void)
 {
     int n = 0;
@@ -1500,9 +1481,9 @@ static int lit_calls(void)
 }
 
 /* Hold switched on with the finger on the wheel, which the sensor then never
-   says is lifted, and off again: the first touch after it, a step's places
-   from where the finger was, the screen dark, is a touch's first. No step,
-   and the screen lit 300 ms on, as for any touch, not at once */
+   reports lifted, and off again. The first touch after it, a step's places
+   from where the finger was with the screen dark, is a touch's first: no
+   step, and the screen lit 300 ms on as for any touch, not at once. */
 static void hold_touched(void)
 {
     static struct world w;
@@ -1510,7 +1491,7 @@ static void hold_touched(void)
     w.driver_only = true;
     w.draw_min = w.draw_max = 1000;
     real_wheel_send_events(true);
-    /* a step of 4 places, no dead zone: High, taken at the next reading */
+    /* a step of 4 places with no dead zone: High, taken at the next reading */
     const int kept = real_button_wheel_get_sensitivity();
     real_button_wheel_sensitivity(WHEEL_SENSITIVITY_HIGH);
     lift(&w, 10000);
@@ -1548,16 +1529,16 @@ static void hold_touched(void)
     real_button_wheel_sensitivity(kept);
 }
 
-/* button-clickwheel.c's WHEEL_REST_LIGHT_TICKS, in the tests' 10 ms ticks */
+/* button-clickwheel.c's WHEEL_REST_LIGHT_TICKS, in ticks of 10 ms */
 #define REST_LIGHT_TICKS (5 * 60 * 100)
 
-/* A finger resting on the wheel, which sends nothing while it stays still:
-   it holds the light while it's there, but not with Hold on, nor once its
-   last reading is REST_LIGHT_TICKS old, as a lift may have been lost. The
-   light gone out under it then, the still finger's readings don't light it
-   again; a step does, and so does the finger lifted and put back, 300 ms on,
-   as any touch in the dark. Nor, the light gone out with no reading between,
-   do they light it again under a touch that lit it by staying or by a step */
+/* A finger resting on the wheel sends nothing while it stays still. It holds
+   the light while it's there, but not with Hold on, nor once its last reading
+   is REST_LIGHT_TICKS old, as a lift may have been lost. Once the light has
+   gone out under it, the still finger's readings don't light it again; a step
+   does, and so does the finger lifted and put back, 300 ms on, as any touch in
+   the dark. Nor do they light it again under a touch that lit it by staying
+   or by a step, when the light went out with no reading between. */
 static void rest_light(void)
 {
     static struct world w;
@@ -1565,7 +1546,7 @@ static void rest_light(void)
     w.driver_only = true;
     w.draw_min = w.draw_max = 1000;
     real_wheel_send_events(true);
-    /* a step of 4 places, no dead zone: High, taken at the next reading */
+    /* a step of 4 places with no dead zone: High, taken at the next reading */
     const int kept = real_button_wheel_get_sensitivity();
     real_button_wheel_sensitivity(WHEEL_SENSITIVITY_HIGH);
     lift(&w, 10000);
@@ -1573,8 +1554,8 @@ static void rest_light(void)
     check_case = "driver: a finger at rest";
     CHECK(!real_button_wheel_holds_light());
 
-    /* the screen lit: the reading lights it, and the finger holds it, a
-       minute without a reading too; lifted, no longer */
+    /* With the screen lit, the reading lights it and the finger holds it, a
+       minute without a reading too; lifted, it doesn't. */
     touch(&w, 10000, 40);
     CHECK_EQ(lit_calls(), 1);
     CHECK(real_button_wheel_holds_light());
@@ -1585,7 +1566,7 @@ static void rest_light(void)
     CHECK_EQ(lit_calls(), 0);
     CHECK(!real_button_wheel_holds_light());
 
-    /* Hold: the sensor off, not held */
+    /* With Hold on, the sensor is off and the light not held. */
     touch(&w, 300000, 40);
     CHECK(real_button_wheel_holds_light());
     stub_env.gpioa = 0;
@@ -1593,8 +1574,8 @@ static void rest_light(void)
     stub_env.gpioa = 0x20;
     CHECK(real_button_wheel_holds_light());
 
-    /* the last reading a tick short of REST_LIGHT_TICKS old: held; that
-       old, not */
+    /* With the last reading a tick short of REST_LIGHT_TICKS old, it's held;
+       that old, it isn't. */
     w.t += (uint64_t)(REST_LIGHT_TICKS - 1) * 10000;
     world_set_time(&w);
     CHECK(real_button_wheel_holds_light());
@@ -1602,8 +1583,8 @@ static void rest_light(void)
     world_set_time(&w);
     CHECK(!real_button_wheel_holds_light());
 
-    /* the light out by its time: the still finger's readings, at its place
-       and one by it, don't light it */
+    /* With the light out by its time, the still finger's readings at its
+       place and one by it don't light it. */
     stub_env.lit = false;
     int lit = 0;
     for (int i = 0; i < 20; i++)
@@ -1612,15 +1593,15 @@ static void rest_light(void)
         lit += lit_calls();
     }
     CHECK_EQ(lit, 0);
-    /* each a reading of the finger: held again */
+    /* Each is a reading of the finger, which holds the light again. */
     CHECK(real_button_wheel_holds_light());
-    /* a step does */
+    /* A step lights it. */
     long posts = w.posts;
     turn(&w, 4, 1, 10000);
     CHECK(w.posts > posts);
     CHECK_EQ(lit_calls(), 1);
-    /* a touch in the dark that a step lit before its 300 ms, the light out
-       under it with no reading between: its readings don't light it */
+    /* A touch in the dark that a step lit before its 300 ms, the light out
+       under it with no reading between: its readings don't light it. */
     lift(&w, 10000);
     touch(&w, 200000, 20);
     CHECK_EQ(lit_calls(), 0);
@@ -1635,7 +1616,7 @@ static void rest_light(void)
         lit += lit_calls();
     }
     CHECK_EQ(lit, 0);
-    /* the finger lifted and put back in the dark: lit 300 ms on */
+    /* The finger lifted and put back in the dark is lit 300 ms on. */
     lift(&w, 10000);
     touch(&w, 200000, 60);
     CHECK_EQ(lit_calls(), 0);
@@ -1647,8 +1628,8 @@ static void rest_light(void)
             lit_after = ms;
     }
     CHECK(lit_after >= 300 && lit_after <= 320);
-    /* the light out under that finger, with no reading between: its
-       readings don't light it again, a step does */
+    /* The light out under that finger with no reading between: its readings
+       don't light it again, and a step does. */
     lit = 0;
     for (int i = 0; i < 20; i++)
     {
@@ -1697,11 +1678,11 @@ static void behaviour(void)
 
     check_case = "7-bit field";
     run_script_module(&w, 2);
-    /* places past 95, which the wheel doesn't send, as the base took them:
-       92 -> 126 by twos steps on at 96, 100 ... 124, its old place going
-       round to 0, 4 ... 28; then 0 is 28 back, 127 31 on and 4 24 back, each
-       a step as it turns round, the last with the UI busy (10 ms after the
-       one before) */
+    /* Places past 95, which the wheel doesn't send, as the reference took
+       them: 92 -> 126 by twos steps on at 96, 100 ... 124, its old place going
+       round to 0, 4 ... 28; then 0 is 28 back, 127 31 on and 4 24 back, each a
+       step as it turns round, the last with the UI busy (10 ms after the one
+       before). */
     static const int seven_bit[] = { 1, 1, 1, 1, 1, 1, 1, 1, -1, 1 };
     CHECK_EQ(w.ev_n, 10);
     for (int i = 0; i < w.ev_n && i < 10; i++)
@@ -1714,8 +1695,8 @@ static void behaviour(void)
 
     check_case = "60 ms gap";
     run_script_module(&w, 4);
-    /* 8 after 61 ms: dropped; 4 after 61 ms: a step; 8 after 59: two; 8
-       after 60: two; 8 after 60.001: dropped */
+    /* 8 after 61 ms is dropped; 4 after 61 ms is a step; 8 after 59 is two;
+       8 after 60 is two; 8 after 60.001 is dropped. */
     CHECK_EQ(sum_steps(&w), 1 + 2 + 2);
 
     check_case = "lift";
@@ -1755,7 +1736,7 @@ static void behaviour(void)
     check_case = "stages";
     run_script_module(&w, 8);
     CHECK_EQ(w.max_stage, 6);
-    /* each stage after 300 ms of the last: the first fast step, then 6 */
+    /* Each stage 300 ms after the last: the first fast step, then 6. */
     int seen[7] = { 0 };
     for (int i = 0; i < w.ev_n; i++)
         seen[w.ev[i].stage]++;
@@ -1769,8 +1750,8 @@ static void behaviour(void)
 
     check_case = "fine";
     run_script_module(&w, 9);
-    /* a turn: four places first, a step, then two each; back, four places
-       first again, a step: two back alone don't go */
+    /* A turn: four places first, a step, then two each; back, four places
+       first again, a step: two back alone don't go. */
     CHECK_EQ(w.ev[0].steps, 1);
     long up = 0, down = 0;
     for (int i = 0; i < w.ev_n; i++)
@@ -1780,8 +1761,8 @@ static void behaviour(void)
 
     check_case = "queue clear";
     run_script_module(&w, 10);
-    /* 40 places with the UI busy half a second: the first posted, the rest
-       held and then dropped by the clear */
+    /* 40 places with the UI busy half a second: the first is posted, the rest
+       held and then dropped by the clear. */
     CHECK_EQ(sum_steps(&w), 1 + 2);
 
     check_case = "data";
@@ -1800,7 +1781,7 @@ static void behaviour(void)
     CHECK_EQ(wheel_data_speed(1u << 24), 0);
 
     check_case = "rows";
-    /* a short list, up to two screens: a row a step, whatever the speed */
+    /* A short list, up to two screens, moves a row a step at any speed. */
     static const int short_lists[] = { 1, 2, 5, 18 };
     for (unsigned i = 0; i < sizeof(short_lists) / sizeof(short_lists[0]); i++)
         for (unsigned stage = 0; stage <= 6; stage++)
@@ -1811,17 +1792,17 @@ static void behaviour(void)
             CHECK_EQ(r.steps, 1);
             CHECK_EQ(r.speed, 0);
         }
-    /* 24 rows on a screen of 9: as far as the steps, 8 rows at most each */
+    /* 24 rows on a screen of 9: as far as the steps, 8 rows at most each. */
     CHECK_EQ(wheel_list_rows(wheel_data_make(3, 0), 24, 9).rows, 3);
     CHECK_EQ(wheel_list_rows(wheel_data_make(3, 6), 24, 9).rows, 24);
-    /* 13000 songs: 8 * sqrt(26) = 40 rows a step at most, at stage 6 */
+    /* 13000 songs: 8 * sqrt(26) = 40 rows a step at most, at stage 6. */
     CHECK_EQ(wheel_list_rows(wheel_data_make(1, 6), 13000, 9).rows, 40);
     CHECK_EQ(wheel_list_rows(wheel_data_make(1, 5), 13000, 9).rows, 32);
     CHECK_EQ(wheel_list_rows(wheel_data_make(1, 0), 13000, 9).rows, 1);
     CHECK_EQ(wheel_list_rows(wheel_data_make(24, 0), 13000, 9).rows, 24);
-    /* 1700 albums: 8 * sqrt(3.4) = 14 */
+    /* 1700 albums: 8 * sqrt(3.4) = 14. */
     CHECK_EQ(wheel_list_rows(wheel_data_make(1, 6), 1700, 9).rows, 14);
-    /* a remote's next, no data: a row */
+    /* A remote's next, with no data, moves a row. */
     CHECK_EQ(wheel_list_rows(0, 13000, 9).rows, 1);
     feel();
     presses();
@@ -1832,12 +1813,10 @@ static void behaviour(void)
     check_case = NULL;
 }
 
-/* ---- the random sessions, on both drivers ---- */
-
 static void session(struct world *w)
 {
-    /* the screen: a menu, a long list, the volume, or one that mostly reads
-       the wheel itself (send_events off, as rockboy) */
+    /* The screen: a menu, a long list, the volume, or one that mostly reads
+       the wheel itself (send_events off, as rockboy). */
     const int screen = rnd_in(0, 3);
     switch (screen)
     {
@@ -1857,8 +1836,8 @@ static void session(struct world *w)
     const uint32_t interval = rnd_in(1000, 12000);   /* between readings */
     double angle = rnd_in(0, 95);
     const int touches = rnd_in(1, 4);
-    /* with buttons (today's driver alone): one held, and the finger rolling
-       under it */
+    /* With buttons (the tree's driver alone), one is held and the finger rolls
+       under it. */
     uint32_t press = 0;
     uint64_t press_end = 0;
     for (int t = 0; t < touches; t++)
@@ -1875,7 +1854,7 @@ static void session(struct world *w)
         double speed = 0;
         for (int s = 0; s < segments; s++)
         {
-            /* places a second: from a step a second to six turns */
+            /* places a second, from a step a second to six turns */
             if (chance(150))
                 speed = 0;                               /* resting */
             else
@@ -1903,8 +1882,8 @@ static void session(struct world *w)
                 uint32_t p = touched_at(place);
                 if (chance(5))
                 {
-                    /* a button, held a while; the drivers in step have none,
-                       as only today's is quiet under one */
+                    /* A button, held a while; the drivers in step get none,
+                       as only the tree's is quiet under one. */
                     const uint32_t button = 0x100u << rnd_in(0, 4);
                     if (w->buttons && !press)
                     {
@@ -1926,7 +1905,7 @@ static void session(struct world *w)
                     p &= ~0x1f00u;
                 if (chance(3))
                 {
-                    /* a moment off the wheel, back elsewhere */
+                    /* a moment off the wheel, then back elsewhere */
                     lift(w, dt);
                     w->t += rnd_in(5000, 250000);
                     angle += (int)rnd_in(0, 30) - 15;
@@ -1951,14 +1930,14 @@ static void session(struct world *w)
     }
 }
 
-/* plugin: buttons held, the finger rolling under them, in a game, where
-   today's driver has no quiet (button_wheel_press_quiet(false)): the base's
-   steps, the drivers in step */
+/* With plugin, buttons are held with the finger rolling under them in a game,
+   where the tree's driver has no quiet (button_wheel_press_quiet(false)): the
+   reference's steps, the drivers in step. */
 static void random_sessions(uint64_t seed, long min_posts, bool plugin)
 {
     static struct world w;
     rng = (seed ? seed : 1) ^ (plugin ? 0x9106 : 0);
-    /* USEC_TIMER starting a minute before it comes round */
+    /* USEC_TIMER starts a minute before it comes round. */
     world_init(&w, "random", 0xffffffffu - 60000000u, rnd_in(0, 1u << 28));
     w.t = 0;
     w.buttons = plugin;
@@ -1985,11 +1964,11 @@ static void random_sessions(uint64_t seed, long min_posts, bool plugin)
                 " to run them again\n", seed);
 }
 
-/* The same sessions with buttons held, the finger rolling under them, on
-   today's driver alone: quiet under each and 150 ms after, then steps again.
-   After behaviour(), whose driver alone starts at tick 1000: its ticks a
-   quarter of their range on, so that the driver sees the touch before as long
-   ago */
+/* The same sessions with buttons held and the finger rolling under them, on
+   the tree's driver alone: quiet under each and 150 ms after, then steps again.
+   It runs after behaviour(), whose driver alone starts at tick 1000, with its
+   ticks a quarter of their range on, so that the driver sees the touch before
+   as long ago. */
 static void random_presses(uint64_t seed, long min_posts)
 {
     static struct world w;
@@ -2021,14 +2000,12 @@ static void random_presses(uint64_t seed, long min_posts)
                 "WHEEL_SEED=%" PRIu64 " to run them again\n", seed);
 }
 
-/* ---- the data's consumers: base lines and wheel_policy.c's ---- */
-
 static void consumers_one(unsigned int data, int items, int lines)
 {
     struct ref_rows ref;
     ref_list_rows(data, items, lines, &ref);
 
-    /* today's list.c: its lines asked of the wheel's data only */
+    /* The tree's list.c asks its lines of the wheel's data only. */
     int calls = 0;
     int l = 0;
     if (wheel_data_is_wheel(data))

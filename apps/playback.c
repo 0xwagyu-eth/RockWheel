@@ -359,10 +359,10 @@ static bool paused_unheard = false;
    its place as at any start paused, though the track was played. (A) */
 static bool paused_sounded = false;
 
-/* Q_AUDIO_STOP's data: 1 for a hard stop, which clears the queue; a reload's
-   (audio_reload_begin()), and the audio buffer's as it gives way, which
-   clears it too (shrink_callback()), stop a play that goes on after them:
-   it doesn't end there, which stop_goes_on says while it stops. (A) */
+/* Q_AUDIO_STOP's data: 1 for a hard stop, which clears the queue; these for
+   a reload's (audio_reload_begin()) and the audio buffer's as it gives way
+   (shrink_callback()), which clears the queue too. Both stop a play that goes
+   on after them, as stop_goes_on says while it stops. (A) */
 #define AUDIO_STOP_RELOAD 2
 #define AUDIO_STOP_GIVE_WAY 3
 static bool stop_goes_on = false;
@@ -406,12 +406,11 @@ static int  codec_skip_status;
 static bool codec_seeking = false;          /* Codec seeking ack expected? */
 
 /* The codec has decoded all of the track playing, and the next track it had
-   begun was taken back by a queue edit (audio_take_back_next_track()): the
-   codec's completion of the one playing is posted once the track now after it
-   has loaded, or none is loading (audio_check_complete_owed()). Until then the
-   one playing stays the track list's current, its cover with it; the codec is
-   still set for the track taken back, which a seek sets again
-   (audio_on_ff_rewind()). */
+   begun was taken back by a queue edit (audio_take_back_next_track()): its
+   completion is posted once the track now after it has loaded, or none is
+   loading (audio_check_complete_owed()). Until then the one playing stays the
+   track list's current, its cover with it; the codec is still set for the
+   track taken back, which a seek sets again (audio_on_ff_rewind()). */
 static bool complete_owed = false;
 static long complete_owed_tick;
 /* a last resort, should a load never end: the PCM buffer's 8 s, and the default
@@ -989,8 +988,7 @@ static int audiobuf_handle;
    thread first finishes what it has in hand and what was queued before the
    stop. Until the callback has laid the block out, no fill frees it or
    allocates another (audio_fill_file_buffer() refuses), and a start so turned
-   away, which loaded nothing, goes on from the place it asked for
-   (audio_stop_to_go_on()). (A, O) */
+   away goes on from the place it asked for (audio_stop_to_go_on()). (A, O) */
 static bool audiobuf_shrinking = false;
 static bool audiobuf_fill_refused = false; /* the last fill's, for a start */
 static bool audiobuf_start_refused = false;
@@ -999,6 +997,13 @@ static unsigned long audiobuf_refused_elapsed, audiobuf_refused_offset;
 static size_t filebuflen;
 static size_t filebuflen_most; /* since boot, for health.log */
 static size_t audiobuf_bytes;  /* the allocation's, as made or shrunk */
+#ifdef USB_WRITE_QUEUE_SIZE
+/* shrunk while stopped, as for a computer's disk session: the next start makes
+   it again, as large as it can */
+static bool audiobuf_shrunk;
+#else
+#define audiobuf_shrunk false
+#endif
 
 
 size_t audio_buffer_size(void)
@@ -1126,12 +1131,10 @@ static int shrink_callback(int handle, unsigned hints, void* start, size_t old_s
 
 
     /* TODO: Do it without stopping playback, if possible */
-    /* The music stops, playing or paused, and unless the buffer is given up
-     * goes on after from its place as it was, as the same play: the stop
-     * takes the place (audio_stop_to_go_on()). The start is posted, not
-     * sent: a call again before it's taken finds it and posts it again, so
-     * that it comes once, after the last call, from the place the first
-     * stop took; stopped meanwhile, the track's id3 has no place left. */
+    /* The music stops and, unless the buffer is given up, goes on later from
+     * its place as the same play (audio_stop_to_go_on()). The start is posted,
+     * not sent: a call again before it's taken reposts it, so that it comes
+     * once, after the last call, from the place the first stop took. */
     bool play_queued = queue_peek_ex(&audio_queue, &ev, QPEEK_REMOVE_EVENTS,
                                      filter_list);
     bool stopped = false;
@@ -1179,6 +1182,9 @@ static int shrink_callback(int handle, unsigned hints, void* start, size_t old_s
      * (now it's the total size, the call will subtract voice etc) */
     filebuflen = size;
     audiobuf_bytes = size;
+#ifdef USB_WRITE_QUEUE_SIZE
+    audiobuf_shrunk = !stopped; /* playback that goes on keeps it small */
+#endif
     switch (hints & BUFLIB_SHRINK_POS_MASK)
     {
         case BUFLIB_SHRINK_POS_BACK:
@@ -1217,11 +1223,9 @@ void audio_entries_renumber(long (*renumber)(long idx_id))
 {
     for (int i = 0; i < ID3_TYPE_NUM_STATIC; i++)
         id3_renumber(&static_id3_entries[i], renumber);
-    /* The rest lie in the audio buffer, only while it's laid out: a
-       compacting commit has mostly made the buffer give up its block, which
-       other allocations may have taken since. Not the codec's id3, which it
-       may be reading on the other core: copied from its track's, and its
-       number never read. */
+    /* The rest lie in the audio buffer, only while it's laid out: a compacting
+       commit has mostly made it give up its block. Not the codec's id3, which
+       the other core may be reading; its number is never read. */
     if (buffer_state != AUDIOBUF_STATE_INITIALIZED || audiobuf_handle <= 0)
         return;
     id3_renumber(id3_get(UNBUFFERED_ID3), renumber);
@@ -1255,6 +1259,9 @@ static bool audio_reset_buffer(void)
         talk_buffer_set_policy(TALK_BUFFER_LOOSE); /* back off voice buffer */
     audiobuf_handle = core_alloc_maximum(&filebuflen, &ops);
     audiobuf_bytes = filebuflen;
+#ifdef USB_WRITE_QUEUE_SIZE
+    audiobuf_shrunk = false;
+#endif
 
     if (play_status == PLAY_STOPPED
         && (audiobuf_handle <= 0
@@ -1799,9 +1806,8 @@ static void buf_read_cuesheet(int handle_id)
 
 #if defined(ITUNESDB_HAVE_ART) && defined(AUDIO_FAST_SKIP_PREVIEW)
 #define HAVE_SKIP_ART
-/* The cover in the iPod's database of the track a skip is on its way to when that
-   track isn't in the buffer: Now Playing shows what the database tells of it at once,
-   and its cover with it */
+/* The database's cover for the track a skip is heading to when that track
+   isn't in the buffer, for Now Playing to show at once */
 static struct itunesdb_art skip_art;
 static int skip_art_offset = 0; /* the skip it's of, 0 for none */
 /* or, for one without a cover, why its picture isn't shown, and the skip;
@@ -2014,8 +2020,9 @@ static int speech_kind(const struct mp3entry *id3)
 {
     int kind = 0;
 #ifdef HAVE_TAGCACHE
-    if (id3->tagcache_idx > 0)
-        kind = tagcache_track_kind(id3->tagcache_idx - 1);
+    /* by its path if need be: as the codec starts it has no entry yet, which a
+       later buffer event gives it */
+    kind = tagcache_id3_kind(id3);
 #endif
     if (!kind)
     {
@@ -2100,11 +2107,10 @@ static void set_heard_track_speed(void)
         set_track_speed(id3);
 }
 
-/* Heard at once in a track of that kind: it is decoded again from where it
-   plays, between a pause's fade out and in, where a seek alone cuts the sound.
-   One being decoded behind another's last seconds takes it from there: its
-   first seconds, decoded before, keep the old rate, music's Pitch as a
-   podcast's speed. */
+/* The track of that kind is decoded again from where it plays, between a
+   pause's fade out and in, as a seek alone cuts the sound. One decoded behind
+   another's last seconds keeps the old rate for its first seconds, decoded
+   before. */
 void audio_rate_changed(int kind)
 {
     struct mp3entry *id3 = audio_current_track();
@@ -2389,12 +2395,12 @@ void set_albumart_mode(int setting)
 }
 
 #ifdef ITUNESDB_HAVE_ART
-/* The track's cover, if it has one: only a cover made already, Finder's, or
-   one Updating Library made of the song's own picture or its album's
-   (itunesdb.h). Nothing is decoded as music plays, nor read from the song's
-   file or its folder: a song without one shows none, and its reason, if its
-   picture is in a format that isn't shown. Looked up as its tags are read,
-   before a frequency switch or a full buffer leaves its covers for later. */
+/* The track's cover, if one is made already: Finder's, or Updating Library's
+   of the song's own picture or its album's (itunesdb.h). Nothing is decoded,
+   or read from the song's files, as music plays; a song without one shows
+   none, with its reason if its picture's format isn't shown. Looked up as its
+   tags are read, before a frequency switch or a full buffer leaves its covers
+   for later. */
 static bool audio_find_albumart(struct track_info *infop,
                                 const struct mp3entry *track_id3,
                                 struct itunesdb_art *art)
@@ -2420,9 +2426,9 @@ static int audio_load_albumart(struct track_info *infop, bool is_current_track,
 #ifdef ITUNESDB_HAVE_ART
     const bool have_ipod_art = ipod_art != NULL;
 #ifdef HAVE_SKIP_ART
-    /* The track starting now: Now Playing reads its cover from the iPod's covers itself,
-       as at a skip, and the audio opens without waiting for it. A track loaded ahead
-       has its covers in the buffer for when it starts. */
+    /* The track starting now: Now Playing reads its cover from the iPod's
+       covers itself, as at a skip, so the audio opens without waiting; a track
+       loaded ahead has its covers in the buffer for when it starts. */
     if (have_ipod_art && is_current_track)
     {
         track_info_sync(infop);
@@ -2809,10 +2815,9 @@ static bool audio_auto_change_frequency(struct mp3entry *id3, bool play);
    can load the codec, the album art and finally the audio data.
    This is called on the audio thread after the buffering thread calls the
    buffering_handle_finished_callback callback. */
-/* The next track is loaded once the one just loaded has its audio in the
-   buffer, or enough of it. Before that the two take turns at the disk: the
-   next track's metadata and cover took seconds on the iPod, and a skip
-   waited for them. */
+/* The next track is loaded once the one just loaded has its audio buffered,
+   or FILL_NEXT_AFTER of it: otherwise the two take turns at the disk, and a
+   skip waits for the next one's metadata and cover. */
 #define FILL_NEXT_AFTER     (16*1024*1024) /* bytes of the audio */
 #define FILL_NEXT_TIMEOUT   (10*HZ)
 static int fill_waiting_hid;    /* the audio handle waited for, 0 for none */
@@ -2866,10 +2871,8 @@ static int audio_finish_load_track(struct track_info *infop)
         /* This is an error condition. Track cannot be played without valid
            metadata; skip the track. */
         logf("No metadata");
-        /* its tags read, and not made sense of: named in the health log
-           while it has room, by its playlist entry's path, which the skip
-           below goes by too, as the mp3entry has none when its parse
-           failed (get_metadata_afmt()) */
+        /* tags read but not parsed: logged by the playlist entry's path, as
+           the mp3entry has none after a failed parse (get_metadata_afmt()) */
         if (bufgetid3(infop->id3_hid))
         {
             static char buf[MAX_PATH];
@@ -2892,10 +2895,9 @@ static int audio_finish_load_track(struct track_info *infop)
     itunesdb_set_track_gain(track_id3);
 
 #ifdef HAVE_ALBUMART
-    /* Whether it has a cover, known before the exits below: one with none
-       has each handle said to be none at once. A frequency switch or a full
-       buffer left them unknown, and the cover kept of the track before
-       showed under its title until the skip to it was over. */
+    /* known before the exits below: a track without a cover has its handles
+       marked none at once, even where a frequency switch or a full buffer
+       ends the load below */
     const struct itunesdb_art *ipod_art = NULL;
 #ifdef ITUNESDB_HAVE_ART
     struct itunesdb_art found_art;
@@ -3117,7 +3119,7 @@ static int audio_fill_file_buffer(void)
     if (play_status == PLAY_STOPPED)
         return LOAD_TRACK_ERR_FAILED;
 
-    trigger_cpu_boost();
+    trigger_cpu_boost(); /* cancelled in audio_playback_handler() */
 
     /* Must reset the buffer before use if trashed or voice only - voice
        file size shouldn't have changed so we can go straight from
@@ -3405,6 +3407,9 @@ static void audio_finalise_track_change(void)
     bool have_info = track_list_current(0, &info);
     int track_id3_hid = have_info ? info.id3_hid : ERR_HANDLE_NOT_FOUND;
     int chapters_hid = have_info ? info.chapters_hid : ERR_HANDLE_NOT_FOUND;
+#ifdef HAVE_PLAY_FREQ
+    const bool loaded = have_info && info.audio_hid >= 0;
+#endif
 
     /* Update the current cuesheet if any and enabled */
     if (have_info)
@@ -3444,8 +3449,12 @@ static void audio_finalise_track_change(void)
     audio_playlist_track_change();
 
 #ifdef HAVE_PLAY_FREQ
-    if (filling == STATE_STOPPED)
-        audio_auto_change_frequency(id3_get(PLAYING_ID3), true);
+    /* load a track left unloaded for its rate (audio_finish_load_track()), even
+       if the output has that rate by now */
+    if (filling == STATE_STOPPED
+        && !audio_auto_change_frequency(id3_get(PLAYING_ID3), true)
+        && !loaded)
+        audio_queue_post(Q_AUDIO_REMAKE_AUDIO_BUFFER, 0);
 #endif
 }
 
@@ -3740,13 +3749,12 @@ static void audio_start_playback(const struct audio_resume_info *resume_info,
             buffer_state = AUDIOBUF_STATE_TRASHED;
     }
 
-    /* From stopped, the audio buffer is made before anything starts: with
-       too little memory for it, as while a database commit holds the memory,
-       the start is turned away and all stays stopped as it was, where the
-       fill's reset would have panicked. One once there's memory starts as
-       always. The commit's own give-up of the buffer (audiobuf_shrinking)
-       turns it away too: nothing goes on after a give-up, so a start let
-       through would be left playing with nothing loaded. */
+    /* From stopped, the audio buffer is made before anything starts: without
+       the memory for it, as while a database commit holds it, the start is
+       turned away and all stays stopped, where the fill's reset would panic. A
+       give-up of the buffer (audiobuf_shrinking) turns it away too: nothing
+       goes on after it, so a start let through would play with nothing
+       loaded. */
     bool commit_holds = false;
 #ifdef HAVE_TAGCACHE
     commit_holds = tagcache_commit_holds_memory();
@@ -3755,7 +3763,7 @@ static void audio_start_playback(const struct audio_resume_info *resume_info,
         && (commit_holds
             || (!audiobuf_shrinking
                 && (buffer_state != AUDIOBUF_STATE_INITIALIZED
-                    || !pcmbuf_is_same_size())
+                    || !pcmbuf_is_same_size() || audiobuf_shrunk)
                 && !audio_reset_buffer())))
     {
         logf("%s(): no memory for the audio buffer", __func__);
@@ -3768,6 +3776,7 @@ static void audio_start_playback(const struct audio_resume_info *resume_info,
         logf("%s(%lu, %lu): skipping", __func__, resume.elapsed,
              resume.offset);
 
+        const bool seeking = codec_seeking;
         halt_decoding_track(true);
 
         track_event_flags = TEF_NONE;
@@ -3784,9 +3793,9 @@ static void audio_start_playback(const struct audio_resume_info *resume_info,
         if (flags & AUDIO_START_RESTART)
         {
             /* Clear out some stuff to resume the current track where it
-               left off */
+               left off; during a seek by the time, as the offset isn't known */
             resume.elapsed = id3_get(PLAYING_ID3)->elapsed;
-            resume.offset = id3_get(PLAYING_ID3)->offset;
+            resume.offset = seeking ? 0 : id3_get(PLAYING_ID3)->offset;
             skip_resume_adjustments = id3_get(PLAYING_ID3)->skip_resume_adjustments;
 
             track_list_clear(TRACK_LIST_CLEAR_ALL);
@@ -4159,15 +4168,12 @@ static void audio_on_skip(void)
 
     int trackstat = LOAD_TRACK_OK;
 
-    /* Back, the track buffered there may not be the list's song now, while
-       queued songs that left the list (Play Next, Play Last: played past,
-       skipped, moved) may still be buffered before the one playing, however
-       far back; and the queue may have moved to follow the song (playlist.c
-       queue_follow_unlocked()), the tracks buffered after it then in an
-       order the list no longer has. Asked only then: a Previous otherwise
-       starts the track buffered at once, as before. The track is looked at
-       before the list moves to it, which it then doesn't: no cover of a
-       track not to play shows */
+    /* After queue changes the track buffered at the skip's place may not be
+       the list's song: queued songs that left the list may still be buffered
+       before the one playing, and a queue that followed the song
+       (queue_follow_unlocked()) leaves the tracks after it out of order. Only
+       then is the target checked, before the list moves to it, so that no
+       cover of a track not to play shows. */
     const int changes = playlist_queue_changes();
     const bool reordered = changes & PLAYLIST_QUEUE_MOVED;
     bool other = false;
@@ -4275,10 +4281,8 @@ static void audio_on_pre_ff_rewind(void)
     pcmbuf_pause(true);
 }
 
-/* Seeks asked for, and those taken up: the position set to the target, or the
-   seek superseded by a later one (audio_ff_rewind()). For a chapter jump
-   (chapters.c), which must know its own seek from the position before it.
-   One lost on the way is made up when the queue is idle. */
+/* See audio_seeks_posted() in playback.h. A seek lost on the way is made up
+   when the queue is idle. */
 static unsigned int seeks_posted, seeks_taken;
 
 unsigned int audio_seeks_posted(void)
@@ -4370,12 +4374,11 @@ static void audio_on_ff_rewind(long time)
         bool finish_load = cur_info.audio_hid < 0;
         if (finish_load)
         {
-            /* The track isn't loaded yet: it starts where asked once it is
-               (audio_start_codec()), and no codec seek, nor its completion,
-               is to come. The seek is over now, as audio_complete_codec_seek()
-               ends one but for the codec's position, which is another
-               track's: the sound from before it dropped, the PCM let play.
-               Left set, ff/rw mode kept the PCM from ever starting again. */
+            /* Not loaded yet: it starts where asked once it is
+               (audio_start_codec()), so no codec seek or completion comes. The
+               seek ends here as audio_complete_codec_seek() would, but for the
+               codec's position: left set, ff/rw mode would keep the PCM from
+               ever starting again. */
             if (ff_rw_mode)
             {
                 ff_rw_mode = false;
@@ -4495,18 +4498,13 @@ static void audio_flush_after_current(void)
     audio_fill_file_buffer();
 }
 
-/* The codec on the next track, which a queue edit has changed, in the last
-   seconds of the one playing: what it decoded of that next track is dropped,
-   and the track list goes back to the one playing. Without a crossfade that
-   one plays on to its end as it would have. With one begun, the cut is at the
-   crossfade's start: the playing track's last seconds (its fade-out, with the
-   next mixed in) are never heard, what's left of it fades out to the cut
-   (pcmbuf_drop_next_track()), and the new next crosses into that as any next
-   track does if half a second is left when it starts, or else fades in after
-   it (crossfade_fade_in_appended()). The codec has decoded all of the one
-   playing; its completion comes once the track next now has loaded
-   (complete_owed). False, for the restart, if the track playing isn't in the
-   list, or the end has played already (the codec stopped then). */
+/* A queue edit changed the next track the codec is on, in the last seconds of
+   the one playing: what it decoded of it is dropped and the track list goes
+   back to the one playing, which plays to its end. A crossfade begun is cut at
+   its start, the rest fading out (pcmbuf_drop_next_track()), and the new next
+   crosses into that or fades in after it (crossfade_fade_in_appended()). Its
+   completion is owed (complete_owed). False, for the restart, if the track
+   playing isn't in the list or its end has played already. */
 static bool audio_take_back_next_track(void)
 {
     struct track_info playing;
@@ -4615,8 +4613,8 @@ static void audio_on_audio_flush(void)
 
         if (skip_pending == TRACK_SKIP_AUTO && !audio_take_back_next_track())
         {
-            /* as before: the one playing read again from where it is, and
-               decoded to its end again */
+            /* the one playing is read again from where it is, and decoded to
+               its end again */
             audio_start_playback(NULL, AUDIO_START_RESTART);
             break;
         }
@@ -4779,6 +4777,16 @@ void audio_playback_handler(struct queue_event *ev)
                 return; /* just need to change buffer state */
             break;
 
+        case Q_AUDIO_OUTPUT_RATE:
+            LOGFQUEUE("playback < Q_AUDIO_OUTPUT_RATE");
+#ifdef PLAYBACK_VOICE
+            voice_stop();
+#endif
+            audio_start_playback(NULL, AUDIO_START_RESTART | AUDIO_START_NEWBUF);
+            if (play_status == PLAY_STOPPED)
+                return; /* the next start decodes at the new rate */
+            break;
+
 #ifdef HAVE_DISK_STORAGE
         case Q_AUDIO_UPDATE_WATERMARK:
             /* buffering watermark needs updating */
@@ -4805,6 +4813,14 @@ void audio_playback_handler(struct queue_event *ev)
         /* after each message: the load it waits for may have ended */
         audio_check_complete_owed();
 
+        /* Boosted only while a track loads or a load is still in the queue. Not
+           while one waits for the audio before it (fill_waiting_hid): that can
+           last, paused or with the buffer full, and the buffering thread boosts
+           for itself as it reads. */
+        if (filling != STATE_FILLING
+            || (track_list.in_progress_hid <= 0 && queue_empty(&audio_queue)))
+            cancel_cpu_boost();
+
         switch (filling)
         {
         /* Active states */
@@ -4812,8 +4828,8 @@ void audio_playback_handler(struct queue_event *ev)
         case STATE_END_OF_PLAYLIST:
             if (buf_get_watermark() == 0)
             {
-                /* End of buffering for now, let's calculate the watermark,
-                   register for a low buffer event and unboost */
+                /* End of buffering for now, let's calculate the watermark
+                   and register for a low buffer event */
                 audio_update_filebuf_watermark(0);
                 add_event_ex(BUFFER_EVENT_BUFFER_LOW, true,
                         buffer_event_buffer_low_callback, NULL);
@@ -4821,9 +4837,6 @@ void audio_playback_handler(struct queue_event *ev)
             /* Fall-through */
         case STATE_FINISHED:
         case STATE_STOPPED:
-            /* All data was buffered */
-            cancel_cpu_boost();
-            /* Fall-through */
         case STATE_FILLING:
         case STATE_ENDING:
             if (audio_pcmbuf_track_change_scan())
@@ -4955,9 +4968,8 @@ void audio_pcmbuf_position_callback(unsigned long elapsed, off_t offset,
                                     unsigned int key)
 {
     /* Not while a seek waits: the position is its target then, which the
-       scrubber shows; the sound from before the seek, still playing until
-       the seek is taken up, took the bar back meanwhile, and a turn of the
-       wheel went on from there */
+       scrubber shows; the sound from before the seek would take the bar
+       back. */
     if (key == position_key && seeks_taken == seeks_posted)
     {
         struct mp3entry *id3 = id3_get(PLAYING_ID3);
@@ -5125,8 +5137,8 @@ void audio_stop(void)
     audio_queue_send(Q_AUDIO_STOP, 0);
 }
 
-/* the same at once, without the fade of Fade on Stop: for other music chosen,
-   which comes at once as by a skip. The fade took 370 ms. */
+/* audio_stop() without Fade on Stop's fade: for other music chosen, which then
+   starts as promptly as a skip */
 void audio_stop_at_once(void)
 {
     stop_at_once = true;
@@ -5139,10 +5151,7 @@ void audio_stop_at_once(void)
 static int reload_depth;
 static bool reload_stopped;
 
-/* For memory taken and given back with no music playing, as by another
-   theme's fonts and skins: the music stops, and at audio_reload_end() goes on
-   from its place, playing or paused as it was, as the same play. A reload
-   within another stops and starts nothing. */
+/* A reload within another stops and starts nothing (reload_depth). */
 void audio_reload_begin(void)
 {
     if (reload_depth++ > 0)
@@ -5354,10 +5363,9 @@ static bool track_list_cover_current(struct track_info *infop)
     const int offset = skip_offset + skip_under_way;
     if (track_list_skip_target(offset, infop))
         return true;
-    /* The one playing, for a skip on its way to a track that isn't in the
-       buffer: only if it is the track Now Playing shows already
-       (audio_current_track()). Another's cover and colours were drawn under
-       the title of the one the skip goes to, as long as the skip waited. */
+    /* For a skip to a track not in the buffer, the one playing, only if Now
+       Playing shows it already (audio_current_track()): else its cover would
+       show under the title of the track the skip goes to. */
     if (offset == 0 || abs(offset) > 1 || !track_list_user_current(0, infop))
         return false;
     const struct mp3entry *shown = id3_get(PLAYING_PEEK_ID3);
@@ -5476,9 +5484,6 @@ uint32_t playback_current_cover_colour(void)
                                                : COVER_COLOUR_UNKNOWN;
 }
 
-/* Why the user's current track has no cover, its picture being in a format
-   that isn't shown: of the track a skip is on its way to if that isn't in
-   the buffer. 0 for a cover, or no picture. */
 int playback_current_cover_reason(void)
 {
     int reason = 0;
@@ -5683,9 +5688,36 @@ void audio_set_crossfade(int enable)
 #endif /* HAVE_CROSSFADE */
 
 #ifdef HAVE_PLAY_FREQ
-static unsigned long audio_guess_frequency(struct mp3entry *id3)
+static bool sink_has_rate(enum pcm_sink_ids sink, unsigned long rate)
 {
-    const struct pcm_sink_caps* caps = pcm_sink_caps(pcm_current_sink());
+    const struct pcm_sink_caps* caps = pcm_sink_caps(sink);
+    for (size_t i = 0; i < caps->num_samprs; i += 1)
+    {
+        if (caps->samprs[i] == rate)
+            return true;
+    }
+    return false;
+}
+
+/* True for a car that takes 44.1 kHz: music stays at it, whatever Frequency is
+   set to (audio_sink_rate()) */
+static bool sink_keeps_44(enum pcm_sink_ids sink)
+{
+#ifdef USB_ENABLE_IAP
+    return sink == PCM_SINK_IAP && sink_has_rate(sink, SAMPR_44);
+#else
+    (void)sink;
+    return false;
+#endif
+}
+
+static unsigned long audio_guess_frequency(const struct mp3entry *id3,
+                                           enum pcm_sink_ids sink)
+{
+    if (sink_keeps_44(sink))
+        return SAMPR_44;
+
+    const struct pcm_sink_caps* caps = pcm_sink_caps(sink);
     bool have_44 = false;
     bool have_48 = false;
     for (size_t i = 0; i < caps->num_samprs; i += 1)
@@ -5709,7 +5741,8 @@ static bool audio_auto_change_frequency(struct mp3entry *id3, bool play)
 {
     if (!valid_mp3entry(id3))
         return false;
-    unsigned long guessed_frequency = global_settings.play_frequency == 0 ? audio_guess_frequency(id3) : 0;
+    const enum pcm_sink_ids sink = pcm_current_sink();
+    unsigned long guessed_frequency = global_settings.play_frequency == 0 || sink_keeps_44(sink) ? audio_guess_frequency(id3, sink) : 0;
     if (guessed_frequency && mixer_get_frequency() != guessed_frequency)
     {
         if (!play)
@@ -5729,6 +5762,9 @@ void audio_set_playback_frequency(unsigned int sample_rate_hz)
 {
     unsigned int sampr = 0;
 
+    if (sink_keeps_44(pcm_current_sink()))
+        sample_rate_hz = SAMPR_44; /* the setting applies without the car */
+
     const struct pcm_sink_caps* caps = pcm_sink_caps(pcm_current_sink());
     for (size_t i = 0; i < caps->num_samprs; i += 1)
     {
@@ -5743,7 +5779,7 @@ void audio_set_playback_frequency(unsigned int sample_rate_hz)
     {
         if (audio_status() & (AUDIO_STATUS_PLAY | AUDIO_STATUS_PAUSE))
         {
-            sampr = audio_guess_frequency(audio_current_track());
+            sampr = audio_guess_frequency(audio_current_track(), pcm_current_sink());
         }
         else
         {
@@ -5760,6 +5796,44 @@ void audio_set_playback_frequency(unsigned int sample_rate_hz)
     }
 }
 #endif /* HAVE_PLAY_FREQ */
+
+unsigned int audio_sink_rate(enum pcm_sink_ids sink, bool *remake)
+{
+    const unsigned int now = mixer_get_frequency();
+    const bool stopped = play_status == PLAY_STOPPED;
+    *remake = !stopped;
+#ifdef HAVE_PLAY_FREQ
+    if (stopped
+        && mixer_channel_status(PCM_MIXER_CHAN_PLAYBACK) != CHANNEL_STOPPED)
+        return now;
+#ifdef HAVE_RECORDING
+    if (pcm_is_recording())
+        return now;
+#endif
+    if (sink_keeps_44(sink))
+        return SAMPR_44;
+    const unsigned int set = global_settings.play_frequency;
+    if (set && sink_has_rate(sink, set))
+        return set;
+    /* read without the id3 mutex: a wrong rate is corrected as the track loads
+       again (audio_finish_load_track()) */
+    const struct mp3entry *id3 = id3_get(PLAYING_ID3);
+    if (!stopped && valid_mp3entry(id3))
+        return audio_guess_frequency(id3, sink);
+#else
+    (void)sink;
+#endif
+    return now;
+}
+
+void audio_output_rate_changed(void)
+{
+    /* at most one waits, however often a car switches (audio_ff_rewind()) */
+    queue_peek_ex(&audio_queue, NULL, QPEEK_REMOVE_EVENTS,
+                  QPEEK_FILTER1(Q_AUDIO_OUTPUT_RATE));
+    LOGFQUEUE("> audio Q_AUDIO_OUTPUT_RATE");
+    audio_queue_post(Q_AUDIO_OUTPUT_RATE, 0);
+}
 
 unsigned int playback_status(void)
 {

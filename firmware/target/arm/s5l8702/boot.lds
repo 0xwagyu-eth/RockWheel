@@ -93,6 +93,10 @@ SECTIONS
      _fiqstackend = .;
   } > LOAD_AREA
 
+  ASSERT(((ABSOLUTE(stackbegin) | ABSOLUTE(stackend)
+           | ABSOLUTE(_irqstackend) | ABSOLUTE(_fiqstackend)) & 7) == 0,
+         "a stack isn't aligned to 8 bytes")
+
   .bss (NOLOAD) : {
      _edata = .;
      *(.bss*);

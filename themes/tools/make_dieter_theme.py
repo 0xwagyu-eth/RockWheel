@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-# Makes Dieter, light and dark, on both screens, from the approved mockups'
-# rules (warm greys lit from the top, one small signal colour, circles, dot
-# grilles and scales with ticks):
+# Makes the Dieter theme, light and dark, for the Video's and the iPod photo's
+# screens:
 #
 #   python3 themes/tools/make_dieter_theme.py
 #
@@ -15,18 +14,17 @@
 # - apps/gui/dieter_glyphs.h: what the firmware draws itself in Dieter, the
 #   list's marks, the album's tile, Search's keys and the USB screen's sign.
 #
-# Every picture is made as the screen shows it: each pixel one of RGB565's
-# colours, the gradients dithered at their places on the screen by the table
-# tools/buildzip.pl dithers a backdrop with, so that a picture laid on the
-# backdrop or on another picture goes on without a seam. Opaque pictures are
-# 16-bit BMPs, which buildzip.pl copies as they are; those with alpha 32-bit,
+# Every pixel of a picture is one of RGB565's colours, as the screen shows it.
+# Gradients are dithered at their places on the screen by the table
+# tools/buildzip.pl dithers a backdrop with, so a picture laid on the backdrop
+# or on another picture meets it without a seam. Opaque pictures are 16-bit
+# BMPs, which buildzip.pl copies as they are; pictures with alpha are 32-bit,
 # their colours already the screen's. Light comes from the top left.
 #
-# A light and a dark skin load the same fonts, the same cover sizes and
-# pictures of the same sizes, so that Dark Theme changes while music plays.
-# The colours must match Dieter's entry in apps/gui/ui_theme.c (LOOKS here).
-# Run with Python 3 and no other packages; it needs the themes' fonts in
-# themes/fonts/.rockbox/fonts for the places of the texts it lays out.
+# A light and a dark skin load the same fonts, cover sizes and picture sizes,
+# so that Dark Theme can change while music plays. The colours must match
+# Dieter's entry in apps/gui/ui_theme.c (LOOKS here). It needs only Python 3
+# and the themes' fonts in themes/fonts/.rockbox/fonts to place the texts.
 
 import math
 import os
@@ -45,18 +43,17 @@ import radio_layout  # noqa: E402
 import title_clock  # noqa: E402
 import pitch_glyphs  # noqa: E402
 
-# --- colours -------------------------------------------------------------------
-# By look. The flat roles are RGB565's colours, as the firmware's table has
-# them (apps/gui/ui_theme.c); the material's are those the pictures are made
-# of, dithered. GROUND the screen; PANE the pane's floor; INK names, titles,
-# glyphs and the played part of the scale; SECOND second lines, counts,
-# times, the chevron, major ticks and the needle while paused; QUIET minor
-# ticks; RULE hairlines; BAND the selected row. The ground is lit from the
-# top (G_TOP to G_FOOT), the status line a strip (STRIP) with a hairline
-# (HAIR) and, on the iPod photo, a lit lip (LIP) under it; the pane is a recess (P_TOP to P_FOOT)
-# with its left wall's shadow (P_SHADE); the grille's punched holes have a
-# dark near wall (HOLE_DEEP) and a lit far rim (HOLE_RIM); the scale lies in
-# a window (W_IN, its top wall W_SHADE, its lit lip W_RIM) with ticks
+# By look. The flat roles are RGB565 colours, as the firmware's table has them
+# (apps/gui/ui_theme.c); the material colours, which the pictures are made of,
+# are dithered. GROUND is the screen; PANE the pane's floor; INK names, titles,
+# glyphs and the played part of the scale; SECOND second lines, counts, times,
+# the chevron, major ticks and the needle while paused; QUIET minor ticks; RULE
+# hairlines; BAND the selected row. The ground is lit from the top (G_TOP to
+# G_FOOT), the status line is a strip (STRIP) with a hairline (HAIR) and, on
+# the iPod photo, a lit lip (LIP) under it; the pane is a recess (P_TOP to
+# P_FOOT) with its left wall's shadow (P_SHADE); the grille's punched holes
+# have a dark near wall (HOLE_DEEP) and a lit far rim (HOLE_RIM); the scale
+# lies in a window (W_IN, its top wall W_SHADE, its lit lip W_RIM) with ticks
 # (T_MAJOR, T_MINOR) on a line (T_BASE).
 LOOKS = {
     "Dieter": dict(
@@ -80,7 +77,7 @@ LOOKS = {
         KEY="3C3C3C", QS_KEY="6A6A6A", TW_FACE="1C1C1C", DARK=True),
 }
 # the signal colours, light and dark, in the order of enum ui_signal_colour
-# (apps/gui/ui_theme.h): the only colour of the chrome, on the cursor, the
+# (apps/gui/ui_theme.h); the chrome's only colour, used for the cursor, the
 # needle, Search's caret and chosen key, Cover Flow's track and the lit lamps
 SIGNALS = (("Orange", "E75921", "EF6929"), ("Red", "D62821", "EF4539"),
            ("Yellow", "AD8208", "F7C331"), ("Green", "299A42", "4AC363"))
@@ -126,7 +123,6 @@ def palette(look):
     return p
 
 
-# --- a raster ----------------------------------------------------------------------
 def in_poly(pts):
     """whether a point is inside the polygon pts"""
     def inside(x, y):
@@ -300,7 +296,7 @@ def write_bmp32(path, cv, ox=0, oy=0, dither=False):
         f.write(data)
 
 
-# --- the themes' fonts, read as the firmware reads them ------------------------------
+# a theme font (.fnt), read as the firmware reads it
 class Font:
     _cache = {}
 
@@ -363,26 +359,23 @@ class Font:
         return int(math.ceil(y0 + height / 2 - (ct + cb + 1) / 2 - 0.5))
 
 
-# --- the screens' layouts --------------------------------------------------------------
-# The Video's, the mockups' grid: one margin of 16 px; the status line's
-# clock and glyphs at the lists' text inset (SM = UI_METRIC_TEXT_INSET in
-# apps/gui/ui_theme.c), so that the clock starts where the menu's text does;
-# the status line's 23 rows and its hairline under them, the lists from 24
-# right under the hairline, as Classic's first row starts right under its
-# status line (owner, 2026-11-29); no lip under the hairline, which with the
-# selected row's lit top row read as a gap over the list (owner,
-# 2026-11-30), rows of 27 and of 36 with covers of 32, so
-# that 8 or 6 fill them (the owner's rule: equal rows, a whole number of
-# them); the main menu's pane from column 160; Now Playing's cover of 144 at
-# (16, 33), its details from 176, the scale's window across the margin under
-# it, the times under the window.
+# The Video's grid: a margin of 16 px; the status line's clock and glyphs at
+# the lists' text inset (SM = UI_METRIC_TEXT_INSET in apps/gui/ui_theme.c), so
+# that the clock starts where the menu's text does; the status line's 23 rows
+# with its hairline under them, and the lists from row 24 with no lip between:
+# with the selected row's lit top row a lip reads as a gap over the list. Rows
+# are 27, or 36 with covers of 32, so that a whole number of them (8 or 6)
+# fills the list; the main menu's pane starts at column 160. Now Playing's
+# cover of 144 is at (16, 33), its details from 176, the scale's window across
+# the margin under it and the times under the window.
 VIDEO = dict(
     NAME="video", W=320, H=240, OUT=THEME, M=16, SM=4, STATUS=23, LIP=0, TOP=24, ROW=27,
     PANE=160, BATT=(20, 10), GAP=6, PCT_GAP=3, PLAY_H=9,
-    # the clock's width, the title's place and width; Now Playing's title's
+    # CLOCK: the clock's width, the title's x and width; NP_TITLE: Now
+    # Playing's title's x and width
     CLOCK=(64, 84, 152), NP_TITLE=(100, 120),
-    # Now Playing's but its modes 5 px lower than the grid's (the modes'
-    # glyphs room over the title), from under the times
+    # all of Now Playing but its modes sits 5 px lower than the grid, taken
+    # from under the times, so that the modes' glyphs have room over the title
     COVER=144, COVER_Y=33, COL=176,
     WIN=(16, 187, 304, 211), TICK=12, MAJOR=72, BASE_UP=6, MAJOR_H=7, TIMES_Y=215,
     GRILLE=(54, 8.5, 2.0), RING=78, PANE_GAP=18, LINE2=18, DIAL_MINOR=5,
@@ -399,25 +392,23 @@ VIDEO = dict(
     RING_R=3.25, CHEV=(5, 9), ROW_COVER=36, HEADER_COVER=52,
     TW_R=14, USB_R=30, USB_W=4,
 )
-# The iPod photo's, by the same rules on its screen: a margin of 14 px, the
-# status line at the lists' text inset as the Video's; the status line's 16
-# rows, the lists from 16 (over its
-# hairline and lip); rows
-# of 20, of two lines the firmware's 32 with covers of 32 (LINE_COVER_SIZE),
-# so that 8 or 5 fill them; the pane from 110, as the port's. Now Playing
-# at the lists' edge (NP_M: the screen is small, the margins took the
-# text's room): its cover of 96 at (4, 30), its details from 108 to 4 px
-# from the right, the scale's window and the times as wide.
+# The iPod photo's, by the same rules: a margin of 14 px, the status line at
+# the lists' text inset as on the Video, its 16 rows, and the lists from row
+# 16, over its hairline and lip. Rows are 20, or the firmware's 32 for two lines
+# with covers of 32 (LINE_COVER_SIZE), so that 8 or 5 fill the list; the pane
+# starts at 110, as the port's. Now Playing uses the lists' edge (NP_M), as the
+# screen is too small for the margins: its cover of 96 at (4, 30), its details
+# from 108 to 4 px from the right, and the scale's window and times as wide.
 PHOTO = dict(
     NAME="photo", W=220, H=176, OUT=os.path.join(THEME, "220x176"), M=14, SM=4, STATUS=16,
     LIP=1, TOP=16, ROW=20, PANE=110, BATT=(17, 8), GAP=5, PCT_GAP=2, PLAY_H=8,
-    # the clock short of the title's viewport: right to left its text ends
-    # at its viewport's end, which the title's drew over
+    # the clock stops short of the title's viewport: right to left its text ends
+    # at its viewport's end, which the title drew over
     CLOCK=(42, 58, 104), NP_TITLE=(62, 96),
     NP_M=4, COVER=96, COVER_Y=30, COL=108,
-    # the cover lower and the scale's window under it low and narrow, the
-    # times at the screen's foot, so that the tallest details stand under
-    # the modes, not under their glyphs
+    # the cover lower and the scale's window under it low and narrow, with the
+    # times at the screen's foot, so that the tallest details stand under the
+    # modes, not under their glyphs
     WIN=(4, 141, 216, 157), TICK=8, MAJOR=48, BASE_UP=5, MAJOR_H=5, TIMES_Y=160,
     GRILLE=(40, 7.0, 1.7), RING=63, PANE_GAP=12, LINE2=15, DIAL_MINOR=4.5,
     QS=56, KEY_R=8.5, KEY_PITCH=28, LAMP_R=2.4, SMALL_R=2.0, SMALL_BEZ=0.9, SMALL_PITCH=8,
@@ -441,7 +432,6 @@ def use(layout):
     L = layout
 
 
-# --- the pictures' parts ----------------------------------------------------------------
 def hole(cv, x, y, r, p, flat=False):
     """a punched hole lit from the top left: its far rim catches the light,
     its near wall is in shadow; flat, one colour"""
@@ -494,9 +484,9 @@ def backdrop(p, wide):
 
 
 def floor(p):
-    """the pane's floor: one colour, the mockups' P_TOP, whose fall to P_FOOT
-    is a level of RGB565 or two over its height; so the grille's and the
-    dial's pictures, cut from it, lie on the backdrop's without a seam"""
+    """the pane's floor: one colour, P_TOP, as P_TOP's fall to P_FOOT is a level
+    of RGB565 or two over its height; so the grille's and the dial's pictures,
+    cut from it, lie on the backdrop's without a seam"""
     return q565(p["P_TOP"])
 
 
@@ -577,7 +567,6 @@ def dial_place():
     return cy, r, tick, y1, y1 + L["LINE2"]
 
 
-# --- Now Playing's pictures --------------------------------------------------------------
 def window_canvas(p, x0, x1):
     """the scale behind glass in its recess, from column x0 to x1 of the
     screen (the window's own columns, the ground beside it): its top and
@@ -614,13 +603,13 @@ def scale():
     return sx0, sx0 + n * tick, wy1 - L["BASE_UP"]
 
 
-# The bar's box: a slider of SLIDER_W columns not centred on its end, the
-# needle in its middle two, goes the box's width less its own
-# (draw_progressbar()); the box from the slider's left edge with the needle
-# on the scale's first tick (the needle's columns the tick's and the one
-# before it) to its right edge with the needle on the last. The fill goes on
-# under the slider to its middle (fillunder), so that the ink meets the
-# needle. Its rows the window's.
+# The bar's box: draw_progressbar() moves a slider of SLIDER_W columns, with
+# the needle in its middle two, across the box's width less its own. The box
+# runs from the slider's left edge with the needle on the scale's first tick
+# (the needle's columns are the tick's and the one before it) to its right
+# edge with the needle on the last. The fill goes on under the slider to its
+# middle (fillunder), so that the ink meets the needle. Its rows are the
+# window's.
 SLIDER_W = 15
 NEEDLE_AT = 6       # the needle's first column in the slider
 
@@ -649,7 +638,7 @@ def slider(p, colour, knob):
     with a speck of light, as a tuning knob in the hand"""
     _, wy0, _, wy1 = L["WIN"]
     cv = Canvas(SLIDER_W, wy1 - wy0)
-    x = NEEDLE_AT + 1           # the mockup's needle at x: its columns x - 1, x
+    x = NEEDLE_AT + 1           # the needle's columns are x - 1 and x
     for yy in range(2, wy1 - wy0 - 1):
         cv.put(x + 1, yy, (0, 0, 0), 0.18)
     cv.rect(x - 1, 2, x + 1, wy1 - wy0 - 1, colour)
@@ -661,11 +650,11 @@ def slider(p, colour, knob):
     return cv
 
 
-# The cover behind glass in its window (the owner's pick, glass b): the
-# window's top and left walls' shade on the cover, a dark rim round it, a lit
-# lip outside its foot and right side; over the glass a soft diagonal glare
-# from the top left. In sixteenths, as the firmware draws it over a cover
-# (cover_glass(), skin_display.c) and this script over the empty window
+# The cover behind glass in its window: the window's top and left walls' shade
+# on the cover, a dark rim round it, a lit lip outside its foot and right side,
+# and over the glass a soft diagonal glare from the top left. In sixteenths, as
+# the firmware draws it over a cover (cover_glass(), skin_display.c) and this
+# script over the empty window.
 GLASS_DEPTH = 5
 
 
@@ -950,10 +939,10 @@ def pitch_places():
     return out
 
 
-# Settings' On/Off: a small round push key in its hole, its lamp in its face
-# (the owner's pick, key A): On the key latched in, a little lower and less
-# lit, its lamp lit in the signal colour (the firmware's masks); Off the key
-# out, its lamp a dark lens
+# Settings' On/Off: a small round push key in its hole, its lamp in its face.
+# On, the key is latched in, a little lower and less lit, its lamp lit in the
+# signal colour (the firmware's masks); Off, the key is out and its lamp a
+# dark lens.
 SWITCH_R = {"video": 7.0, "photo": 5.25}
 SWITCH_LAMP_R = {"video": 2.9, "photo": 2.2}
 
@@ -1055,10 +1044,10 @@ def small_lamp_size():
     return int(math.ceil(2 * (L["SMALL_R"] + 2.2))) + 2
 
 
-# a half star's lamp, a loose contact (the owner's pick, 2026-11-29): lit,
-# now and then out and flickering, with a dim frame where its filament lags
-# at each change (the firmware's rating_lamp.c steps it, %rl). Dim: this much
-# of the way from the dark lamp to the lit one
+# A half star's lamp is a loose contact: lit, now and then out and flickering,
+# with a dim frame at each change where its filament lags (rating_lamp.c steps
+# it, %rl). DIM_LAMP is how far the dim frame is from the dark lamp to the lit
+# one.
 DIM_LAMP = 0.40
 
 
@@ -1097,8 +1086,8 @@ def key_lamp_box(half):
 def half_key(keys, half):
     """a half star's key: the lamp's box alone, drawn over the dark key, dark,
     lit in each signal colour, then dim in each (with_dim()), so that the
-    keys' picture keeps its five frames (the owner's ask, 2026-11-29). Each
-    frame is checked: nothing out of the box differs from the dark key"""
+    keys' picture keeps its five frames. Each frame is checked: nothing out
+    of the box differs from the dark key"""
     frames = with_dim(keys)
     bx, by, bw, bh = key_lamp_box(half)
     dark = frames[0]
@@ -1131,13 +1120,12 @@ def hole_alpha(cv, cx, cy, r, dark):
 
 
 def qs_key(p):
-    """Quick Scroll's key, flat (the owner's word: no dome, no bevel), its
-    face of one colour with a hairline a little darker round it for its
-    edge; the firmware engraves the letter into it (line.c, the face's
-    darker floor, a shade at its top left, a lit lip at its lower right),
-    and stretches it by its middle column into a capsule for a wider text.
-    Its centre half the picture's width from its top and its left, on a
-    pixel's corner"""
+    """Quick Scroll's key, flat with no dome or bevel: a face of one colour
+    with a slightly darker hairline round it for its edge. The firmware
+    engraves the letter into it (line.c: the face's darker floor, a shade at
+    its top left, a lit lip at its lower right), and stretches it by its
+    middle column into a capsule for a wider text. Its centre is half the
+    picture's width from its top and its left, on a pixel's corner"""
     s = L["QS"]
     r = s / 2
     cv = Canvas(s + 2, s + 2)
@@ -1148,7 +1136,6 @@ def qs_key(p):
     return cv
 
 
-# --- status glyphs -------------------------------------------------------------------------
 # Each frame GLYPH_H rows, its middle on the row corner GLYPH_MID: the status
 # line's middle is a row corner too, so its viewport's top is that less GLYPH_MID
 GLYPH_H, GLYPH_MID = 10, 5
@@ -1234,17 +1221,16 @@ def moon(p):
     return cv
 
 
-# Neo's earlier mode pictures, kept for Dieter: Neo's own were later
-# redrawn at 15 by 13 with heavier strokes, and Dieter keeps the thin ones
-# (the owner's pick)
+# Dieter's own copy of a thinner set of Neo's mode glyphs; Neo's are 15 by 13
+# with heavier strokes
 MODES = os.path.join(HERE, "dieter_modes")
 
 
 def mode_frames(p, name):
-    """Now Playing's modes: Neo's earlier glyphs, their pictures' alpha in
-    Dieter's ink: repeat all, one, shuffle (the repeat mode of that name),
-    A-B; shuffle by songs and by albums. Frames of 12 by 11, the same on
-    both screens"""
+    """Now Playing's modes, from Dieter's copy of Neo's thin glyphs, their
+    pictures' alpha in Dieter's ink: repeat all, one, shuffle (the repeat mode
+    of that name), A-B; shuffle by songs and by albums. Frames of 12 by 11, the
+    same on both screens"""
     path = os.path.join(MODES, name + ".bmp")
     with open(path, "rb") as f:
         b = f.read()
@@ -1263,7 +1249,6 @@ def mode_frames(p, name):
     return cv, (4 if name == "Repeat" else 2)
 
 
-# --- the list's marks, Search's keys and the USB sign, for the firmware ---------------------
 def alpha_table(cv):
     """Rockbox' alpha format: 4 bits a pixel, 0 opaque to 15 none, low nibble
     first, rows run on"""
@@ -1643,7 +1628,6 @@ def fms(dark):
         vps="\n".join(out + pout), radio_vps=radio_vps))
 
 
-# --- the skins ------------------------------------------------------------------------------
 CLOCK = "%al%?cf<%cH:%cM|%cl:%cM>"
 TITLE = "%al%nx%Lt"
 
@@ -1897,17 +1881,17 @@ SBS = """\
 """
 
 
-# the date under the Video's Extras clock, Classic (7G)'s: month, its day
-# unpadded, year; nothing with the clock never set, its tokens empty then
-# (%?cb)
+# the date under the Video's Extras clock, as Classic's: month, its day
+# unpadded, year; nothing while the clock has never been set, as its tokens
+# are empty then (%?cb)
 DATE = ("%ac%?cb<%cb %?cd<2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25"
         "|26|27|28|29|30|31|1> %cY|>")
 # the iPod photo's: each on a line, cut with an ellipsis where it is wider
-# than the pane (the photo's card, owner 2026-11-21)
+# than the pane
 CARD_LINES = ("%ac%nx%?it<%it|%?fn<%fn|>>",
               "%ac%nx%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>",
               "%ac%nx%?id<%id|%Sx(Unknown Album)>")
-# the song playing beside its cover, Classic (7G)'s: its name, artist and
+# the song playing beside its cover, as Classic's: its name, artist and
 # album, each scrolling in turn
 NP_LINES = ("%t(6)%s%ac%?it<%it|%?fn<%fn|>>;%t(12)%ac%?it<%it|%?fn<%fn|>>",
             "%t(6)%ac%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>;%t(6)%s%ac%?ia<%ia|%?iA<%iA"
@@ -1916,11 +1900,11 @@ NP_LINES = ("%t(6)%s%ac%?it<%it|%?fn<%fn|>>;%t(12)%ac%?it<%it|%?fn<%fn|>>",
 
 
 def pane_7g(free_y, total_y):
-    """The Video's pane's Extras, Shuffle Songs and song playing, Classic
-    (7G)'s rows in Dieter's look, at make_pane_art.py's places and in its
-    pictures, on the backdrop's floor: the date, and the iPod's name and the
-    library's songs, where Settings has what is free and the whole. Returns
-    (viewports, what a song playing shows)."""
+    """The Video's pane's Extras, Shuffle Songs and song playing: Classic's rows
+    in Dieter's look, at make_pane_art.py's places and in its pictures, on the
+    backdrop's floor: the date, and the iPod's name and the library's songs,
+    where Settings has what is free and the whole. Returns (viewports, what a
+    song playing shows)."""
     x, y, w, h = art.clock_vp("dieter")
     sx, sy, sw, sh = art.sign_vp("dieter")
     cx, cy, n = art.COVER["dieter"]
@@ -1974,9 +1958,9 @@ def pane_7g_photo(dial_y, free_y, total_y, grille):
     pictures: the clock and the sign where Settings' dial is (dial_y its
     middle's row), the date, and the iPod's name and the library's songs,
     where its lines are; the song's cover across the pane's top, its lines
-    under it on Classic's rows, or the grille (grille: its viewport's x, y,
-    w, h at its own place) in the cover's middle. Returns (viewports, what a
-    song playing shows)."""
+    under it on CARD_ROWS (make_pane_art_220x176.py), or the grille (grille:
+    its viewport's x, y, w, h at its own place) in the cover's middle. Returns
+    (viewports, what a song playing shows)."""
     x, y, w, h = art220.clock_vp("dieter", dial_y)
     sx, sy, sw, sh = art220.sign_vp("dieter", dial_y)
     cx, cy, n = art220.CARD
@@ -2093,10 +2077,9 @@ def sbs():
     # the ring's viewport as large as its ticks, its middle the dial's
     ring_box = 2 * dial_ticks()[0]
     p = palette("Dieter")
-    # the pane in Classic (7G)'s rows, with Music's slideshow
-    # (menu_slideshow.c), on both screens; the iPod photo's Music menu takes
-    # the screen's width (the firmware's %LW), its slideshow on the main
-    # menu's Music row alone
+    # the pane in Classic's rows, with Music's slideshow (menu_slideshow.c), on
+    # both screens; the iPod photo's Music menu takes the screen's width (the
+    # firmware's %LW), its slideshow on the main menu's Music row alone
     if L is VIDEO:
         pane_rows = ("# the pane by the row selected, as Classic (7G)'s: Settings' disk, Extras'\n"
                      "# clock, Photos' slideshow (the grille and their count without it), the\n"
@@ -2529,11 +2512,11 @@ def wps():
     # the rating's keys: each the key's picture, and over it its lamp lit
     kcy, kxs = key_place()
     _, half = rating_key(palette("Dieter"))
-    # its frames: the lamp dark, then lit in each signal colour, by the
-    # setting's value (a frame by a tag's value counts from 1); a half star's
-    # key the dark one with its lamp's box over it, dark, lit or dim in the
-    # colour as it flickers (Half Key.bmp)
-    # one viewport, each key a label of the same picture at its place
+    # its frames: the lamp dark, then lit in each signal colour, by the setting's
+    # value (a frame by a tag's value counts from 1); a half star's key is the
+    # dark one with its lamp's box over it, dark, lit or dim in the colour as it
+    # flickers (Half Key.bmp). One viewport holds them, each key a label of the
+    # same picture at its place.
     rx0, ry0 = int(round(kxs[0])) - half, int(round(kcy)) - half
     rating = []
     for k, kx in enumerate(kxs):
@@ -2598,7 +2581,6 @@ def wps():
     return text
 
 
-# --- writing it all -------------------------------------------------------------------------
 def look_pictures(look, p):
     """every picture of a look on the current screen, into its folder"""
     folder = os.path.join(L["OUT"], ".rockbox", "wps", look)
@@ -2647,9 +2629,9 @@ def look_pictures(look, p):
 
 
 def cover_flow_slides():
-    """Cover Flow's slide for an album without a cover (the owner's pick, A):
-    the pane's floor with the grille, as Now Playing's empty window, by look;
-    136 px, as pictureflow's own (it scales them)"""
+    """Cover Flow's slide for an album without a cover: the pane's floor with
+    the grille, as Now Playing's empty window, by look; 136 px, as
+    pictureflow's own (it scales them)"""
     side = 136
     a, b, c = 0.36, 0.059, 0.0139
     for look, tag in (("Dieter", ""), ("Dieter-Dark", "_dark")):

@@ -5,21 +5,18 @@
 #   themes/tools/make_modern_theme.py
 #
 # Neither skin is edited by hand: change the text or the colours here and run
-# it again. Run make_modern_glyphs.py first: it makes the skins' bitmaps from
-# the mockups' export and writes their sizes to modern_glyph_sizes.txt, by
-# which they are placed here. The colours are those of apps/gui/ui_theme.c's
-# entry for Modern, the mockup's (work/mockups/ipod-ios13.html) as the screen
-# has them. A light and a dark skin name the same fonts and the same sizes of
-# covers, so Dark Theme comes with the music playing.
+# it again. Run make_modern_glyphs.py first: it makes the skins' bitmaps and
+# writes their sizes to modern_glyph_sizes.txt, by which they are placed here.
+# The colours are those of apps/gui/ui_theme.c's entry for Modern, as the
+# screen has them. A light and a dark skin name the same fonts and the same
+# sizes of covers, so Dark Theme can change while music plays.
 #
-# The places are the mockup's: a status bar across every screen, its last
-# row a hairline, as high as the lists' top, so that their first row starts
-# right under it as Classic's does (owner, 2026-11-29): 30 rows on the Video;
-# the lists under it, in Neo's rows of 30 (roadmap 1.4.1, A16); the main menu
-# 160 wide, as Classic's and Neo's, beside a pane of 160, whose rows are
-# Classic (7G)'s: Music's slideshow, Extras' clock, Shuffle Songs' sign, the
-# song playing as a small cover (make_pane_art.py makes their pictures and
-# has their places).
+# A status bar runs across every screen, its last row a hairline, as high as
+# the lists' top, so that their first row starts right under it: 30 rows on the
+# Video. The lists under it have Neo's rows of 30; the main menu is 160 wide,
+# as Classic's and Neo's, beside a pane of 160, whose rows are Classic's:
+# Music's slideshow, Extras' clock, Shuffle Songs' sign, the song playing as a
+# small cover (make_pane_art.py makes their pictures and has their places).
 #
 # Each screen has its skins: the iPod Video's 320x240 in Modern/.rockbox, the
 # iPod photo's 220x176 in Modern/220x176/.rockbox, its own layout below
@@ -43,8 +40,8 @@ import radio_layout  # noqa: E402
 import title_clock  # noqa: E402
 
 # the reflection's rows and its strength at the top, of 256: the firmware's
-# default %Cr in the light skin; on black a cover's dark foot was lost at
-# half, so the dark skin's starts stronger (owner, 2026-11-13)
+# default %Cr in the light skin; on black a cover's dark foot is lost at
+# half, so the dark skin's starts stronger
 REFLECT_LIGHT, REFLECT_DARK = "22,128", "22,176"
 # the iPod photo's, of its cover's rows as these are of the Video's
 REFLECT_LIGHT_220, REFLECT_DARK_220 = "14,128", "14,176"
@@ -58,8 +55,8 @@ COLOURS = {
     "Modern-Dark": dict(GROUND="000000", INK="FFFFFF", SMALL="B4B6BD",
                         MUTED="8C8E94", ACCENT="FF345A", ACCENTTEXT="FF345A",
                         TOP="101010", RULE="202429", PANE="000000",
-                        # a missing cover's tile, as a row's (UI_COLOUR_COVER_TILE):
-                        # on the pane's black the note had no tile
+                        # a missing cover's tile, as a row's (UI_COLOUR_COVER_TILE): on the
+                        # pane's black the note needs a tile
                         TILE="181C20",
                         COLUMN="181818", REFLECT=REFLECT_DARK),
 }
@@ -76,11 +73,11 @@ VIDEO = dict(
     W=320, H=240,
     OUT=os.path.join(HERE, "..", "Modern", ".rockbox", "wps"),
     STATUS=30,              # the status bar's rows, the last its hairline: to the lists' top
-    # the status bar's sides, as a list's rows have theirs (owner,
-    # 2026-11-29): the clock's ink, a column into its cell, on the column
-    # where the rows' text ink starts (9 here, 7 on the iPod photo); the
-    # battery's right end so far from the bar's, its nub on the column where
-    # the rows' chevrons end (the bar's width less 9, or less 7)
+    # the status bar's sides, as a list's rows have theirs: the clock's ink,
+    # a column into its cell, on the column where the rows' text ink starts (9
+    # here, 7 on the iPod photo); the battery's right end so far from the
+    # bar's, its nub on the column where the rows' chevrons end (the bar's
+    # width less 9, or less 7)
     MARGIN=8, END=8,
     NP_MARGIN=12,           # and Now Playing's
     # to the screen's foot, whole rows of either kind: seven of 30, or six of
@@ -95,7 +92,7 @@ VIDEO = dict(
     TITLE_X=72, TITLE_W=168,
     # Now Playing: the cover, its reflection under it (REFLECT_LIGHT/DARK's
     # rows), and the column beside it; the rows left free over the cover and
-    # under the reflection about 3:1, as the owner had them (2026-11-14)
+    # under the reflection about 3:1
     COVER_TOP=38, COVER=140,
     REFLECTION=22,
     REFLECTS=(REFLECT_LIGHT, REFLECT_DARK),
@@ -105,8 +102,7 @@ VIDEO = dict(
     TITLE_ROWS=18,          # 18-Inter-SemiBold, Neo's title
     ARTIST_ROWS=17,         # 17-Inter-Medium, with a clear row over it and the next
     SMALL_ROWS=14,          # 14-Inter-Medium: the album, the place in the list, the format
-    # the bar's box, as high as the large knob, 6 rows lower than in 1.4
-    # where the song's place in its list was; the times under it
+    # the bar's box, as high as the large knob; the times under it
     BAR_Y=202, TIMES_Y=214,
     TIME_W=64,
     MODES_Y=36,             # repeat and shuffle under the status bar's right end
@@ -123,12 +119,11 @@ VIDEO = dict(
 # high and two thirds as wide, and seen a little larger: a status bar of 15
 # rows and its hairline; the lists' rows of 20 in 15 px type, eight of them
 # under it, or five of 32 with a second line, whole rows of either kind
-# (apps/gui/ui_theme.c); Now Playing's
-# cover 96 px, 10 rows under the hairline, its reflection 14, the bar 4 under
-# it and the times 10 over the foot, at the lists' edge of 7 px (NP_MARGIN:
-# the screen is small, the margins took the text's room). The glyphs are the
-# Video's, at their own sizes; the bars are made for this width
-# (make_modern_glyphs.py)
+# (apps/gui/ui_theme.c); Now Playing's cover 96 px, 10 rows under the
+# hairline, its reflection 14, the bar 4 under it and the times 10 over the
+# foot, at the lists' edge of 7 px (NP_MARGIN: the screen is too small for
+# the margins). The glyphs are the Video's, at their own sizes; the bars are
+# made for this width (make_modern_glyphs.py)
 PHOTO = dict(
     W=220, H=176,
     OUT=os.path.join(HERE, "..", "Modern", "220x176", ".rockbox", "wps"),
@@ -218,10 +213,9 @@ def glyphs_x(right=None):
 # Settings > Battery > Battery Percentage: the level left of the battery,
 # right-aligned in the clock's font and colour, PCT_GAP from it; the playing
 # status's glyph left of it by the level shown, its ink LEVEL_GAP from the
-# first digit's (the owner's, 2026-11-24), the moon the theme's second gap
-# left of that; the titles' room as for 100 %, the glyphs' leftmost. Against
-# the battery right to left too (%aR). None while the level isn't known
-# (%bl's first case)
+# first digit's, the moon the theme's second gap left of that; the titles'
+# room as for 100 %, the glyphs' leftmost. Against the battery right to left
+# too (%aR). None while the level isn't known (%bl's first case)
 PCT_TEXT = "%aR%?bl<|%bl%%>"
 LEVEL_GAP = 6
 PLAY_INK = 8            # the playing glyphs' half-covered columns end at column 8 (from 0)
@@ -295,10 +289,9 @@ def battery_line(on, off):
 
 
 def status(right=None, suffix=""):
-    """The bar's glyphs, each where the mockup has it: the battery at the
-    side margin, play or pause or the padlock left of it, Night Mode's moon
-    left of those. From right leftwards; with suffix
-    after their viewports' names for a second bar."""
+    """The bar's glyphs: the battery at the side margin, play or pause or the
+    padlock left of it, Night Mode's moon left of those. From right leftwards;
+    with suffix after their viewports' names for a second bar."""
     out = []
     bat_x, play_x, moon_x = glyphs_x(right)
 
@@ -309,8 +302,9 @@ def status(right=None, suffix=""):
     play = frames("P", 4)
     out += [vp("bat", "Battery", bat_x), battery()]
     # %mp: stopped, playing, paused, forward, rewind; the padlock in their
-    # place, and in their viewport: one of its own over it was cleared after
-    # theirs at each whole draw and took the glyph away until its next change
+    # place, and in their viewport: one of its own over it would be cleared
+    # after theirs at each whole draw and take the glyph away until its next
+    # change
     out += [vp("play", "Playing_Status", play_x),
             "%%?mh<%%xd(H)|%%?mp<|%s|%s|%s|%s>>" % tuple(play)]
     out += [vp("moon", "Night", moon_x), "%xd(N)"]
@@ -674,16 +668,16 @@ TIME = "%ac%?cb<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM>|>"
 # the font of Extras' time and the radio pane's frequency (radio_pane()), the
 # skin's number for it, and the line that loads it
 LETTERS = (6, art.TIME_FONT + ".fnt,160")
-# the date under Extras' time, Classic (7G)'s: month, its day unpadded, year;
-# nothing with the clock never set, its tokens empty then (%?cb)
+# the date under Extras' time, as Classic's: month, its day unpadded, year;
+# nothing while the clock has never been set, as its tokens are empty then (%?cb)
 DATE = ("%ac%?cb<%cb %?cd<2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25"
         "|26|27|28|29|30|31|1> %cY|>")
 # the iPod photo's: each on a line, cut with an ellipsis where it is wider
-# than the pane (the photo's card, owner 2026-11-21)
+# than the pane
 CARD_LINES = ("%ac%nx%?it<%it|%?fn<%fn|>>",
               "%ac%nx%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>",
               "%ac%nx%?id<%id|%Sx(Unknown Album)>")
-# the song playing beside its cover, Classic (7G)'s: its name, artist and
+# the song playing beside its cover, as Classic's: its name, artist and
 # album, each scrolling in turn
 NP_LINES = ("%t(6)%s%ac%?it<%it|%?fn<%fn|>>;%t(12)%ac%?it<%it|%?fn<%fn|>>",
             "%t(6)%ac%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>;%t(6)%s%ac%?ia<%ia|%?iA<%iA"
@@ -692,10 +686,9 @@ NP_LINES = ("%t(6)%s%ac%?it<%it|%?fn<%fn|>>;%t(12)%ac%?it<%it|%?fn<%fn|>>",
 
 
 def pane_7g(dark, note):
-    """The Video's pane's Extras, Shuffle Songs and song playing, Classic
-    (7G)'s rows in Modern's look, at make_pane_art.py's places and in its
-    pictures; the mockups' text places (pane-7g-all, owner 2026-12-06).
-    Returns (viewports, what a song playing shows)."""
+    """The Video's pane's Extras, Shuffle Songs and song playing: Classic's rows
+    in Modern's look, at make_pane_art.py's places and in its pictures. Returns
+    (viewports, what a song playing shows)."""
     sx, sy, sw, sh = art.sign_vp("modern")
     cx, cy, n = art.COVER["modern"]
     text_x, text_w = SPLIT + 8, 320 - SPLIT - 16
@@ -758,7 +751,8 @@ def pane_7g_photo(dark, note, ring_middle, text_x, text_w, free_y, total_y):
     pictures: the time and the date one block in the pane's middle; the sign
     where Settings' ring is, the iPod's name and the library's songs where its
     lines are; the song's cover across the pane's top, its lines under it on
-    Classic's rows. Returns (viewports, what a song playing shows)."""
+    CARD_ROWS (make_pane_art_220x176.py). Returns (viewports, what a song
+    playing shows)."""
     sx, sy, sw, sh = art220.sign_vp("modern", ring_middle)
     cx, cy, n = art220.CARD
     time_vp, date_vp = art220.time_vps(SBS_FONTS[0], text_x, text_w, H // 2)

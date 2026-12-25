@@ -87,9 +87,8 @@ struct look {
 };
 
 static const struct look looks[UI_THEME_COUNT] = {
-    /* Classic's, Classic (7G)'s look (ui_theme.h UI_CLASSIC_7G): the pane's
-       lines in the 14 px Bold its skin loads, on its ground as the backdrop
-       has it */
+    /* Classic's: the pane's lines in the 14 px Bold its skin loads, on its
+       ground as the backdrop has it */
     [UI_THEME_CLASSIC] = {
         "info", "12-Inter-SemiBold", { LCD_WHITE, LCD_WHITE }, 12, 41, 136,
         NULL, { "npnote", NULL }, "14-Inter-Bold",
@@ -97,8 +96,8 @@ static const struct look looks[UI_THEME_COUNT] = {
         { NULL, NULL, 0, 0 }, MARK_CLASSIC_PANE, MARK_CLASSIC_ROW,
         MARK_CLASSIC_HEADER, 0, 0, true, true },
 #ifdef UI_THEME_HAS_CLASSIC_5G
-    /* as Classic's were before it took Classic (7G)'s look, but the pane's
-       viewports */
+    /* Classic's but the pane's: its viewports, its lines' font and its
+       ground */
     [UI_THEME_CLASSIC_5G] = {
         "info", "12-Inter-SemiBold", { LCD_WHITE, LCD_WHITE }, 12, 41, 136,
         NULL, { "normal", "stopped" }, "14-Inter-SemiBold",
@@ -306,9 +305,9 @@ static void columns(int sx, short cols[4])
 }
 
 /* Classic's grey tile, its backdrop's from top to foot but darker at the
-   top: white lines on the backdrop's own, light at the top, had 2.4:1 there,
-   and dark ones 2:1 at the foot; on this, white has 4.7:1 at least. Dithered
-   4x4 to the screen's 16 bits as the backdrop is. */
+   top: white lines on the backdrop's own, light at the top, have 2.4:1
+   there, and dark ones 2:1 at the foot; on this, white has 4.7:1 at least.
+   Dithered 4x4 to the screen's 16 bits as the backdrop is */
 static void classic_tile(int x, int y, int w, int h)
 {
     static const unsigned char bayer[16] = { 0, 8, 2, 10, 12, 4, 14, 6,
@@ -555,7 +554,7 @@ static void draw_pane(struct screen *display, const struct look *lk,
     /* right of the pane's edge; of a recess (UI_METRIC_PANE_SHADE), right of
        its wall's two columns of shadow, which are the backdrop's here, and
        from its backdrop, its floor: columns of the screen's could have the
-       text under the grille in them, which was copied along a row */
+       text under the grille in them, which would be copied along a row */
     const bool recess = ui_metric(UI_METRIC_PANE_SHADE) > 0;
     const int from = x + 1 + recess;
     const fb_data *backdrop = recess || lk->plain_ground ? lcd_get_backdrop()
@@ -638,8 +637,8 @@ static struct viewport *screen_viewport(void)
 
 /* The pane's caution drawn in the frame before, and its place from x: gone
    since, it's cleared to the skin's backdrop or ground before the skin is
-   drawn whole, as the skin draws nothing over some of it (Classic's photos
-   left the lines' foot showing) */
+   drawn whole, as the skin draws nothing over some of it (in Classic's
+   Photos pane the lines' foot would stay) */
 static bool pane_drawn, pane_restore;
 static int pane_drawn_x;
 

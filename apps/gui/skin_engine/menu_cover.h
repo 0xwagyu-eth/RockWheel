@@ -66,10 +66,10 @@ static inline void menu_cover_resume_look(void) {}
 #ifdef UI_MENU_PANE
 #define HAVE_MOVING_COVER
 #endif
-/* The slideshow in the Music pane (menu_slideshow.h), Classic (7G)'s and
-   the other pane themes': where Classic (7G) is, its pictures read and sent
-   as the sharp cover's and Moving Cover's are; and on the iPod photo, whose
-   main menu's pane has it on its Music row */
+/* The slideshow in the Music pane (menu_slideshow.h), Classic's and the
+   other pane themes': with Moving Cover and UI_CLASSIC_7G, its pictures read
+   and sent as the sharp cover's and Moving Cover's are; and on the iPod
+   photo, whose main menu's pane has it on its Music row */
 #if defined(HAVE_JPEG) && defined(HAVE_TAGCACHE) \
     && ((defined(HAVE_MOVING_COVER) && defined(UI_CLASSIC_7G)) \
         || defined(UI_220X176))
@@ -85,7 +85,7 @@ void menu_cover_pane_changed(bool on);
 
 /* The buffer's cover of the song playing, as one outside Finder has, copied
    to pan as Finder's: the buffer's may move or go meanwhile. Not while it's
-   off, the cover drawn from the buffer as before. */
+   off: the cover is drawn from the buffer then */
 bool menu_cover_take(int handle);
 /* It's to be drawn at x, y of the theme's viewport vp: how much further right
    to draw it, for where it has come to */
@@ -149,7 +149,7 @@ void menu_cover_memory(void);
 /* A list's frame is drawn, on the UI's thread: the moving cover's step, if
    one is due, with it. Through the wheel's turns the UI doesn't wait long
    enough for the scroll thread's steps, and a list that leaves the pane as
-   it is, as Music's menu, showed the cover standing and then jumping */
+   it is, as Music's menu, would show the cover standing and then jumping */
 void menu_cover_frame_step(void);
 /* The album cover reader's part (album_header.c): whether the panel's
    picture is to be read, or its moving frames made, on its thread; and that

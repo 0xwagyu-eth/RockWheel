@@ -45,13 +45,12 @@
  * The low-pass is the bilinear transform of the analog one, without
  * prewarping (wp/fs is small): its gain falls to 0 at Nyquist, so that a
  * full-scale sine comes out no louder than it went in, panned or not.
- * Rockbox's forward-Euler form went up to 0.4 dB over at high frequencies.
  * With K = wp/(2*fs):
  *     LP(z) = K/(1+K) * (1 + z^-1) / (1 - (1-K)/(1+K) z^-1)
  * and g*K/(1+K) = k2/(2*fs + wp).
  *
  * Crossfeed Delay, a setting of its own, makes the fed sound later still, by
- * CROSSFEED_DELAY_US, as Rockbox's custom crossfeed did:
+ * CROSSFEED_DELAY_US:
  *     L' = L - y(t - T),  R' = R + y(t - T),  y = g*LP(D).
  * Centred sound still passes unchanged, but what is panned meets its own
  * late copy in the direct path: a mild comb, a gain over 1 at some
@@ -60,15 +59,14 @@
  * levels; hard-panned, up to 0.98, 1.28 and 1.53 dB. So while it is on, the
  * pre-gain amp cuts everything by the level's precut (PGA_CROSSFEED_PRECUT),
  * and the analog volume makes it up (dsp_crossfeed_precut()), as for
- * Surround. With the EQ on, whose precut is there already, the delay's is
- * only what that leaves of the peak of the two together, the EQ's and its own
- * no less: the comb's gain, a hump from about 0.1 to 12 kHz, adds to the EQ's
- * boosts only where they meet (dsp_crossfeed_delay_gain(),
+ * Surround. With the EQ on, the delay's precut is only what the EQ's leaves
+ * of the peak of the two together: the comb's hump, about 0.1 to 12 kHz,
+ * adds to the EQ's boosts only where they meet (dsp_crossfeed_delay_gain(),
  * crossfeed_delay_precut() in settings_list.c).
  */
 
-/* Rockbox's was 0.3 ms: at 0.27 and over, Strong's worst gain goes over its
-   3 dB, Light's over 2 at 0.275 */
+/* Under 0.27 ms, where Strong's worst gain goes over its 3 dB, and Light's
+   over 2 at 0.275 */
 #define CROSSFEED_DELAY_US 265
 /* The most whole samples of the delay, at the highest rate the DSP puts out */
 #define CROSSFEED_LINE_MAX \
@@ -205,7 +203,7 @@ void dsp_set_crossfeed_delay(int level, int precut)
     precut = precut < 0 ? 0 : precut > own ? own : precut;
 
     if (level == crossfeed_delay_level && precut == crossfeed_delay_cut)
-        return; /* No change */
+        return;
 
     const bool was_on = crossfeed_delay_level != CROSSFEED_TYPE_NONE;
     const bool on = level != CROSSFEED_TYPE_NONE;

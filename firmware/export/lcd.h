@@ -169,6 +169,12 @@ struct frame_buffer_t {
     size_t    elems;
 };
 
+/* the framebuffers of the screens themselves */
+extern struct frame_buffer_t lcd_framebuffer_default;
+#ifdef HAVE_REMOTE_LCD
+extern struct frame_buffer_t lcd_remote_framebuffer_default;
+#endif
+
 #define VP_FLAG_ALIGN_RIGHT  0x01
 #define VP_FLAG_ALIGN_CENTER 0x02
 
@@ -246,10 +252,9 @@ extern bool lcd_update_held(int *x, int *y, int *width, int *height);
 /* What changes the main screen's framebuffer last, over everything drawn,
    before a rectangle of it goes to the display: the apps' (the list's shadow
    over the main menu's pane, menu_cover.c), NULL for none. Called through
-   lcd_update_filter_rect(), which lcd_update_rect() calls first, before its
-   hold, so that a screen drawn for a slide has it too; on the main core
-   only, not with interrupts off (a crash screen), nor while a thread owns
-   the updates (a slide, whose frames are of screens that had it) */
+   lcd_update_filter_rect() before lcd_update_rect()'s hold, so that a
+   slide's screen has it too; on the main core only, not with interrupts off,
+   nor while a thread owns the updates (a slide, of screens that had it). */
 extern void (*lcd_update_filter)(int x, int y, int width, int height,
                                   bool anew);
 extern void lcd_update_filter_rect(int x, int y, int width, int height);
@@ -681,15 +686,35 @@ extern void lcd_te_rolo(void);
 #endif
 
 #ifdef HAVE_LCD_PANEL_INFO
-/* The iPod Color/Photo's panel as lcd_init_device() found it, for
-   health.log (lcd-color_nano.c). The simulator's stands for the test
-   iPod's: type 0 on 0x60000. */
+/* The iPod Color/Photo's panel and its bus as lcd_init_device() found them, and
+   the time to send a whole screen, for health.log (lcd-color_nano.c) */
 struct lcd_panel_info
 {
     int type;                  /* 0 to 3 */
     unsigned long hw_revision; /* IPOD_HW_REVISION, which it went by: 0x60000
                                   has type 0, any other the type read from
                                   GPIO A */
+    unsigned long bus_timing;  /* LCD2_TIMING, LCD2_CONFIG and */
+    unsigned long bus_config;  /* CLCD_CLOCK_SRC (pp5020.h) */
+    unsigned long bus_clock;
+    struct
+    {
+        unsigned long count;
+        unsigned long average_us;
+        unsigned long longest_us;
+    } whole[2];                /* at CPUFREQ_MAX, at CPUFREQ_NORMAL */
+    /* the panel's refresh by GPIO A0, as last seen with the light on */
+    bool refresh_steady;
+    unsigned long refresh_us;      /* from rise to rise */
+    unsigned long refresh_high_us; /* the high part of it */
+    /* the updates since boot of half the screen's height or more, lit: sent at
+       once as they couldn't meet it, after a wait, and at once untimed: no
+       usable refresh, or too flat for the width. The first two on lcd_type 1
+       and 3 at the refresh's pace */
+    unsigned long in_time;
+    unsigned long waited;
+    unsigned long longest_wait_us;
+    unsigned long untimed;
 };
 extern void lcd_get_panel_info(struct lcd_panel_info *info);
 #endif

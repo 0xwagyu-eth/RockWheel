@@ -59,7 +59,10 @@
 #include "skin_engine/menu_cover.h"
 #include "debug.h"
 
-#define VPSTACK_DEPTH 16
+/* the Control Center's EQ reaches 15 over Settings, its folders four deep both
+   in its list and in its editor's Start From, and a skin adds one or two for a
+   moment; much deeper, the main thread's stack ends first */
+#define VPSTACK_DEPTH 24
 struct viewport_stack_item
 {
     struct  viewport* vp;

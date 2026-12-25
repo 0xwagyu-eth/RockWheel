@@ -5,11 +5,12 @@
 #
 #   themes/tools/make_volume_lock.py
 #
-# - Classic: a padlock as large as its speakers, drawn here, its ink their
-#   grey from top to foot on the white ground, in a picture of the right
-#   speaker's 21x21, into the light 320x240 theme. make_classic_220x176.py
-#   takes it to the iPod photo's and make_dark_theme.py makes the dark ones,
-#   as the speakers', so run them after this.
+# - themes/iClassic-Square, whose lock the Classic family takes: a padlock as
+#   large as its speakers, drawn here, its ink their grey from top to foot on
+#   the white ground, in a picture of the right speaker's 21x21, into the
+#   light 320x240 theme. make_classic_220x176.py takes it to the iPod photo's
+#   and make_dark_theme.py makes the dark ones, as the speakers', so run them
+#   after this.
 # - Modern and Dieter: each theme's own padlock, its status line's Hold
 #   glyph, in the colour of Now Playing's speakers (Modern's left one;
 #   Dieter, which has none, its ink, the Hold glyph's own), in each look and
@@ -29,8 +30,8 @@ NAME = "Volume Lock.bmp"
 
 SS = 8  # supersampling per axis
 
-# Classic's: the speakers' picture's size, the lock's box in it, and their
-# grey from the lock's top row to its foot (the 2.2.0 mockups, sheet 5 v2)
+# themes/iClassic-Square's: the speakers' picture's size, the lock's box in it, and
+# their grey from the lock's top row to its foot
 CLASSIC_SIZE = 21
 CLASSIC_BOX = (3, 1, 15, 19)    # x, y, width, height
 CLASSIC_TOP, CLASSIC_FOOT = (0x5a, 0x5d, 0x63), (0x1e, 0x20, 0x24)

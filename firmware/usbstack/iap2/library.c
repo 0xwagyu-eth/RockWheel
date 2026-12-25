@@ -21,40 +21,13 @@
  ****************************************************************************/
 
 /* iAP2's memory, its library on the database, and the player as a car
- * drives it.
- *
- * The memory is two blocks, held while Settings > Connections > Car is
- * iPhone Mode and given back when it is not, or as a car's session
- * that holds them ends; nothing is allocated as a car connects, which it
- * may do while music plays:
- * - one of a fixed size, the link's buffers, a car's cover's room and the
- *   playlists, taken as the mode is chosen and at boot while it is on;
- * - the table of songs, 12 bytes a database entry, taken as the mode is
- *   chosen and at Updating Library, music stopped, when the database has
- *   outgrown it.
- * The audio buffer gives way to either: a playing track starts again where
- * it was. With the mode off, both are taken at the boot's Updating Library
- * for its step alone, music stopped, to make the table's copy again.
- *
- * The table is ready from Updating Library (iap2_library_update()) and
- * from the moment the mode is chosen, never made as a car connects: read
- * from its copy on the disk when that is of the library as it is, else
- * made (below, "the table's copy"). Every song of music by its database
- * entry, with its key.
- * A key is what the car keeps a track by, across connections and boots:
- * - for a song Finder synced, iTunesDB's dbid, from the ids the import
- *   keeps (itunesdb_ids.dat): it stays the same when a sync writes the song
- *   again under another path, as Finder does a few hundred times a week;
- * - for any other song, the hash of its path that the database and iTunesDB
- *   match songs by (itunesdb_path_hash()): stable for as long as the file
- *   stays where it is, which outside Finder's folder is the user's doing.
- * A car holds the library under a revision, which changes with the
- * database's commits and the ids, so a key that does change comes with a
- * new revision, and the car takes the library again.
- *
- * The playlists are those of Music > Playlists' folder, its files and
- * those one folder down, flat, each with up to the pool's room of songs, as
- * their indexes (library_playlists.h) have them at Updating Library. */
+ * drives it. The memory is two blocks, held while Car is iPhone Mode and
+ * given back when it is not or as a car's session that holds them ends;
+ * nothing is allocated as a car connects, which may be while music plays.
+ * The fixed block (struct block) is taken as the mode is chosen and at boot;
+ * the table, 12 bytes a database entry, as the mode is chosen and at
+ * Updating Library with the music stopped. The audio buffer gives way to
+ * either, and a playing track starts again where it was. */
 
 #include <stdio.h>
 #include <stdarg.h>
@@ -91,7 +64,7 @@
 
 /* the keys of one PlayMediaLibraryItems: a message of 8 KB holds 1000 */
 #define JOB_MAX    1024
-/* the table's copy (below, "the table's copy") */
+/* the table's copy (see STAMP_VERSION) */
 #define TABLE_FILE ROCKBOX_DIR "/iap2_table.dat"
 
 /* the block of a fixed size, taken as Car's iPhone Mode is chosen */
@@ -118,8 +91,12 @@ static struct mutex lock;
 static bool lock_ready;
 static int handle, table_handle;
 static struct block *blk;
-/* the table, a block of its own sized by the database: a key by entry,
- * then the songs' entries sorted by key */
+/* The table, a block of its own sized by the database: a key per entry, then
+ * the songs' entries sorted by key. A key is what a car keeps a track by
+ * across connections and boots: for a song Finder synced, iTunesDB's dbid
+ * (itunesdb_ids.dat), which survives a sync writing it under another path;
+ * for any other, its path's hash (itunesdb_path_hash()). A changed key comes
+ * with a new revision, so the car takes the library again. */
 static uint64_t *keys;
 static uint32_t *order;
 static int capacity;            /* entries the table has room for */
@@ -146,8 +123,6 @@ static uint32_t pool_used;
    not opened. Such a table is a car's until the next, but never its copy,
    which would keep the error for as long as the library stays the same. */
 static unsigned int build_failures;
-
-/* ---- the memory --------------------------------------------------------- */
 
 static size_t table_size(int cap)
 {
@@ -304,8 +279,8 @@ void iap2_apply(bool on)
     }
 }
 
-/* Where the table is had: as iPhone Mode is chosen; at the boot's Updating
- * Library; at another whose screen came; at one that showed nothing */
+/* When the table is fetched: at the switch, at the boot's Updating Library,
+ * at a later one whose screen came, or at one that showed nothing */
 enum table_when { AT_SWITCH, AT_BOOT, AT_UPDATE_SHOWN, AT_UPDATE_UNSHOWN };
 
 static bool library_update(bool (*go_on)(void), enum table_when when);
@@ -325,9 +300,9 @@ void iap2_setting(bool on)
                     "its block)");
 }
 
-/* with iPhone Mode on; switched off during a car's session whose
-   SYS_IAP2_FREE was lost, its memory given back there (free_if_off()); or
-   at the boot with its copy there to be kept up (copy_at_update()) */
+/* True with iPhone Mode on; after a switch-off during a car's session whose
+   SYS_IAP2_FREE was lost, to give the memory back (free_if_off()); or at
+   the boot with a copy to keep up (copy_at_update()). */
 bool iap2_library_due(bool at_boot)
 {
     return wanted || free_at_end || (at_boot && file_exists(TABLE_FILE));
@@ -404,8 +379,6 @@ void iap2_session_ended(void)
     init_lock();
     free_if_off();
 }
-
-/* ---- the table, at Updating Library ------------------------------------- */
 
 static uint64_t key_of_path(const char *path)
 {
@@ -585,7 +558,9 @@ static void read_playlist(const char *path, const char *name, uint32_t *used)
     lists_n++;
 }
 
-/* false if go_on() cut it short */
+/* Music > Playlists' folder: its files and those one folder down, flat, each
+ * with songs up to the pool's room, from their indexes (library_playlists.h).
+ * False if go_on() cut it short. */
 static bool read_playlists(const char *dir, int depth, uint32_t *used,
                            bool (*go_on)(void))
 {
@@ -692,56 +667,30 @@ static bool table_build(bool (*go_on)(void))
     return whole;
 }
 
-/* ---- the table's copy --------------------------------------------------- */
-
-/* The table is made of the library as it is: a copy of it on the disk
- * stands for it, read in a fraction of a second, only while the stamp of
- * everything it is made of is the same as when it was written. The stamp
- * (table_stamp()), one 64-bit FNV-1a sum of all these, from memory and the
- * dircache alone (tagcache.h):
- * - this format: the stamp's version, the lists' and the pool's sizes, an
- *   index's song, and the plugin buffer's room, which says whether the
- *   dbids are read and how many of a playlist's songs;
- * - the database (tagcache_table_identity()): the library check's identity,
- *   its commit id, entries and data size, the size and FAT time of its files
- *   (the statistics' aside), Finder's Sort fields and iTunesDB; and each
- *   entry: deleted (the iPod's own Delete makes no commit), its kind (a
- *   sync that changes only that makes none), whether its path is in
- *   memory. The paths themselves, which the keys are hashes of, are those
- *   of the database's files as loaded;
- * - the dbids: itunesdb_ids.dat by its size and FAT time;
- * - the playlists: the catalogue's folder by its path, its playlists and
- *   folders as read_playlists() takes them, in its order, each file by its
- *   size and FAT time; and every index of playlist_index by the same.
- *   lp_index_read() reads an index only if it is of the database's commit
- *   and entries and of the playlist's size.
- * Any doubt has the table made: a plugin running, the database not wholly
- * in memory with its paths, being changed or with a commit put off, the
- * dircache not ready whole, a folder not cached whole. A copy short,
- * damaged or not as table_build() makes them is never taken (copy.c). A
- * table made while a file failed for an error another build could see
- * through (build_failures) is a car's, but never written as the copy.
+/* The table's copy (TABLE_FILE) stands for the table, read in a fraction of
+ * a second, only while table_stamp() is unchanged: one 64-bit FNV-1a sum,
+ * from memory and the dircache alone (tagcache.h), of
+ * - the format: STAMP_VERSION, the lists' and the pool's sizes, an index's
+ *   song and the plugin buffer's room, which decides whether the dbids are
+ *   read and how many of a playlist's songs;
+ * - the database (tagcache_table_identity()), and per entry its deleted flag
+ *   (the iPod's own Delete makes no commit), its kind (a sync changing only
+ *   that makes none) and whether its path is in memory;
+ * - itunesdb_ids.dat's size and FAT time;
+ * - the catalogue's folder, its playlists and folders in read_playlists()
+ *   order, each file and every playlist_index file by size and FAT time.
+ * Any doubt rebuilds: a plugin running, the database not wholly in memory,
+ * changing or with a commit put off, the dircache incomplete. copy.c refuses
+ * a short or damaged copy; a table with build_failures is served, never
+ * saved.
  *
- * Written under a screen that shows the work, never behind another:
- * - at the boot's Updating Library, music stopped, under its screen or the
- *   boot's logo: with iPhone Mode on, when it was made there; with it off,
- *   if a copy is there (iPhone Mode was used) and of another library, made
- *   for it in memory taken for that step alone (copy_at_update());
- * - at any other Updating Library, as after USB, with iPhone Mode on, when
- *   it was made there: under its screen if that came, else under a screen
- *   of its own (table_on_screen()). With it off, never: a copy left stale
- *   is made again at the next boot, or as iPhone Mode is chosen;
- * - as iPhone Mode is chosen, when the table was made on that screen of its
- *   own, music maybe playing: the write takes no memory (iap2_copy_save()),
- *   and comes after the build, which read the playlists' indexes from the
- *   disk. The table's memory, when taken then from the audio buffer, has
- *   had a playing track read again from the disk just before; kept from a
- *   car's session, it hasn't. The track's reads share the disk with the
- *   file's writes, a few hundred KB, request by request, and wait for its
- *   open, close and renames.
- * Read as iPhone Mode is chosen, and at Updating Library with it on. A table
- * read or made gives a car the same: the same keys, order, playlists and
- * revision. */
+ * The copy is written only under a screen that shows the work: the boot's
+ * Updating Library (with iPhone Mode off only if a copy exists, in memory
+ * taken for that step: copy_at_update()), a later one with the mode on, or
+ * the switch (table_on_screen()). At the switch music may play: the write
+ * takes no memory (iap2_copy_save()), and the track's reads share the disk
+ * with it. A table read or made gives a car the same keys, order, playlists
+ * and revision. */
 #define STAMP_VERSION 1
 
 static uint64_t stamp_add(uint64_t h, const void *data, size_t len)
@@ -902,8 +851,6 @@ static long ms_since(unsigned long start)
     return (long)((now_us() - start) / 1000);
 }
 
-/* ---- the table, as iPhone Mode is chosen and at Updating Library -------- */
-
 /* The block, and room in the table for the database's entries now, taken
    if may_alloc: false, the table not ready, without them or without the
    database in memory, and why for health.log */
@@ -967,14 +914,12 @@ static void on_screen_work(void (*progress)(int done, int total))
                                      on_screen.stamp);
 }
 
-/* As iPhone Mode is chosen (when: "iPhone Mode chosen"), music maybe
-   playing, and at an Updating Library that showed nothing, as after USB:
-   the copy read if it's of the library now; else, or for a hard disk
-   asleep, whose spin-up the read would wait for, a screen of its own
-   first, the car's (library_work_shown()), the table made under it and its
-   copy written (or
-   the copy read first if it can be). The one place that screen comes from.
-   True if it came, for the screen under it to be drawn again */
+/* At the switch, music maybe playing, and at an Updating Library that showed
+   nothing, as after USB: reads the copy if it is of the library now; else, or
+   for a sleeping hard disk whose spin-up the read would wait for, shows a
+   screen of its own (library_work_shown()), makes the table under it (or
+   reads the copy, if it can) and writes the copy. The only place that screen
+   comes from. True if it came, so that the screen under it is drawn again. */
 static bool table_on_screen(bool (*go_on)(void), const char *when)
 {
     const unsigned long start = now_us();
@@ -1113,8 +1058,6 @@ static bool library_update(bool (*go_on)(void), enum table_when when)
     }
 }
 
-/* ---- the library, for the control session ------------------------------- */
-
 int iap2_lib_slots(void)
 {
     return ready ? live : 0;
@@ -1223,18 +1166,15 @@ static uint64_t key_of(const struct mp3entry *id3)
     return key ? key : key_of_path(id3->path);
 }
 
-/* ---- jobs --------------------------------------------------------------- */
-
-/* The work that waits for playback and the disk, done on the worker after
- * the reports and the tick are answered, as usbiap's iAP1 jobs are: the
+/* Work that waits for playback and the disk runs on the worker after the
+ * reports and the tick are answered, as usbiap's iAP1 jobs do: the
  * playlist's lock makes it wait for a list the iPod itself is building,
- * which it would run inside on the UI thread, nested in that build's
- * passing of events (action_userabort()). Meanwhile the car's reports wait
- * in usb_iap.c's ring; one it drops, if the job outlasts the ring, costs a
- * message, not the link (link.c takes a gap from a car that never sends a
- * packet again). Each does nothing for a car that has gone since it asked
- * (usbiap's session count). Set by the protocol and run by iap2_run_jobs()
- * on the same thread, nothing waits for an event that could be lost. */
+ * which on the UI thread it would run inside, nested in that build's event
+ * passing (action_userabort()). The car's reports wait in usb_iap.c's ring
+ * meanwhile; one dropped when the job outlasts the ring costs a message, not
+ * the link. A job does nothing for a car gone since it asked (usbiap's
+ * session count). Set and run (iap2_run_jobs()) on one thread, it waits for
+ * no event that could be lost. */
 enum { JOB_PLAY = 1, JOB_SHUFFLE = 2, JOB_REPEAT = 4 };
 static unsigned jobs;
 static unsigned int job_gen;        /* the session that asked */
@@ -1394,8 +1334,6 @@ void iap2_run_jobs(void)
     }
     jobs &= ~now;
 }
-
-/* ---- the player --------------------------------------------------------- */
 
 static uint32_t path_hash32(const char *s)
 {

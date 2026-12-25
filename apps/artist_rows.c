@@ -16,15 +16,14 @@
  *
  ****************************************************************************/
 
-/* The artists' rows: artist_rows.h. Made at Updating Library from every
- * song of music in the database's memory, sorted by artist, then album name,
- * then the song's place in the database, as an artist's albums' list finds
- * them: each name a row of that list, its album the first of the name found
- * among the songs and its date the latest of their albums' (album_years.h),
- * the cover the first such row by year whose album has one in the lists'
- * covers. Into list_covers.dat's neighbour, each tag's artists by their
- * names' seeks, read whole into memory with the covers' and looked up by
- * halves as a row is drawn. */
+/* The artists' rows (artist_rows.h), made at Updating Library from every
+ * song of music in the database's memory, sorted by artist, then album
+ * name, then the song's place in the database, as an artist's albums' list
+ * finds them: each name a row of that list, its album the first of the name
+ * found among the songs, its date the latest of their albums'
+ * (album_years.h), the cover the first such row by year whose album has one.
+ * Written beside list_covers.dat, each tag's artists by their names' seeks,
+ * loaded whole with the covers' memory, looked up by halves as rows draw. */
 
 #include "config.h"
 #include <string.h>
@@ -50,18 +49,18 @@
 #define ARTISTS_FILE    ROCKBOX_DIR "/list_artists.dat"
 #define ARTISTS_MAGIC   0x52414c52 /* "RLAR" */
 #define ARTISTS_VERSION 2 /* 2: live, of music alone */
-/* none, in the place of an album's number: the table of years has fewer */
+/* No album, in an album number's place: the table of years has fewer. */
 #define NO_ALBUM 0xffff
 
-/* the tags Artists lists, as Group by Album Artist has it, and each one's
-   place in the file */
+/* The tags Artists lists, as Group by Album Artist has it, and each one's
+   place in the file. */
 #define TAGS 2
 static const int tags[TAGS] = { tag_albumartist, tag_virt_canonicalartist };
 
-/* Of the database, its table of years and its compilations' marks, which the
-   rows and their numbers are of; and of its songs of music not deleted, the
-   songs the rows count, as a deletion leaves the commit as it was: a
-   podcast's episode deleted changes nothing here */
+/* What the rows and their numbers are of: the database, its table of years
+   and its compilations' marks; and its songs of music not deleted, which the
+   rows count, as a deletion leaves the commit as it was (a podcast's
+   episode deleted changes nothing here). */
 struct file_header {
     uint32_t magic, version;
     int32_t commitid;
@@ -73,8 +72,8 @@ struct file_header {
     uint32_t count[TAGS];   /* of each tag's artists, after one another */
 };
 
-/* an artist: [0] of all their songs of music, [1] of those off
-   compilations, 0 songs for an artist with none such */
+/* An artist: [0] of all their songs of music, [1] of those off
+   compilations; 0 songs for an artist with none such. */
 struct file_entry {
     int32_t seek;
     uint16_t cover[2];      /* NO_ALBUM for the note */
@@ -83,14 +82,14 @@ struct file_entry {
 };
 
 /* In memory: the entries of both tags, one after the other, with what the
-   header said they're of */
+   header said they're of. */
 static int handle;
 static bool loaded;
 static uint32_t count[TAGS];
 static struct file_header loaded_of;
 static unsigned generation;
 
-/* a song of music, as collect() takes them */
+/* Counts a song of music, as collect() takes them. */
 static void count_live(int idx_id, const int32_t *tag_seek, void *data)
 {
     (void)tag_seek;
@@ -98,8 +97,8 @@ static void count_live(int idx_id, const int32_t *tag_seek, void *data)
         (*(uint32_t *)data)++;
 }
 
-/* the songs of music not deleted, from memory: a few milliseconds at 13000.
-   Counted again only as the entries change */
+/* The songs of music not deleted, from memory: a few milliseconds at 13000.
+   Counted again only as the entries change. */
 static uint32_t live_songs(void)
 {
     static struct {
@@ -128,14 +127,14 @@ static void header_now(struct file_header *h)
     h->entries = tagcache_entry_count();
     h->albums = album_years_count();
     h->table = album_years_hash();
-    /* the songs' marks, as the table of years goes by them: the hash of the
+    /* The songs' marks, as the table of years goes by them: the hash of the
        albums' marks with them is 0 where both mark the same songs, as no
-       compilation does */
+       compilation does. */
     h->compilations = tagcache_compilation_songs_hash();
 }
 
-/* of the library as it is, but for its songs of music not deleted, which
-   only the making and taking in look at */
+/* Whether the header is of the library as it is, but for its songs of
+   music not deleted, which only the making and loading look at. */
 static bool header_current(const struct file_header *h)
 {
     struct file_header now;
@@ -184,14 +183,14 @@ size_t artist_rows_bytes(void)
 bool artist_rows_load(void)
 {
     artist_rows_free();
-    /* nothing taken while music plays or is paused: its buffer gives way */
+    /* Nothing is taken while music plays or is paused: its buffer gives way. */
     if (audio_status() != 0)
         return false;
     struct file_header h;
     const int fd = open(ARTISTS_FILE, O_RDONLY);
     if (fd < 0)
         return false;
-    /* each tag's artists no more than the songs, as a whole file has them */
+    /* A whole file has no more of a tag's artists than songs. */
     const uint32_t most = tagcache_entry_count();
     bool ok = read(fd, &h, sizeof(h)) == sizeof(h) && header_current(&h)
               && h.live == live_songs() && h.count[0] <= most
@@ -203,7 +202,7 @@ bool artist_rows_load(void)
         ok = handle > 0;
         if (ok)
         {
-            /* still where it is as the disk is read into it */
+            /* Still where it is as the disk is read into it. */
             core_pin(handle);
             ok = read(fd, core_get_data(handle), bytes) == (ssize_t)bytes;
             core_unpin(handle);
@@ -273,8 +272,8 @@ int32_t artist_rows_find(int tag,
 
 bool artist_rows_stale(void)
 {
-    /* none without the database in memory and its table of years, which it's
-       made of */
+    /* None without the database in memory and its table of years, which it
+       is made of. */
     const struct tagcache_stat *tc = tagcache_get_stat();
     if (!tc->ready || !tc->ramcache || !album_years_ready())
         return false;
@@ -292,21 +291,19 @@ void artist_rows_forget(void)
     remove(ARTISTS_FILE);
 }
 
-/** Making it, at Updating Library **/
-
-/* a song of music, as a list of an artist's albums finds it: its artist's
-   seek in the tag's file, its album's name's, its place in the database, its
-   album's number, and whether it's off compilations */
+/* A song of music, as a list of an artist's albums finds it: its artist's
+   seek in the tag's file, its album's name's, its place in the database,
+   its album's number, and whether it's off compilations. */
 struct song {
     int32_t artist, album, idx;
     uint16_t no;
     uint16_t solo;
 };
 
-/* Each song of music not deleted (Artists lists no other), from memory, the
-   other threads let run every 2048 entries, into the window of artists the
-   room takes: false if the database's memory went meanwhile, or one artist
-   has more songs than the room */
+/* Collects each song of music not deleted (Artists lists no other) from
+   memory, the other threads let run every 2048 entries, into the window of
+   artists the room takes: false if the database's memory went meanwhile, or
+   one artist has more songs than the room. */
 static bool collect(struct key_runs *r, int tag)
 {
     const int entries = tagcache_entry_count();
@@ -344,10 +341,10 @@ static int cmp_song(const void *a, const void *b)
     return x->idx < y->idx ? -1 : x->idx > y->idx;
 }
 
-/* A row of albums by year before another, as an artist's list has them
-   (tagtree.c's compare_years()): those with a year by it, those without
-   after them; of a year, by date; then by name, the order of the names'
-   seeks in their sorted file */
+/* Whether a row of albums by year goes before another, as an artist's list
+   has them (tagtree.c's compare_years()): those with a year by it, those
+   without after them; within a year by date; then by name, the order of the
+   names' seeks in their sorted file. */
 static bool row_before(int32_t date, int32_t album, int32_t date2, int32_t album2)
 {
     const int y = album_date_year(date), y2 = album_date_year(date2);
@@ -373,7 +370,7 @@ static bool has_cover(const uint8_t *bits, int no)
     return no >= 0 && (bits[no >> 3] & (1 << (no & 7)));
 }
 
-/* An artist's entry from their songs, sorted, from first to end */
+/* Makes an artist's entry from their songs, sorted, from first to end. */
 static void artist_entry(const struct song *songs, int first, int end,
                          const uint8_t *covers, int tag, struct file_entry *e)
 {
@@ -396,7 +393,7 @@ static void artist_entry(const struct song *songs, int first, int end,
                 if (v == 1 && !s->solo)
                     continue;
                 e->songs[v]++;
-                /* the first song of the name found, as the list finds them */
+                /* The first song of the name found, as the list finds them. */
                 if (!any[v])
                     no[v] = s->no == NO_ALBUM ? -1 : s->no;
                 any[v] = true;
@@ -404,7 +401,7 @@ static void artist_entry(const struct song *songs, int first, int end,
                     date[v] = d;
             }
         }
-        /* Unknown Album a row of the list too, with no cover */
+        /* Unknown Album is a row of the list too, with no cover. */
         const bool name = named(tag_album, album);
         for (int v = 0; v < 2; v++)
         {
@@ -421,7 +418,7 @@ static void artist_entry(const struct song *songs, int first, int end,
             }
         }
     }
-    /* Unknown Artist's songs are no artist's: the note */
+    /* Unknown Artist's songs are no artist's: the note. */
     const bool artist = named(tag, e->seek);
     for (int v = 0; v < 2; v++)
         e->cover[v] = artist && cover[v] >= 0 ? cover[v] : NO_ALBUM;
@@ -437,13 +434,13 @@ void artist_rows_make(void (*progress)(int done, int total), bool (*go_on)(void)
     const int albums = album_years_count();
     size_t room;
     unsigned char *buf = plugin_get_buffer(&room);
-    /* the parts of the buffer: the covers' bits, the stretch of entries the
-       file is written by, and the songs */
+    /* The parts of the buffer: the covers' bits, the stretch of entries the
+       file is written by, and the songs. */
     const size_t bits_size = ALIGN_UP(albums / 8 + 1, 16);
     const size_t out_size = 4096;
     if (!buf || albums >= NO_ALBUM || room < bits_size + out_size + 64)
     {
-        /* none, made for it all the same: not again at each boot */
+        /* None, made all the same, so not again at each boot. */
         whole_file_write(ARTISTS_FILE, &h, sizeof(h));
         return;
     }
@@ -453,9 +450,9 @@ void artist_rows_make(void (*progress)(int done, int total), bool (*go_on)(void)
     unsigned char *out = base + bits_size;
     struct song *songs = (struct song *)(out + out_size);
     const int most = (room - bits_size - out_size) / sizeof(struct song);
-    /* which albums have a cover in the lists' covers: none if their file
+    /* Which albums have a cover in the lists' covers: none if their file
        isn't of the library as it is, which is made again after, and this
-       with it (list_covers_make()) */
+       with it (list_covers_make()). */
     if (!list_covers_which(covers, albums))
         memset(covers, 0, bits_size);
 
@@ -465,17 +462,14 @@ void artist_rows_make(void (*progress)(int done, int total), bool (*go_on)(void)
     bool ok = fw_put(&w, &h, sizeof(h));
     bool stopped = false, stuck = false;
     cpu_boost(true);
-    /* The pass, the sort and the rows let the other threads run: a tag's
-       pass over every entry and its sort of every song held the CPU
-       throughout (a sort of 13,000, 190 ms: misc.h). With commits held off,
-       which would take the names the rows read by their places; the songs
-       are in the plugins' buffer, this thread's. */
+    /* The pass, the sort and the rows yield, as unyielding they held the CPU
+       throughout; commits are held off, which would move the names the rows
+       read by their places. The songs are in this thread's plugin buffer. */
     const bool held = tagcache_hold();
     for (int t = 0; t < TAGS && ok && !stopped; t++)
     {
-        /* the artists by their seeks, as many as the room takes a pass, each
-           with all their songs; one with more songs than the room leaves
-           every tag's rows as names, the file made with none */
+        /* The artists by seek, as many as the room takes a pass, each with
+           all their songs; one with more leaves the file with no rows. */
         struct key_runs r = { .items = songs, .size = sizeof(*songs),
                               .most = most, .cmp = cmp_song };
         key_runs_begin(&r, 0);
@@ -527,7 +521,7 @@ void artist_rows_make(void (*progress)(int done, int total), bool (*go_on)(void)
         }
         return;
     }
-    /* in memory again, as the lists show it, music stopped */
+    /* In memory again, as the lists show it, music stopped. */
     if (list_covers_taken() && global_settings.artist_covers)
         artist_rows_load();
     else

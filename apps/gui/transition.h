@@ -90,9 +90,8 @@ fb_data *transition_spare(void);
 /* The Control Center's (control_center.c), for as long as it shows: the
    first of them, for the screen under it, and the second in *second, for
    its frame as it slides (transition_shade()); no slide begins until
-   they're given back. NULL
-   while a slide is begun or running; with a screen kept for a plugin's
-   open, the first is the second and *second NULL */
+   they're given back. NULL while a slide is begun or running; with a screen
+   kept for a plugin's open, the first is the second and *second NULL */
 fb_data *transition_lend(fb_data **second);
 void transition_give_back(void);
 /* The Control Center's slides, with the memory lent. As it opens,
@@ -119,7 +118,7 @@ void transition_give_back_shade(void);
    the right, both faster as they go, and between them the new frame at
    rest. It returns false, the frame shown at once, with nothing kept.
    transition_close() as the plugin ends: with back, its last frame, as
-   shown, slides back off to the list it opened over as Classic (7G)'s slides
+   shown, slides back off to the list it opened over as Classic's slides
    back to a list beside the pane do, in any theme; nothing kept after it */
 void transition_keep(void);
 bool transition_open(void);

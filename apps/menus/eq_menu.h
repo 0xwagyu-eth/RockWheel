@@ -50,22 +50,23 @@ const char* eq_precut_format(char* buffer, size_t buffer_size, int value,
 /* callbacks for settings_list.c */
 void eq_enabled_option_callback(bool enabled);
 
-/* the bands and precut of the preset the EQ is set to as this firmware has them, for
-   one chosen with an older firmware, and the user's preset as its file is now; with
-   read_files, the user's presets read from the disk first (eq_files_read()), and a
-   setting on one of the earphones' presets from before moved to its file */
+/* Sets the bands and precut of the preset the EQ is set to as this firmware
+   has them, for one chosen with an older firmware, and for the user's preset
+   as its file is now. With read_files, the user's presets are read from the
+   disk first (eq_files_read()), and a setting on one of the earphones'
+   presets of an older firmware moves to its file. */
 void eq_update_preset(bool read_files);
-/* At boot, before the music and before the settings are applied, which read the
-   user's presets: the presets for particular earphones the EQ once had built
-   in, written into /.rockbox/eqs as the user's own, at each boot until a boot
-   has written each of them or found its name taken (eq_menu.c), then never
-   again. Only from init(): INIT_ATTR, its code overwritten after (config.h) */
+/* At boot, before the music and the settings, which read the user's presets:
+   writes the presets for particular earphones that older firmware had built
+   in into /.rockbox/eqs as the user's own, at each boot until one has written
+   each or found its name taken (eq_menu.c), then never again. Only from
+   init(): INIT_ATTR, its code overwritten after. */
 void eq_phones_boot(void);
 
-/* the EQ set to Custom (global_settings.eq_custom), as it is */
+/* Sets the EQ to Custom (global_settings.eq_custom), as it is. */
 void eq_set_custom(void);
 /* The editor's menu, Select held in it: Save Preset..., Start From, Reset to
-   Flat. GO_TO_ROOT for Menu held, MENU_ATTACHED_USB after USB, else 0 */
+   Flat. GO_TO_ROOT for Menu held, MENU_ATTACHED_USB after USB, else 0. */
 int eq_editor_menu(void);
 
 #endif

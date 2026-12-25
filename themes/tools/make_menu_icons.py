@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Draw what iClassic Square shows on the right panel beside the main menu, all on the
-gradient of the panel shown when Settings is selected, in the same material as what that
-shows: light above a curved sheen and silver below it, with a light rim and a soft shadow.
+"""Draw what themes/iClassic-Square's skins show on the right panel beside the main menu,
+all on the gradient of the panel shown when Settings is selected, in the same material as
+what that shows: light above a curved sheen and silver below it, with a light rim and a
+soft shadow.
 
   the music note, on the menus' panel and as the placeholder art of Now Playing's backdrop
   Photos Icon.bmp  for Photos when there are none: goes over the note on the menus' panel
@@ -13,7 +14,7 @@ patch. Plain Python, no imaging libraries. Usage:
 
 It also takes the battery the original theme drew in the status bar out of the four
 light backdrops: the firmware draws one there, over the whole of it, and Own Colours
-judged the battery's colour against the drawn one under it, not the bar.
+would judge the battery's colour against the drawn one under it, not the bar.
 
 Then run make_dark_theme.py, which takes these from the light theme.
 

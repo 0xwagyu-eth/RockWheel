@@ -46,39 +46,26 @@
 #include "classic5g_power.h"
 #if defined(UI_CLASSIC_7G) && defined(USB_IPOD_IDENTITY) \
     && defined(UI_CLASSIC_5G_POWER)
-/* Classic (7G)'s screen as stock 2.0.5's (draw_7g()) */
+/* Classic's screen as stock 2.0.5's (draw_7g()) */
 #define VOLUME_LIMIT_7G
 #endif
 
-/* Settings > Volume Limit as a stock 5G has it (the 2.2.0 mockups' sheet 5
-   v2): bold text in the middle of the upper half, Now Playing's volume bar
-   in its own row, filled to the volume, and a triangle under it, the limit
-   to be. It opens at the volume, not at the limit in force, which the
-   screen doesn't show (Settings' row does), so that the first step is heard
-   a step from the volume, never a jump. The wheel moves the triangle by the
-   bar's own steps, 1% each, as it moves the volume in Now Playing, Play
-   plays or pauses to listen, Select sets it, Menu leaves it as it was. The
-   right end is no limit: there is no Off.
-   No combination lock. From the wheel's first step the music is heard at the
-   triangle's volume, up and down, so that a limit is heard before it is set,
-   as a stock iPod lets one listen while choosing; until then nothing changes.
-   It is the codec's alone (sound_set_volume_heard()): the volume itself
-   (global_status.volume) stays as set, whoever sets it meanwhile, an
-   accessory's mute stays one, and the setting changes only as Select keeps
-   it. So nothing written meanwhile has the volume heard or the limit chosen.
-   Select puts the volume back as it was, under the new limit; any other way
-   out, the volume and the limit as they were.
-   The triangle's limit over the bar as Settings' row will show it once set,
-   "62%" or Off, whatever Volume Number is. Classic (5G) shows none, as 1.3.
-   With VOLUME_LIMIT_7G, Classic has stock 2.0.5's screen (draw_7g()), the
-   triangle its pin, no number; its words say that Select sets the limit,
-   where stock's say that Play locks it. */
+/* Settings > Volume Limit as a stock 5G has it: Now Playing's volume bar
+   with a triangle under it, the limit to be. It opens at the volume, not at
+   the limit in force, so that the first step is heard a step from the
+   volume. From the wheel's first step the music is heard at the triangle's
+   volume, the codec's alone (sound_set_volume_heard()): global_status.volume
+   stays as set, whoever sets it meanwhile, an accessory's mute stays one, and
+   nothing written meanwhile has the volume heard or the limit chosen. Select
+   keeps the limit and puts the volume back under it; any other way out, the
+   volume and the limit as they were. With VOLUME_LIMIT_7G, Classic has stock
+   2.0.5's screen (draw_7g()) */
 
 #ifdef UI_220X176
 #define TEXT_MARGIN   10
 #define TEXT_RAISE    4     /* over the middle of the room above the row */
-/* Classic's bar wider than Now Playing's, its speakers nearer it, as the
-   mockup has it on the Video (CLASSIC_BAR_*) */
+/* the Classic family's bar wider than Now Playing's, its speakers nearer it
+   (CLASSIC_BAR_*) */
 #define CLASSIC_BAR_X 26
 #define CLASSIC_BAR_W 168
 /* a theme with no bar in Now Playing (Dieter's knob): a plain one in the
@@ -102,8 +89,8 @@
 #define CLASSIC_LEFT_GAP  8   /* from the left speaker to the bar */
 #define CLASSIC_RIGHT_GAP 4   /* from the bar to the right speaker */
 /* a bar's body: a taller one has its reflection under it, as Classic's
-   (PB.bmp's rows 14-22), which the triangle stands on and the theme's bar
-   leaves out (theme_bar_rows()) */
+   Bar Fill.bmp (rows 15-24, classic7g_art.py), which the triangle stands on
+   and the theme's bar leaves out (theme_bar_rows()) */
 #define BODY_ROWS     14
 #define MAX_LINES     6
 
@@ -145,7 +132,8 @@ static bool stock5g(void)
 }
 
 /* the row as Now Playing has it: its bar there, its speakers ("v" and "V")
-   at its ends; Classic's wider, Dieter's a plain bar (volume_limit.h) */
+   at its ends; the Classic family's wider, Dieter's a plain bar
+   (volume_limit.h) */
 void volume_limit_row(struct volume_limit_row *r)
 {
     int np_x, np_width;
@@ -550,7 +538,7 @@ static bool own_7g(void)
     return global_settings.ui_theme == UI_THEME_CLASSIC;
 }
 
-/* Classic (7G)'s, as stock 2.0.5's, in the whole screen without the skin:
+/* Classic's, as stock 2.0.5's, in the whole screen without the skin:
    Brightness's dark title bar and ground, its box with the speakers, the
    track filled as draw_row() fills the bar and the limit's pin under it at
    the triangle's place (classic5g_power.c), the words under the box in
@@ -685,7 +673,7 @@ void volume_limit_screen(void)
 #else
     const bool own = false;
 #endif
-    /* Classic (7G)'s draws its own title bar in the whole screen */
+    /* Classic's draws its own title bar in the whole screen */
     viewportmanager_theme_enable(SCREEN_MAIN, !own, &vp);
     /* the text centred and the bar left to right in every language, as Now
        Playing's is */

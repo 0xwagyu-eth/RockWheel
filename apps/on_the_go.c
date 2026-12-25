@@ -35,7 +35,7 @@
 #endif
 
 /* Whether On-The-Go is empty, as last found: the catalogue asks at each of
-   its loads, and the file was opened and closed each time. Kept while no
+   its loads, rather than open and close the file each time. Kept while no
    file is written, made, removed or renamed (file_change_count(), which
    counts On-The-Go's file as it does the other playlists in ROCKBOX_DIR,
    though not the firmware's own files there), and until USB ends, as the
@@ -95,12 +95,12 @@ bool playlist_file_append(const char *target, const char *path)
     return ok;
 }
 
-/* A playlist's songs, from the plugin buffer's first half, read a block at a
-   time, into its second, written a block at a time: a read and a write a song
-   took long on the iPod. Its notes and a Mac's "._" lines left out, its paths
-   made whole as Playlists takes them (lp_song_path(): a relative one from
-   its folder, else from the root if a song of the database is there);
-   without the database, from its folder. */
+/* Copies a playlist's songs from the plugin buffer's first half, read a block
+   at a time, into its second, written a block at a time, as a read and a
+   write a song are slow on the iPod. Its notes and a Mac's "._" lines are
+   left out, its paths made whole as Playlists takes them (lp_song_path(): a
+   relative one from its folder, else from the root if a song of the database
+   is there); without the database, from its folder. */
 bool playlist_file_append_playlist(const char *target, const char *playlist)
 {
     /* not into itself, whose path the browser gives with the volume on the
@@ -214,7 +214,7 @@ void otg_clear(void)
         otg_know(true);
 }
 
-/* On-The-Go's file to its end, through buf: none is nothing to lose */
+/* Reads On-The-Go's file to its end through buf; none is nothing to lose. */
 static bool otg_readable(char *buf, size_t size)
 {
     errno = 0;

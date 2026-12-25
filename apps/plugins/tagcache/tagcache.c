@@ -22,6 +22,7 @@
 
 #include "plugin.h"
 #include "errno.h"
+#include "file_write.h"
 
 /* Redefinitons of ANSI C functions. */
 #include "lib/wrappers.h"

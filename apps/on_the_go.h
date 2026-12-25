@@ -28,7 +28,7 @@
    make it "On-The-Go 2". */
 #define OTG_FILE ROCKBOX_DIR "/on-the-go.m3u8"
 
-/* a song at the end of On-The-Go, true if it was added */
+/* Adds a song at the end of On-The-Go, true if it was added. */
 bool otg_add_file(const char *path);
 /* at the end of a playlist file, target, each true if it was added: a song;
    a playlist's songs; the song, album, artist or the like selected in a list
@@ -38,12 +38,13 @@ bool playlist_file_append_playlist(const char *target, const char *playlist);
 bool playlist_file_append_selection(const char *target);
 
 void otg_clear(void);
-/* from memory while no file has changed since it was last found */
+/* Whether On-The-Go is empty, from memory while no file has changed since it
+   was last found. */
 bool otg_empty(void);
-/* that found forgotten: after USB, as the computer may have changed it */
+/* Forgets what was found, after USB, as the computer may have changed it. */
 void otg_forget(void);
-/* its songs as its screen has them now */
 struct playlist_info;
+/* Saves its songs as its screen has them now. */
 bool otg_save(struct playlist_info *playlist);
 
 #endif /* _ON_THE_GO_H_ */

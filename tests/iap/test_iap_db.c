@@ -71,10 +71,8 @@
 #include "check.h"
 #include "db_library.h"
 
-/* the Mac's, for the scratch folder */
+/* the Mac's mkdir(), for the scratch folder */
 #undef mkdir
-
-/** what platform.c calls, played here **/
 
 struct stubs stubs;
 bool stub_ram_loaded;
@@ -89,10 +87,10 @@ static struct IAPContext ctx;
 static struct Platform platform;
 static long dir_opens, dir_reads, sorts;
 
-/* The queue, played here once a case sets model: a car's play makes it of
-   the songs it inserts and starts it where playlist_start() is told.
-   Otherwise there is none, and the calls that would make one fail, as the
-   lists' cases have it. */
+/* The queue, played here once a case sets model: a car's play makes it of the
+   songs it inserts and starts it where playlist_start() is told. Otherwise
+   there is none, and the calls that would make one fail, as the lists' cases
+   have it. */
 #define Q_SONGS 1100
 static struct {
     bool model;
@@ -119,7 +117,7 @@ void acclog_packet(int direction, int source, const void *data, size_t len)
     (void)direction; (void)source; (void)data; (void)len;
 }
 
-/* the session's, taken back whole as the next begins, as usb_iap.c has it */
+/* the session's memory, freed whole as the next begins, as in usb_iap.c */
 static uint8_t arena[16 * 1024];
 static size_t arena_used;
 void *iap_arena_alloc(size_t size, bool uncached)
@@ -175,8 +173,8 @@ struct tm *get_time(void)
     return &tm;
 }
 
-/* every playlist's index ahead of its file once q.ahead is set: its songs
-   /Music/Ahead/NN.mp3, but q.gone */
+/* Once q.ahead is set, every playlist's index is ahead of its file, its songs
+   /Music/Ahead/NN.mp3 but q.gone. */
 bool lp_ahead_open(struct lp_ahead *a, const char *file)
 {
     (void)file;
@@ -255,7 +253,7 @@ int playlist_next(int steps) { (void)steps; return -1; }
 bool playlist_preload(void) { return false; }
 void playlist_reorder_asked(int mode, bool mix_again) { (void)mode; (void)mix_again; }
 
-/* a playlist's lines are the library's paths */
+/* A playlist's lines are the library's paths. */
 ssize_t playlist_resolve_path(char *dest, size_t size, const char *line,
                               const char *dir)
 {
@@ -348,8 +346,6 @@ void test_qsort(void *base, size_t n, size_t size,
     qsort(base, n, size, cmp);
 }
 
-/** the car: its requests, and the packets the HID reports bring it **/
-
 struct reply {
     uint16_t command; /* a lingo's but the extended interface's: | 0x8000 */
     uint8_t payload[600];
@@ -407,7 +403,7 @@ int usb_drv_send_nonblocking(int endpoint, void *ptr, int length)
     return 0;
 }
 
-/* what usb_iap.c's worker does after each call into libiap */
+/* What usb_iap.c's worker does after each call into libiap. */
 static void after(void)
 {
     iap_platform_after_event(&ctx);
@@ -415,7 +411,7 @@ static void after(void)
     current_tick += 1;
 }
 
-/* the report in flight gone out: false if none was */
+/* Sends the report in flight; false if none was. */
 static bool pump(void)
 {
     if (!in_flight)
@@ -426,7 +422,7 @@ static bool pump(void)
     return true;
 }
 
-/* the car's next packet, NULL once none comes */
+/* Returns the car's next packet, NULL once none comes. */
 static struct reply got;
 static const struct reply *next_reply(void)
 {
@@ -461,7 +457,7 @@ static void send(uint8_t lingo, uint16_t cmd, const void *payload, size_t len)
     after();
 }
 
-/* the replies a request has, until none comes */
+/* Takes the replies a request has, until none comes. */
 static void drain(void)
 {
     while (next_reply())
@@ -497,7 +493,7 @@ static bool is_record(const struct reply *r)
            && r->len >= 5;
 }
 
-/* an ack's status, -1 for a packet of another command */
+/* Returns an ack's status, -1 for a packet of another command. */
 static int ack_of(const struct reply *r)
 {
     return r && r->command == IAPExtendedInterfaceCommandID_IPodAck && r->len >= 1
@@ -524,7 +520,7 @@ static struct cost cost_since(struct cost before)
                           now.reads - before.reads };
 }
 
-/* the most a page of a reading's has done: searches, songs looked at */
+/* the most a page of a reading has done: searches, songs looked at */
 static struct cost page_most;
 
 static struct cost note_cost(const char *what, struct cost before)
@@ -540,7 +536,7 @@ static struct cost note_cost(const char *what, struct cost before)
     return c;
 }
 
-/* a header in the dump and the costs */
+/* Writes a header in the dump and the costs. */
 static void section(const char *fmt, ...)
 {
     va_list ap;
@@ -596,9 +592,9 @@ static void send_retrieve(uint8_t type, uint32_t start, uint32_t n)
          p, sizeof(p));
 }
 
-/* One Retrieve of n records (0xffffffff: to the end) from start, their
-   names into names, by index. The records it gave, an ack's status
-   negative */
+/* One Retrieve of n records (0xffffffff: to the end) from start, their names
+   into names, by index. Returns the records it gave, or an ack's status
+   negative. */
 #define NAMES_MAX 12000
 static char names_a[NAMES_MAX][64], names_b[NAMES_MAX][64];
 static long retrieve_page(uint8_t type, uint32_t start, uint32_t n, char (*names)[64])
@@ -630,9 +626,9 @@ static long retrieve_page(uint8_t type, uint32_t start, uint32_t n, char (*names
     return given;
 }
 
-/* A list as the car reads it, from first in pages of page records
-   (0xffffffff: all at once). The records it gave, the first page's ack's
-   status negative */
+/* Reads a list as the car reads it, from first in pages of page records
+   (0xffffffff: all at once). Returns the records it gave, or the first page's
+   ack's status negative. */
 static long retrieve(uint8_t type, uint32_t first, uint32_t page, char (*names)[64])
 {
     long given = 0;
@@ -653,7 +649,7 @@ static long retrieve(uint8_t type, uint32_t first, uint32_t page, char (*names)[
     }
 }
 
-/* names a's first n each once */
+/* Checks that names_a's first n are each there once. */
 static void check_once(long n)
 {
     long twice = 0;
@@ -667,8 +663,8 @@ static void check_once(long n)
     CHECK_EQ(twice, 0);
 }
 
-/* the list's count, then the list read in pages of 10 and of 7 and, if it
-   isn't long, at once: each the same, into names_a, each name once. The
+/* Counts the list, then reads it in pages of 10 and of 7 and, if it isn't
+   long, at once: each the same, into names_a, each name once. Returns the
    count. A list read again is counted without a walk. */
 static long list(uint8_t type)
 {
@@ -694,7 +690,7 @@ static long list(uint8_t type)
         for (long i = 0; i < n; i++)
             CHECK_EQ(strcmp(names_a[i], names_b[i]), 0);
     }
-    /* but a playlist's name, which an .m3u and an .m3u8 can have */
+    /* but a playlist's name, which an .m3u and an .m3u8 can share */
     if (type != IAPDatabaseType_Track && type != IAPDatabaseType_Playlist && n <= 3000)
         check_once(n);
     before = cost_now();
@@ -702,8 +698,6 @@ static long list(uint8_t type)
     CHECK_EQ(cost_since(before).nexts, 0);
     return n;
 }
-
-/** what the lists are to be, from the library itself **/
 
 static int expected_n;
 static const char *expected[NAMES_MAX];
@@ -721,9 +715,9 @@ static bool same(int song, int other, int tag)
     return other < 0 || !strcmp(lib_name(song, tag), lib_name(other, tag));
 }
 
-/* a filtered list's names in the database's order, each once: songs of
-   kind with the names those of artist, genre, album and composer (songs,
-   -1 for any) have */
+/* A filtered list's names in the database's order, each once: of the songs of
+   kind with the names those of artist, genre, album and composer (songs, -1
+   for any) have. */
 static void expect_names(int tag, int kind, int artist, int genre, int album, int composer)
 {
     expected_n = 0;
@@ -751,7 +745,7 @@ static void check_expected(long n)
         CHECK_EQ(strcmp(names_a[i], expected[i]), 0);
 }
 
-/* the first song with that name of the tag, -1 */
+/* Returns the first song with that name of the tag, or -1. */
 static int song_of(int tag, const char *name)
 {
     for (int i = 0; i < lib_songs(); i++)
@@ -768,8 +762,8 @@ static int names_index(long n, const char *name)
     return -1;
 }
 
-/* an album's songs as the iPod lists them: by disc, track number, then the
-   database's order; past the region's 1024, the database's order */
+/* An album's songs as the iPod lists them: by disc, track number, then the
+   database's order; past the region's 1024, the database's order. */
 static int album_song_cmp(const void *a, const void *b)
 {
     const int x = *(const int *)a, y = *(const int *)b;
@@ -792,8 +786,6 @@ static void expect_album(int album, int artist, int genre)
     for (int i = 0; i < n; i++)
         expected[i] = lib_name(songs[i], tag_title);
 }
-
-/** the cases **/
 
 static void open_session(void)
 {
@@ -835,7 +827,7 @@ static int tag_of(uint8_t type)
     }
 }
 
-/* Music's lists of each kind, without a selection */
+/* Music's lists of each kind, without a selection. */
 static void case_top_lists(void)
 {
     check_case = lib_ram ? "top lists, in memory" : "top lists, from the disk";
@@ -868,7 +860,7 @@ static void case_top_lists(void)
     }
 }
 
-/* an artist's albums and those albums' songs, under a selection made */
+/* An artist's albums and those albums' songs, under a selection made. */
 static void artists_albums(long artists, int genre, int composer, int step)
 {
     for (long a = 0; a < artists && a < 3 * step; a += step)
@@ -884,8 +876,8 @@ static void artists_albums(long artists, int genre, int composer, int step)
             strcpy(album_names[b], names_a[b]);
         for (long b = 0; b < albums && b < 3; b++)
         {
-            /* the list gone back to, counted again as a car does: its
-               selection under the artist's (db_browsed_mask) */
+            /* The list gone back to is counted again as a car does, its
+               selection under the artist's (db_browsed_mask). */
             CHECK_EQ(count_of(IAPDatabaseType_Album), albums);
             CHECK_EQ(select_record(IAPDatabaseType_Album, b), 0);
             const long songs = list(IAPDatabaseType_Track);
@@ -901,8 +893,8 @@ static void artists_albums(long artists, int genre, int composer, int step)
     }
 }
 
-/* a genre's artists, albums, composers and songs; some of its artists'
-   albums and their songs */
+/* A genre's artists, albums, composers and songs; some of its artists'
+   albums and their songs. */
 static void case_genre(const char *genre_name)
 {
     check_case = "a genre's lists";
@@ -926,8 +918,8 @@ static void case_genre(const char *genre_name)
     CHECK_EQ(select_record(IAPDatabaseType_Genre, 0xffffffffu), 0);
 }
 
-/* albums from the top: some, the one of more songs than the region holds,
-   those whose name two artists' albums share */
+/* Albums from the top: some, the one of more songs than the region holds,
+   and those whose name two artists' albums share. */
 static void case_albums(void)
 {
     check_case = "albums' songs";
@@ -948,7 +940,7 @@ static void case_albums(void)
         const long songs = list(IAPDatabaseType_Track);
         expect_album(song_of(tag_album, album_names[b]), -1, -1);
         check_expected(songs);
-        /* a page after the first: neither walked nor sorted again */
+        /* A page after the first is neither walked nor sorted again. */
         if (songs > 4)
         {
             char what[96];
@@ -965,8 +957,8 @@ static void case_albums(void)
     }
 }
 
-/* a composer's albums and their songs; a podcast's episodes, an
-   audiobook's */
+/* A composer's albums and their songs; a podcast's episodes, and an
+   audiobook's. */
 static void case_composer_podcast(void)
 {
     check_case = "a composer's, a podcast's";
@@ -994,8 +986,8 @@ static void case_composer_podcast(void)
     CHECK_EQ(list(IAPDatabaseType_Audiobook), 25);
 }
 
-/* the records of a stream, each that of its index in names_a; the count
-   it gave meanwhile, -1 */
+/* Takes the records of a stream, each that of its index in names_a. Returns
+   the count it gave meanwhile, or -1. */
 static long stream_rest(const char *what)
 {
     long count = -1;
@@ -1021,8 +1013,8 @@ static long stream_rest(const char *what)
     return count;
 }
 
-/* requests sent while a stream's records go out: a count, which leaves the
-   stream as it is, and a Retrieve, which ends it */
+/* Requests sent while a stream's records go out: a count, which leaves the
+   stream as it is, and a Retrieve, which ends it. */
 static void case_overlap(void)
 {
     check_case = "requests among a stream";
@@ -1063,8 +1055,8 @@ static void case_overlap(void)
     drain();
 }
 
-/* The database changed by a commit, and a song deleted since: each list of
-   the database as it is */
+/* The database changed by a commit, and a song deleted since: each list is
+   of the database as it is. */
 static void case_changes(void)
 {
     check_case = "the database changed";
@@ -1088,8 +1080,8 @@ static void case_changes(void)
     lib_retitle(song, "Again");
     CHECK_EQ(list(IAPDatabaseType_Track), all);
     CHECK(names_index(all, "Again") >= 0);
-    /* deleted without a commit, as the UI's Delete leaves it: a record of
-       it not found, the list counted again */
+    /* Deleted without a commit, as the UI's Delete leaves it: a record of it
+       isn't found, and the list is counted again. */
     CHECK_EQ(select_record(IAPDatabaseType_Album, 5), 0);
     CHECK_EQ(count_of(IAPDatabaseType_Track), songs);
     lib_delete(song);
@@ -1101,8 +1093,8 @@ static void case_changes(void)
     out("all after a delete: %ld given\n", kept);
     CHECK_EQ(list(IAPDatabaseType_Track), all - 1);
     CHECK(names_index(all - 1, "Again") < 0);
-    /* a genre's artists after a commit, then with the song the first of
-       them was given for deleted: given for its next song */
+    /* A genre's artists after a commit, then with the song the first of them
+       was given for deleted: it is given for its next song. */
     reset();
     const long genres = count_of(IAPDatabaseType_Genre);
     CHECK_EQ(retrieve(IAPDatabaseType_Genre, 0, 10, names_a), genres);
@@ -1123,8 +1115,8 @@ static void case_changes(void)
     check_expected(list(IAPDatabaseType_Artist));
 }
 
-/* A commit between a list's walks: a count then is refused, as one during
-   a commit is, or right, never another; the list after it as it is */
+/* A commit between a list's walks: a count then is refused, as one during a
+   commit is, or right, never another; the list after it is as it is. */
 static void case_commit_between(void)
 {
     check_case = "a commit between walks";
@@ -1159,8 +1151,8 @@ static void case_commit_between(void)
 /* Shuffle and Repeat set with Restore on Exit, each run a session: what the
    accessory sets (acc1, acc2) and what the user chooses on the iPod between
    them (user), in that order, -1 for none, then the mode the session's end
-   leaves. A mode chosen on the iPod stays, and is the one put back after
-   the accessory's next change. */
+   leaves. A mode chosen on the iPod stays, and is the one put back after the
+   accessory's next change. */
 static void case_restore_on_exit(void)
 {
     enum { NONE = -1 };
@@ -1216,10 +1208,10 @@ static void case_restore_on_exit(void)
 }
 
 /* The database loaded into memory with the lists kept: no commit and no
-   states change, but the names' marks and the kinds it has there. Each
-   count after the load is the list's in memory, and its last record is
-   read: the lists of the names, a genre's artists, which the names far
-   apart read in passes, and an album's songs. */
+   states change, but the names' marks and the kinds it has there do. Each
+   count after the load is the list's in memory, and its last record is read:
+   the lists of the names, a genre's artists, which the names far apart read
+   in passes, and an album's songs. */
 static void case_ram_load(void)
 {
     check_case = "the database loaded into memory";
@@ -1320,7 +1312,7 @@ static void case_playlists(void)
         CHECK_EQ(count_of(IAPDatabaseType_Track), songs);
         CHECK_EQ(cost_since(before).reads, 0);
     }
-    /* a file changed: the catalogue and its counts read again */
+    /* A file changed: the catalogue and its counts are read again. */
     file_change_note("/Playlists/Road.m3u8");
     before = cost_now();
     CHECK_EQ(count_of(IAPDatabaseType_Playlist), n);
@@ -1331,10 +1323,8 @@ static void case_playlists(void)
     CHECK(cost_since(before).reads > 0);
 }
 
-/** an accessory's numbers at their edges **/
-
-/* the 32 bits a car may send for a song of a list of n: the list's edges,
-   the int's and the wire's, 0xffffffff its "none" */
+/* The 32 bits a car may send for a song of a list of n: the list's edges,
+   the int's and the wire's, with 0xffffffff its "none". */
 static uint32_t edges[7];
 static void edges_of(uint32_t n)
 {
@@ -1343,7 +1333,7 @@ static void edges_of(uint32_t n)
     memcpy(edges, e, sizeof(edges));
 }
 
-/* PlayCurrentSelection of the song index: its ack's status */
+/* PlayCurrentSelection of the song index; returns its ack's status. */
 static int play_at(uint32_t index)
 {
     const uint8_t p[4] = { index >> 24, index >> 16, index >> 8, index };
@@ -1354,7 +1344,7 @@ static int play_at(uint32_t index)
     return status;
 }
 
-/* the path of the song the queue has at place, "" for a place it hasn't */
+/* Returns the path of the song the queue has at place, "" if it has none. */
 static const char *queued(int place)
 {
     return place >= 0 && place < q.amount && place < Q_SONGS ? q.song[place] : "";
@@ -1370,9 +1360,9 @@ static const char *queued_title(int place)
     return "";
 }
 
-/* A queue made for the list, of its n songs, and started at its song
-   index if it has that one, else at its first: that place, among the
-   songs */
+/* Checks a queue made for the list of its n songs, started at its song index
+   if it has that one, else at its first. Returns that place among the
+   songs. */
 static long check_new_queue(uint32_t index, long n)
 {
     const long want = index < (uint32_t)n ? (long)index : 0;
@@ -1385,8 +1375,8 @@ static long check_new_queue(uint32_t index, long n)
     return want;
 }
 
-/* PlayCurrentSelection with no database: the queue as it is, of ten songs
-   whose first is at the raw place 0, then 3; stopped, then playing */
+/* PlayCurrentSelection with no database plays the queue as it is, of ten
+   songs whose first is at the raw place 0, then 3; stopped, then playing. */
 static void play_queue_as_it_is(void)
 {
     lib_usable = false;
@@ -1407,7 +1397,7 @@ static void play_queue_as_it_is(void)
             CHECK_EQ(q.starts, starts + 1);
             CHECK(q.start >= 0 && q.start < 10);
             CHECK_EQ(q.start, in ? (long)(v + firsts[f]) % 10 : 0);
-            /* playing, past the queue: nothing moved */
+            /* playing, past the queue: nothing moves */
             q.status = AUDIO_STATUS_PLAY;
             starts = q.starts;
             CHECK_EQ(play_at(v), 0);
@@ -1421,8 +1411,8 @@ static void play_queue_as_it_is(void)
     lib_usable = true;
 }
 
-/* a playlist's songs, from its file, then from its index ahead of it with
-   its fifth song deleted since */
+/* A playlist's songs, from its file, then from its index ahead of it with its
+   fifth song deleted since. */
 static void play_playlist(void)
 {
     reset();
@@ -1436,7 +1426,7 @@ static void play_playlist(void)
     for (size_t i = 0; i < ARRAYLEN(edges); i++)
     {
         const long k = check_new_queue(edges[i], songs);
-        /* Zeta.m3u, the fourth file made: Album 003's */
+        /* Zeta.m3u, the fourth file made, holds Album 003's. */
         char path[96];
         snprintf(path, sizeof(path), "/Music/Album 003/01-%02ld Song 3-%ld.mp3", k + 1, k);
         CHECK_EQ(strcmp(queued(q.start), path), 0);
@@ -1453,7 +1443,7 @@ static void play_playlist(void)
         CHECK_EQ(q.starts, starts + 1);
         CHECK_EQ(q.amount, (long)q.ahead - 1);
         CHECK(q.start >= 0 && q.start < q.amount);
-        /* the deleted one's place is its next song's */
+        /* The deleted one's place is its next song's. */
         const uint32_t want = v >= q.ahead ? 0 : v == q.gone ? v + 1 : v;
         char path[96];
         snprintf(path, sizeof(path), "/Music/Ahead/%02u.mp3", (unsigned)want);
@@ -1462,7 +1452,7 @@ static void play_playlist(void)
     q.ahead = 0;
 }
 
-/* an album's songs, in its order; a genre's, in the walk's */
+/* An album's songs, in its order; a genre's, in the walk's. */
 static void play_album_and_genre(void)
 {
     reset();
@@ -1493,7 +1483,7 @@ static void play_album_and_genre(void)
     }
 }
 
-/* all of Music's songs, from the one chosen; one past them is none */
+/* All of Music's songs, from the one chosen; one past them is none. */
 static void play_all_songs(void)
 {
     reset();
@@ -1522,8 +1512,8 @@ static void play_all_songs(void)
     }
 }
 
-/* PlayCurrentSelection's song, whatever 32 bits the car sends: a song of
-   the list it is of, or none */
+/* PlayCurrentSelection's song, whatever 32 bits the car sends, is a song of
+   the list it is of, or none. */
 static void case_play_index(void)
 {
     check_case = "PlayCurrentSelection's index";
@@ -1540,7 +1530,7 @@ static void case_play_index(void)
 
 /* SelectDBRecord of a genre's artist, the artists counted first as a car
    counts them: one of them, else one of every artist's, else refused; one
-   past INT32_MAX refused with the genre's selection kept */
+   past INT32_MAX is refused with the genre's selection kept. */
 static void select_artist_edges(void)
 {
     reset();
@@ -1572,15 +1562,15 @@ static void select_artist_edges(void)
             CHECK_EQ(count_of(IAPDatabaseType_Artist), artists);
             continue;
         }
-        /* past the genre's: one of every artist's, as for a car whose list
-           wasn't the selection's, or none with the selection let go */
+        /* Past the genre's: one of every artist's, as for a car whose list
+           wasn't the selection's, or none with the selection let go. */
         CHECK_EQ(select_record(IAPDatabaseType_Genre, g), 0);
         CHECK_EQ(count_of(IAPDatabaseType_Artist), artists);
     }
 }
 
 /* Retrieve's start and count at their edges, start + count past 32 bits
-   among them: the list's records, else refused */
+   among them: the list's records, else refused. */
 static void retrieve_edges(uint8_t type)
 {
     const long n = count_of(type);
@@ -1604,8 +1594,8 @@ static void retrieve_edges(uint8_t type)
     CHECK(retrieve_page(type, 0, 0, names_b) < 0);
 }
 
-/* the playing queue's song by its index: SetCurrentPlayingTrack, its title,
-   its record without the database */
+/* The playing queue's song by its index: SetCurrentPlayingTrack, its title,
+   and its record without the database. */
 static void queue_edges(void)
 {
     q.amount = 10;
@@ -1642,7 +1632,7 @@ static void queue_edges(void)
     q.first = 0;
 }
 
-/* SelectDBRecord of one of Music's songs, its list read: played from it */
+/* SelectDBRecord of one of Music's songs, its list read, plays from it. */
 static void select_song_edges(void)
 {
     reset();
@@ -1673,7 +1663,7 @@ static void select_song_edges(void)
     }
 }
 
-/* every other number a car sends for a record or a song, at its edges */
+/* Every other number a car sends for a record or a song, at its edges. */
 static void case_record_index(void)
 {
     check_case = lib_spread ? "a record's index, read in passes" : "a record's index";
@@ -1715,9 +1705,9 @@ int main(int argc, char **argv)
     make_playlists(dir);
     strcpy((char *)global_settings.playlist_catalog_dir, "/Playlists");
 
-    /* the lists, then the same with their names far apart in the files:
-       artists' and albums' past what a walk keeps given once, read in
-       passes */
+    /* The lists, then the same with their names far apart in the files:
+       artists' and albums' past what a walk keeps are given once, read in
+       passes. */
     static const int spreads[] = { 0, 4096 };
     for (size_t sp = 0; sp < ARRAYLEN(spreads); sp++)
         for (int ram = 1; ram >= 0; ram--)
@@ -1739,7 +1729,7 @@ int main(int argc, char **argv)
                 case_playlists();
             close_session();
         }
-    /* apart from the others: the earlier code makes one walk of the list */
+    /* Its own section: an older platform.c makes one walk of the list. */
     lib_ram = true;
     lib_spread = 4096;
     lib_make(12345, 60);
@@ -1762,9 +1752,9 @@ int main(int argc, char **argv)
             case_genre("Huge");
             close_session();
         }
-    /* the database loaded into memory between requests, with the kinds
-       read 0 off it as tagcache.c's are: apart from the dump and the
-       costs, whose sections base and tree are compared by */
+    /* The database loaded into memory between requests, with the kinds read
+       0 off it as tagcache.c's are. It stays out of the dump and the costs,
+       whose sections are compared between trees. */
     FILE *const kept_dump = dump, *const kept_costs = costs;
     dump = costs = NULL;
     lib_kinds_ram_only = true;
@@ -1780,8 +1770,8 @@ int main(int argc, char **argv)
     lib_kinds_ram_only = false;
     lib_ram = true;
     lib_spread = 0;
-    /* an accessory's numbers at their edges: apart from the dump and the
-       costs too */
+    /* An accessory's numbers at their edges, out of the dump and the costs
+       too. */
     lib_make(12345, 60);
     open_session();
     case_play_index();

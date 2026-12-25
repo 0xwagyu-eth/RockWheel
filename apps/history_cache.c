@@ -17,8 +17,8 @@
  * KIND, either express or implied.
  *
  ****************************************************************************/
-/* Listening History's caches read for its screens (history_cache.h): from
-   the disk, through buffers on the stack */
+/* Reads Listening History's caches for its screens (history_cache.h), from
+   the disk through buffers on the stack. */
 #include <stdio.h>
 #include <string.h>
 #include "config.h"
@@ -44,7 +44,7 @@ static uint32_t le32(const uint8_t *p)
     return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24;
 }
 
-/* the crc of len bytes read from fd, from crc: false if fewer */
+/* Adds len bytes read from fd to *crc; false if fewer could be read. */
 static bool crc_read(int fd, uint32_t len, uint32_t *crc)
 {
     uint8_t buf[CHUNK];
@@ -59,7 +59,7 @@ static bool crc_read(int fd, uint32_t len, uint32_t *crc)
     return true;
 }
 
-/* state.dat's head, whole and of this version; its rows' count */
+/* Reads state.dat's head, whole and of this version, and its rows' count. */
 static bool state_head(uint8_t *head, uint32_t *rows)
 {
     const int fd = open(HISTORY_STATE_FILE, O_RDONLY);
@@ -84,7 +84,7 @@ static bool state_head(uint8_t *head, uint32_t *rows)
     return ok;
 }
 
-/* the year's row of state.dat into row, or false */
+/* Reads the year's row of state.dat into row, or returns false. */
 static bool state_row(int year, uint8_t *row)
 {
     uint8_t head[HISTORY_STATE_HEAD];
@@ -106,8 +106,8 @@ static bool state_row(int year, uint8_t *row)
     return found;
 }
 
-/* what state.dat says of a year's cache, or All Time's (0): its stamp and
-   size, and its art's; false if none */
+/* What state.dat says of a year's cache, or All Time's (0): its stamp and
+   size, and its art's; false if none. */
 static bool cache_stamp(int year, uint32_t *stamp, uint32_t *size,
                         uint32_t *art, uint32_t *art_size)
 {
@@ -204,7 +204,7 @@ bool history_cache_check(int year)
              && crc == le32(head + 12);
     }
     close(fd);
-    /* made again at the next request: the stale check finds it gone */
+    /* Made again at the next request: the stale check finds it gone. */
     if (!ok)
         remove(path);
     return ok;
@@ -223,7 +223,7 @@ bool history_cache_head(int year, uint8_t *head)
     return ok;
 }
 
-/* a 0-ended string at offset in fd into buf, cut to its size */
+/* Reads the 0-ended string at offset in fd into buf, cut to its size. */
 static bool read_string(int fd, off_t offset, char *buf, size_t size)
 {
     if (!size)
@@ -345,7 +345,7 @@ bool history_song_get(uint32_t index, struct history_song *song,
         if (bufs[i] && off && off < used)
         {
             read_string(fd, 16 + (off_t)off, bufs[i], size);
-            /* a name cut by the end of what songs.dat uses */
+            /* A name cut off by the end of what songs.dat uses. */
             if (strlen(bufs[i]) > used - off)
                 bufs[i][used - off] = 0;
         }
@@ -355,8 +355,8 @@ bool history_song_get(uint32_t index, struct history_song *song,
 }
 
 #ifdef ITUNESDB_HAVE_ART
-/* n pixels into px, or through a buffer on the stack if px is NULL, into
-   the crc */
+/* Reads n pixels into px, or through a buffer on the stack if px is NULL,
+   adding them to *crc. */
 static bool art_pixels(int fd, uint16_t *px, uint32_t n, uint32_t *crc)
 {
     if (!px)

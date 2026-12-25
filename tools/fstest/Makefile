@@ -12,8 +12,8 @@ CC ?= cc
 FS := fat disk_cache file file_internal fileobj_mgr dir pathfuncs \
       rb_namespace linked_list unicode timefuncs fdprintf vuprintf \
       strmemccpy strlcat strlcpy
-# and file_watch.c, which file.c tells of each read, in a tree that has it
-# (b44e129f65 on): as it is, nothing watched here
+# and file_watch.c, which file.c tells of each read, in a tree that has it;
+# nothing is watched here
 FS += $(if $(wildcard $(SRC)/firmware/common/file_watch.c),file_watch)
 FS_OBJ := $(addprefix $(O)/,$(addsuffix .o,$(FS)))
 
@@ -35,8 +35,8 @@ $(O)/%.o: $(SRC)/firmware/common/%.c $(HERE)stub/fstest_config.h | $(O)
 # and file_write.c, in a tree that has it
 FILE_WRITE := $(wildcard $(SRC)/apps/file_write.c)
 
-$(O)/settings_fns.c: $(SRC)/apps/settings.c $(FILE_WRITE) $(HERE)extract.py \
-		| $(O)
+$(O)/settings_fns.c: $(SRC)/apps/settings.c $(SRC)/apps/settings.h \
+		$(FILE_WRITE) $(HERE)extract.py | $(O)
 	python3 -I $(HERE)extract.py $< $@ $(FILE_WRITE)
 
 $(O)/fstest.o: $(HERE)fstest.c $(O)/settings_fns.c $(HERE)host.h | $(O)

@@ -1,4 +1,4 @@
-# Part of Classic (7G)'s generator (make_classic7g_theme.py): designed by Sergei Sarkisian;
+# Part of Classic's generator (make_classic7g_theme.py): designed by Sergei Sarkisian;
 # GPL v2 or later, as the rest of themes/tools. Not edited by hand: its pictures are made by it.
 # The chrome of a stock iPod classic's screens with firmware 2.0.5, our drawings to its measured geometry and
 # colours: the title bar, the battery, the play and pause glyphs, the lists' chevron, the main menu's pane's ground
@@ -33,7 +33,7 @@ def paste_rgba(img, rgba, x, y):
     img[y:y + h, x:x + w] = a[..., :3] * al + img[y:y + h, x:x + w] * (1 - al)
 
 
-# ---- the title bar: 20 rows, a gradient over 19 and its line ------------------------------------------------
+# the title bar: 20 rows, a gradient over 19 and its line
 BAR = 20
 BAR_TOP, BAR_FOOT, BAR_LINE = hexc('ffffff'), hexc('9c9e9c'), hexc('5a595a')
 
@@ -47,7 +47,7 @@ def title_bar(w):
     return out
 
 
-# ---- the battery: stock's geometry (26x13 at the bar's end less 31, y 3) ------------------------------------
+# the battery: stock's geometry (26x13 at the bar's end less 31, y 3)
 # A 24x12 frame, its inside 22x10; a 2 px nub on the right over the body's rows 4-7; a light emboss line under the
 # frame and the nub. The charge fills from the left in whole pixels and ends in a darker column; the empty part is
 # a grey that lightens downwards; green has a glossy top half; a low charge is red; charging is a full green body
@@ -142,7 +142,7 @@ def battery(fill, red=False, charging=False):
     return a
 
 
-# ---- the play and pause glyphs, drawn into the bar's ground --------------------------------------------------
+# the play and pause glyphs, drawn into the bar's ground
 def tube(t):
     """the glyph's fill across its height: 0 in the middle (bright cyan), 1 at the top and bottom (deep blue)"""
     stops = [(0.0, (58, 202, 248)), (0.35, (48, 172, 230)), (0.57, (34, 138, 198)), (0.78, (25, 114, 174)),
@@ -231,7 +231,7 @@ def draw_pause(img, x0, y0, k=8):
     img[gy0:gy0 + H, gx0:gx0 + W] = C.reshape(H, k, W, k, 3).mean(axis=(1, 3))
 
 
-# ---- Hold's lock, left of the play glyph ---------------------------------------------------------------------
+# Hold's lock, left of the play glyph
 # As stock 2.0.5's on the main menu (x 94-102, y 3-15, 15 px left of the play glyph's box): a shackle, the band
 # between two arches (HOLD_SHACKLE: each one's left and right side, top and its corners' radius), in its tone,
 # down to the body; the body the picture's width from HOLD_BODY_TOP, its corners rounded, neutral
@@ -275,7 +275,6 @@ def hold_lock(k=16):
     return out
 
 
-# ---- the lists' chevron --------------------------------------------------------------------------------------
 CHEVRON_W, CHEVRON_H = 8, 13
 
 
@@ -287,11 +286,11 @@ def chevron():
     return np.asarray(supersample(CHEVRON_W, CHEVRON_H, d), float)[..., 3] / 255
 
 
-# ---- the main menu's pane: stock's ground, measured, under the list's shadow ---------------------------------
+# the main menu's pane: stock's ground, measured, under the list's shadow
 # On the five main-menu screens whose panes have no map (the median where they agree): per channel a cubic
 # surface in u = (x + 0.5) / 160, v = (y + 0.5) / 240 (the pane's coordinates), terms 1, u, v, u², uv, v², u³,
 # u²v, uv², v³ (mean error 2.0 of 255, about RGB565's step). It is lightest a little right of the list's shadow
-# and darkens slowly to the right and strongly downwards. The shadow is make_pane_shadow.py's, as Classic's.
+# and darkens slowly to the right and strongly downwards. The shadow is make_pane_shadow.py's profile().
 GROUND_POLY = [
     [150.44, 20.54, 24.47, -85.33, -7.72, -295.93, 43.97, 17.2, 15.44, 186.18],
     [172.67, 3.11, 26.26, -55.58, 1.5, -337.45, 28.53, 0.96, 26.97, 213.68],
@@ -315,7 +314,7 @@ def shade(pane, profile):
     return out
 
 
-# ---- the disk's bar under the iPod's name: x 180-303, y 173-185 ----------------------------------------------
+# the disk's bar under the iPod's name: x 180-303, y 173-185
 # The track dark, its lower edge light; the used part light, from the left, cut square where it meets the track,
 # rounded only by the track's own ends (stock's reading: the light part is the space used).
 DISK_X, DISK_Y, DISK_W, DISK_H = 180, 173, 124, 13
@@ -343,7 +342,7 @@ def disk_bar(used):
     return np.asarray(supersample(DISK_W, DISK_H, d)).astype(np.uint8)
 
 
-# ---- Now Playing's bar: x 54-265, its body rows 207-220, its reflection 222-231 ------------------------------
+# Now Playing's bar: x 54-265, its body rows 207-220, its reflection 222-231
 # The track's rows, top to foot, and the fill's: a top line, a gleam row, a medium blue upper half, a deep-to-bright
 # lower half, a dark bottom line; each row one colour, as stock's are (the pictures are written undithered). Row 221
 # is left as it is. Under the body its own reflection: under the fill the fill's lower rows mirrored at falling

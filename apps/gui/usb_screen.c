@@ -167,15 +167,15 @@ static void handle_usb_events(struct viewport *title)
 }
 
 #ifdef USB_IPOD_IDENTITY
-/* The screen of a stock iPod in this mode. It's all drawn here and not by the
-   theme, which has the screen split in two, and can't read its files by then. */
+/* A stock iPod's screen in this mode, drawn here rather than by the theme,
+   which splits the screen and cannot read its files by then */
 static const char *ipod_usb_name = "iPod";
 static int ipod_usb_battery;
 static bool ipod_usb_ejected;
 static struct viewport *ipod_usb_parent;
 
-/* the frame the USB screens' batteries show (usb_screen.h), the one drawn
-   in ipod_usb_battery */
+/* the frame the USB screens' batteries show (usb_screen.h), the one drawn in
+   ipod_usb_battery */
 int ipod_battery_frame(void)
 {
     if (!charging_state())
@@ -184,10 +184,10 @@ int ipod_battery_frame(void)
     return 1 + (level < 0 ? 0 : MIN(22 * MIN(level, 100) / 100, 20));
 }
 
-/* There's no ejecting in the simulator, which has no USB storage: the screen
-   after it shows if RBSIM_USB_EJECTED is set, and the computer moves data
-   (Classic (7G)'s sync arrows) if RBSIM_USB_BUSY is: all the time, or for
-   its number of seconds from the first look */
+/* The simulator has no USB storage and so no eject: RBSIM_USB_EJECTED shows
+   the screen after one, and RBSIM_USB_BUSY makes the computer move data
+   (Classic's sync arrows) all the time, or for its number of seconds from
+   the first look */
 #ifdef SIMULATOR
 #include <stdlib.h>
 #define ipod_usb_is_ejected() (getenv("RBSIM_USB_EJECTED") != NULL)
@@ -208,15 +208,15 @@ static bool ipod_usb_busy(void)
 #define ipod_usb_busy() usb_storage_moved_within(HZ)
 #endif
 
-/* Classic (7G)'s sync arrows, on its USB screen and on every Classic's
-   Updating Library: the step shown, -1 the dock connector; the step they
-   stopped at, from which they go on, and when it was taken */
+/* Classic's sync arrows, on its USB screen and on every Classic's Updating
+   Library: the step shown (-1 the dock connector), the step they stopped at
+   and go on from, and when it was taken */
 static int sync_shown = -1;
 static int sync_step;
 static long sync_at;
 
-/* the arrows' step to show now, turning: the next step each half second,
-   as the screen's loop or work comes round, a stock iPod classic's pace */
+/* the arrows' step to show now: the next step each half second, as the
+   screen's loop or work comes round, a stock iPod classic's pace */
 static int sync_arrows_turn(void)
 {
     if (sync_shown < 0 || TIME_AFTER(current_tick, sync_at + HZ / 2 - HZ / 20))
@@ -227,8 +227,8 @@ static int sync_arrows_turn(void)
     return sync_step;
 }
 
-/* the USB screen's: the dock unless the computer moved data within the
-   last second, and then the arrows turning */
+/* the USB screen's: the dock, unless the computer moved data within the last
+   second, then the turning arrows */
 static int sync_arrows_now(void)
 {
     if (!classic7g_power() || ipod_usb_ejected || !ipod_usb_busy())
@@ -245,17 +245,17 @@ static int sync_arrows_now(void)
 static bool usb_job_due;        /* a session ended by an eject left one */
 
 static bool ipod_usb_session;   /* gui_usb_screen_run(): the host has the disk */
-static long ipod_usb_handback;  /* the eject seen and the disk asked back; 0 not */
+static long ipod_usb_handback;  /* tick the eject was seen and the disk asked back; 0 not */
 static bool ipod_usb_handed_back; /* this session asked it */
 static bool ipod_usb_unplug_wait; /* given back with a new firmware: the
-                                     screen up until the cable is out */
+                                     screen stays up until the cable is out */
 
-/* Ejected, the cable still in: the disk given back to the player, which ends
-   the session as an unplug does (usb_hand_back()), and the charging screen
-   follows (usb_charge_after_session()). "OK to disconnect." only if that
-   hasn't come in 3 s, or at once if a new firmware waits for the unplug
-   (ipod_usb_stays()). Not outside a session: what was ejected is of the
-   last one until the host chooses a configuration again. */
+/* Ejected with the cable still in: the disk goes back to the player, which
+   ends the session as an unplug does (usb_hand_back()), and the charging
+   screen follows (usb_charge_after_session()). "OK to disconnect." shows only
+   if that has not come in 3 s, or at once if a new firmware waits for the
+   unplug (ipod_usb_stays()). Not outside a session: what was ejected belongs
+   to the last one until the host chooses a configuration again */
 static bool ipod_usb_ejected_now(void)
 {
     if (ipod_usb_unplug_wait)
@@ -273,10 +273,10 @@ static bool ipod_usb_ejected_now(void)
     return TIME_AFTER(current_tick, ipod_usb_handback + 3 * HZ);
 }
 
-/* Another firmware file on the disk than the one found as the session began
-   (misc.c's check_bootfile(false)), which misc.c starts as the session ends
-   (check_bootfile(true)). The simulator has no boot file: one there if
-   RBSIM_NEW_FIRMWARE is set */
+/* Whether the disk has another firmware file than the one found as the
+   session began (misc.c's check_bootfile(false)); misc.c starts it as the
+   session ends (check_bootfile(true)). The simulator has no boot file:
+   RBSIM_NEW_FIRMWARE stands for one */
 #ifdef SIMULATOR
 #define ipod_usb_new_firmware() (getenv("RBSIM_NEW_FIRMWARE") != NULL)
 #elif defined(BOOTFILE) && !defined(USB_NONE) && !defined(USB_HANDLED_BY_OF)
@@ -285,17 +285,14 @@ static bool ipod_usb_ejected_now(void)
 #define ipod_usb_new_firmware() false
 #endif
 
-/* The event the screen's loop read: false once the screen ends.
-   After an eject that gave the disk back, the cable still in, with a new
-   firmware on the disk: "OK to disconnect." until the cable is out, and only
-   then the new firmware (misc.c), as after an unplug. Started at the eject,
-   it came up with the cable in, and the computer took it for a new
-   connection, which ended as the cable came out, often before its UI could
-   answer it. Nor the charging screen and the work after USB under it, in
-   the old firmware with the new one's files. The iPod charges meanwhile, for
-   hours if the cable stays in, and the light goes by its timeout. A new
-   connection meanwhile, the cable out and in again between two of the
-   loop's looks at it, has the disk, as in any session; one already over
+/* Takes the event the screen's loop read; false once the screen ends. After
+   an eject that gave the disk back with a new firmware on it and the cable
+   still in, "OK to disconnect." stays until the cable is out, and only then
+   does the new firmware start (misc.c): started with the cable in, the host
+   would take it for a new connection. Nor do the charging screen and the
+   work after USB run under it, in the old firmware with the new one's
+   files. The iPod charges meanwhile. A new connection (the cable out and in
+   between two looks) has the disk as in any session; one already over
    (usb_handover_wanted()) is passed over */
 static bool ipod_usb_stays(long button)
 {
@@ -316,7 +313,6 @@ static bool ipod_usb_stays(long button)
     }
     if (button != SYS_USB_DISCONNECTED)
         return true;
-    /* the session's end */
     restart_mark_base();
     restart_mark_ui(RESTART_UI_ENDED);
     /* a job left by the computer: the new firmware at once, which shows the
@@ -332,9 +328,6 @@ static bool ipod_usb_stays(long button)
 #define ipod_usb_ejected_now() ipod_usb_is_ejected()
 #endif
 
-/* While files can still be read: what's measured stays in the font's cache */
-/* The fonts' files are closed during USB, so what's shown has to be in their caches by
-   then. Arabic is drawn with other letters than its text has, in their joined forms. */
 void ipod_usb_cache_letters(const char *text, int font)
 {
     struct font *pf = font_get(font);
@@ -355,15 +348,13 @@ static void ipod_usb_draw_centred(struct screen *screen, const char *text,
     screen->putsxy((LCD_WIDTH - width) / 2, middle - height / 2, text);
 }
 
-/* Settings > Battery > Battery Percentage on the status lines drawn here
-   (the USB screen's, the car's, Updating Library's, Not Enough Space's), as
-   each theme's skins show it (%bl, themes/tools/make_*_theme.py): the
-   level and "%" right-aligned a gap before the battery, in their level's
-   font and colour; nothing while the level isn't known. The name's room is
-   then as for "100%", as the skins' titles' are, so that it stays as it is
-   while the level changes. The digits and "%" are read into the font's
-   cache with the name, before the computer has the disk. The level drawn
-   last, -1 none, for the USB screen's redraw as it changes */
+/* Battery Percentage on the status lines drawn here (the USB screen's, the
+   car's, Updating Library's, Not Enough Space's), as each theme's skins show
+   it (%bl): the level and "%" right-aligned a gap before the battery, in the
+   level's font and colour, nothing while the level is unknown. The name's
+   room is as for "100%", so that it stays put while the level changes. The
+   digits and "%" go into the font's cache with the name, before the computer
+   has the disk. usb_pct_drawn is the level drawn last, -1 none */
 #define USB_PCT_ALL "0123456789%"
 static int usb_pct_drawn = -1;
 
@@ -372,8 +363,8 @@ static int usb_pct_level(void)
     return global_settings.battery_percentage ? MIN(battery_level(), 100) : -1;
 }
 
-/* the left of its room, "100%" in font right-aligned gap before x: x
-   itself with the setting off */
+/* the left of its room, "100%" in font right-aligned gap before x; x itself
+   with the setting off */
 static int usb_pct_left(int font, int x, int gap)
 {
     if (!global_settings.battery_percentage)
@@ -389,10 +380,10 @@ static void usb_pct_cache(int font)
         ipod_usb_cache_letters(USB_PCT_ALL, font);
 }
 
-/* the level now, its last column right - 1, its cell's top at y, in ink,
-   over what is there; at that place in every language (the whole screen's
-   viewport is aligned right in Arabic and Hebrew, which would mirror x), as
-   the skins' %aR keeps it against the battery */
+/* Draws the level, its last column at right - 1 and its cell's top at y, in
+   ink over what is there. The whole screen's viewport is right-aligned in
+   Arabic and Hebrew, which would mirror x, so it stays put in every
+   language, as the skins' %aR keeps it against the battery */
 static void usb_pct_draw(struct screen *screen, int font, int right, int y,
                          unsigned ink)
 {
@@ -415,9 +406,9 @@ static void usb_pct_draw(struct screen *screen, int font, int right, int y,
 }
 
 #ifdef UI_220X176
-/* The words under the sign in the theme's font, or in its smaller one where
-   either is wider than the screen leaves them (Japanese's "Do not
-   disconnect."), so both are the same size */
+/* The words under the sign are in the theme's font, or both in its smaller
+   one where either is wider than the room (Japanese's "Do not disconnect."),
+   so that both are the same size */
 #define IPOD_USB_WORDS_ROOM (LCD_WIDTH - 2 * 6)
 static int ipod_usb_words_font = FONT_UI;
 #define IPOD_USB_WORDS_FONT ipod_usb_words_font
@@ -449,9 +440,9 @@ static unsigned modern_rule_colour(bool dark)
                                               : LCD_RGBPACK(0xe6, 0xe7, 0xef);
 }
 
-/* Modern's sign, its canvas's top left at x, y: a computer in the quiet
-   grey, on its screen a prohibition mark in the accent or, once it may be
-   unplugged, a check in the green of a switch that is on */
+/* Modern's sign, its canvas's top left at x, y: a computer in the quiet grey
+   with a prohibition mark in the accent, or once it may be unplugged a check
+   in a switch's on green */
 #include "modern_usb_glyphs.h"
 
 static void modern_usb_sign(struct screen *screen, int x, int y)
@@ -477,20 +468,16 @@ static void modern_usb_sign(struct screen *screen, int x, int y)
     }
 }
 
-/* Neo's: its status line with the name and the battery over a hairline, a
-   sign and the words under it, on the theme's ground. The places are its
-   skins' (themes/tools/make_neo_theme.py) and its mockup's; the sign is a
-   large one (glass.h): the 30-pin connector, with its cable while the disk is in
-   use and an arrow once it may be unplugged, in the middle of the signs'
-   place, whose size neo_usb_glyphs.h keeps; so are Updating Library's sync,
-   the car and Not Enough Space's drive. The battery is the status line's,
-   in its clock's grey (neo_usb_grey()) */
+/* Neo's places come from its skins (themes/tools/make_neo_theme.py) and its
+   mockup. Its large signs (glass.h) stand in the middle of the signs' place,
+   whose size neo_usb_glyphs.h keeps; so do Updating Library's sync, the car
+   and Not Enough Space's drive. The battery takes the status line's clock
+   grey (neo_usb_grey()) */
 #include "neo_usb_glyphs.h"
 #include "glass.h"
 #ifdef UI_220X176
-/* The iPod photo's: its 220x176 skin's status line, the Video's glyphs as
-   they are, as everywhere in the theme there, and the sign and the words a
-   block in the middle of the rows under the hairline */
+/* the iPod photo's: its 220x176 skin's status line and the Video's glyphs;
+   the sign and words are one block in the middle of the rows under it */
 #define NEO_USB_STATUS  15  /* the status line's rows; the hairline is the next */
 #define NEO_USB_MARGIN  10
 #define NEO_USB_NAME_Y  1
@@ -529,9 +516,9 @@ static void neo_sign_draw(enum glass_sign sign, int y)
     glass_draw_in(sign, 0, y, LCD_WIDTH, NEO_USB_USB_H);
 }
 
-/* the name in the status line's font, whole letters of it and an ellipsis if
-   it is wider than the room left of the battery, or of Battery Percentage's
-   level, which is in that font too: fitted now, for the cache */
+/* Fits the name in the status line's font, whole letters and an ellipsis if
+   it is wider than the room left of the battery or of Battery Percentage's
+   level, which is in that font too; fitted now, for the cache */
 static void neo_usb_prepare(void)
 {
     neo_usb_font = font_find(NEO_USB_FONT);
@@ -565,7 +552,6 @@ static void neo_usb_draw(struct screen *screen)
     screen->set_drawmode(DRMODE_SOLID);
     screen->set_foreground(ui_colour(UI_COLOUR_GROUND));
     screen->fillrect(0, 0, LCD_WIDTH, LCD_HEIGHT);
-    /* the hairlines' */
     screen->set_foreground(ui_colour(UI_COLOUR_SEARCH_RULE));
     screen->hline(0, LCD_WIDTH - 1, NEO_USB_STATUS);
 
@@ -589,16 +575,11 @@ static void neo_usb_draw(struct screen *screen)
     screen->set_drawmode(DRMODE_SOLID);
 }
 
-/* Modern's: its status bar, a band over a hairline, with the name in its
-   middle, or from the left where it is too wide for that, and the battery;
-   on the theme's ground its sign (modern_usb_sign()) and the words under
-   it. The sign and the words are one block in the middle of the rows
-   under the bar: as much ground over the sign as under the words'
-   baseline. The places and the bar's two colours are its skins'
-   (themes/tools/make_modern_theme.py). */
+/* Modern's places and its bar's two colours come from its skins
+   (themes/tools/make_modern_theme.py). The sign (modern_usb_sign()) and the
+   words are one block in the middle of the rows under the bar */
 #ifdef UI_220X176
-/* the iPod photo's: its 220x176 skin's bar, and the Video's glyphs as they
-   are, as everywhere in the theme there */
+/* the iPod photo's: its 220x176 skin's bar and the Video's glyphs */
 #define MODERN_USB_STATUS  15  /* the bar's rows; the hairline is the next */
 #define MODERN_USB_MARGIN  6   /* the name's left, as the skin's clock */
 #define MODERN_USB_END     6   /* the battery's right end from the screen's */
@@ -621,7 +602,7 @@ static char modern_usb_name[64];
 static int modern_usb_font, modern_usb_name_x;
 
 /* fitted and measured now, for the cache, as Neo's; Battery Percentage's
-   level in the name's font too, the clock's */
+   level is in the name's font too, the clock's */
 static void modern_usb_prepare(void)
 {
     modern_usb_font = font_find(FONT_DIR "/14-Inter-SemiBold.fnt");
@@ -642,7 +623,7 @@ static void modern_usb_prepare(void)
                                sizeof(modern_usb_name), modern_usb_font, room);
         font_getstringsize(modern_usb_name, &width, NULL, modern_usb_font);
     }
-    /* in the middle if that is clear of the battery and the level */
+    /* centred if that is clear of the battery and the level */
     modern_usb_name_x = (LCD_WIDTH - width) / 2;
     if (modern_usb_name_x + width > right)
         modern_usb_name_x = MODERN_USB_MARGIN;
@@ -651,7 +632,7 @@ static void modern_usb_prepare(void)
 }
 
 /* the ground, the bar over its hairline with the name, the battery's frame
-   and Battery Percentage's level: the USB screen's and the car's */
+   and Battery Percentage's level: for the USB screen and the car's */
 static void modern_usb_chrome(struct screen *screen, bool dark)
 {
     screen->set_drawmode(DRMODE_SOLID);
@@ -682,14 +663,14 @@ static void modern_usb_draw(struct screen *screen)
     ipod_usb_battery = ipod_battery_frame();
     modern_usb_chrome(screen, dark);
 
-    /* the sign's three masks are of one canvas, each kept as its ink's box */
+    /* the sign's three masks share one canvas, each kept as its ink's box */
     const int ascent = font_get(IPOD_USB_WORDS_FONT)->ascent;
     const int ground = LCD_HEIGHT - (MODERN_USB_STATUS + 1);
     const int sign_y = MODERN_USB_STATUS + 1 - MODERN_USB_USB_Y
         + (ground - (MODERN_USB_USB_H + MODERN_USB_TEXT_GAP + ascent)) / 2;
     const int text_y = sign_y + MODERN_USB_USB_Y + MODERN_USB_USB_H + MODERN_USB_TEXT_GAP;
     modern_usb_sign(screen, (LCD_WIDTH - MODERN_USB_SIGN_W) / 2, sign_y);
-    /* the battery's charge in the green of a switch that is on */
+    /* the battery's charge in a switch's on green */
     screen->set_foreground(ui_colour(UI_COLOUR_SWITCH_ON));
     lcd_alpha_bitmap_part(modern_usb_battery_charge_alpha, 0,
                           ipod_usb_battery * MODERN_USB_BATTERY_CHARGE_H,
@@ -707,12 +688,9 @@ static void modern_usb_draw(struct screen *screen)
     screen->set_drawmode(DRMODE_SOLID);
 }
 
-/* Dieter's: its status line's strip and hairline with the name in its
-   middle, or from the margin where it is too wide for that, and the battery
-   at the margin; the sync sign in ink on the ground, grey once it may be
-   unplugged, as Now Playing's needle is while nothing moves; the words
-   under it. Flat, built in: no picture of the theme can be read now. The
-   places are its skins' (themes/tools/make_dieter_theme.py) */
+/* Dieter's is flat and built in, as no picture of the theme can be read now;
+   its places come from its skins (themes/tools/make_dieter_theme.py). The
+   sign is grey once it may be unplugged, as Now Playing's needle at rest */
 #include "dieter_glyphs.h"
 #define DIETER_USB_GAP 6 /* between the name and the battery */
 #ifdef UI_220X176
@@ -749,15 +727,15 @@ static void dieter_usb_prepare(void)
     usb_pct_cache(font >= 0 ? font : FONT_UI);
 }
 
-/* the strip, the skins' STRIP as the screen has it, flat */
+/* the skins' STRIP, flat, as the screen shows it */
 static unsigned dieter_usb_strip(bool dark)
 {
     return dark ? LCD_RGBPACK(0x21, 0x20, 0x21) : LCD_RGBPACK(0xef, 0xeb, 0xe7);
 }
 
 /* the ground, the strip and its hairline with the name and Battery
-   Percentage's level, in the name's ink as the skins' clock: the USB
-   screen's and the car's */
+   Percentage's level, in the name's ink as the skins' clock: for the USB
+   screen and the car's */
 static void dieter_usb_chrome(struct screen *screen, bool dark)
 {
     screen->set_drawmode(DRMODE_SOLID);
@@ -806,7 +784,7 @@ static void dieter_usb_draw(struct screen *screen)
     screen->set_drawmode(DRMODE_SOLID);
 }
 
-/* a theme's own look of the screen, where it has one: Classic's is below */
+/* a theme's own USB screen, where it has one; Classic's is below */
 static bool theme_usb_look(void)
 {
     return usb_theme() == UI_THEME_NEO
@@ -824,10 +802,10 @@ static void theme_usb_draw(struct screen *screen)
         neo_usb_draw(screen);
 }
 
-/* Classic's, in the iPod classic's form (classic_power.c): the bar's
-   font is its status bar's, which its skin loads, the UI's without it; the
-   line under the bold one in the theme's values' font, which the lists
-   load, the bold one's without it */
+/* Classic's, in the iPod classic's form (classic_power.c): the bar's font is
+   its status bar's, which its skin loads, else the UI's; the line under the
+   bold one takes the theme's values' font, which the lists load, else the
+   bold one's */
 #define CLASSIC_USB_MARGIN 6 /* the name's from the bar's left, and before its battery */
 
 static int classic_bar_font(void)
@@ -842,7 +820,7 @@ static int classic_sub_font(void)
     return font >= 0 ? font : IPOD_USB_WORDS_FONT;
 }
 
-/* Battery Percentage's, its skins' level's: the bar's on the Video, a
+/* Battery Percentage's font, its skins' level's: the bar's on the Video, a
    smaller one on the photo; -1 with the setting off */
 static int classic_pct_font(void)
 {
@@ -856,23 +834,21 @@ static int classic_pct_font(void)
     return classic_bar_font();
 }
 
-/* the level now beside the bar's battery of the screen drawn next */
+/* the level beside the bar's battery of the screen drawn next */
 static void classic_usb_pct_now(void)
 {
     classic_usb_pct(usb_pct_level(), classic_pct_font());
     usb_pct_drawn = usb_pct_level();
 }
 
-/* the battery's level for the bar's battery */
 static int classic_usb_level(void)
 {
     return MAX(0, battery_level());
 }
 
-/* Classic's name: whole letters of it and an ellipsis where it is wider than
-   the room left of the battery, or of Battery Percentage's level, as Neo's
-   and Modern's, fitted now for the cache; in the middle where that is clear
-   of them */
+/* Classic's name: whole letters and an ellipsis where it is wider than the
+   room left of the battery or of Battery Percentage's level, fitted now for
+   the cache; centred where that is clear of them */
 static char classic_usb_name[64];
 static int classic_usb_name_x, classic_usb_fill;
 
@@ -900,11 +876,11 @@ static void classic_usb_prepare(void)
 }
 
 #ifdef UI_CLASSIC_5G_POWER
-/* Classic (5G)'s: the name in the title bar's font, the UI's as its skin
-   has it, whole letters of it and an ellipsis where it is wider than the
-   room the bar's icons leave it, or with Battery Percentage the room its
-   skins' title has beside the level, fitted now for the cache; the words
-   in the same font. The level in its skins' font */
+/* Classic (5G)'s name, in the title bar's font (the UI's, as its skin has
+   it): whole letters and an ellipsis where it is wider than the room the
+   bar's icons leave, or with Battery Percentage the room its skins' title
+   has beside the level; fitted now for the cache. The level is in its skins'
+   font */
 static char classic5g_usb_name[64];
 
 static int classic5g_pct_font(void)
@@ -927,15 +903,13 @@ static void classic5g_usb_prepare(void)
     usb_pct_cache(classic5g_pct_font());
 }
 
-/* the level now over the title bar drawn */
+/* the level over the title bar drawn */
 static void classic5g_usb_pct(void)
 {
     usb_pct_drawn = usb_pct_level();
     classic5g_bar_pct(usb_pct_drawn, classic5g_pct_font());
 }
 
-/* the sign and "Do not disconnect."; once ejected the check mark and "OK to
-   disconnect." */
 static void classic5g_usb_draw_screen(void)
 {
     ipod_usb_battery = ipod_battery_frame();
@@ -994,9 +968,6 @@ static void ipod_usb_prepare(void)
     }
 }
 
-/* the disc with the connector, or Classic (7G)'s sync arrows, "Connected"
-   and "Eject before disconnecting."; once ejected its arrow and "OK to
-   Disconnect" */
 static void classic_usb_draw_screen(void)
 {
     classic_usb_fill = classic_usb_icon_look(classic_usb_level());
@@ -1009,39 +980,26 @@ static void classic_usb_draw_screen(void)
                      ipod_usb_ejected ? NULL : str(LANG_USB_EJECT_FIRST), classic_sub_font());
 }
 
-/* ---- the car's screen ---------------------------------------------------- */
-
 /* The car's screen while iPhone Mode's table is made (root_menu.c's
-   library_work_shown()), as each theme's USB screen is drawn: its status
-   line and ground, the car in the sign's place, "Preparing Car Connection"
-   and a bar under it. The battery shows its level or, on the charger, as
-   the menus' bar has it, charging or charged, with Battery Percentage's
-   level beside it; the screen is drawn whole again as that changes under
-   it (sign_shown), the cable in or out, the charge done or the level
-   another. Classic's is
-   classic_power.c's; Classic (5G)'s, where it has a USB screen of its own
-   (classic5g_power()), takes that screen's title bar and ground
-   (classic5g_power.c), the rest classic_power.c's, and elsewhere is
-   Classic's. The cars are themes/tools/make_car_signs.py's, Modern's in a
-   file of its own, for another drawing of any size to take its place
-   without a change here, placed with the words; Neo's is a large sign (glass.h),
-   in its USB sign's place, as the words under it stay where its USB screen
-   has them.
-   Updating Library's screen (library_screen_show()) is the car's with the
-   library's sign in the car's place, two arrows (owner, 2026-12-05: no
-   note in them): Modern's themes/tools/make_library_signs.py's, Neo's its
-   large sync (glass.h), Dieter's its USB sign, the Classics' the turning sync
-   arrows; the step's
-   words, and under the bar the count of a step that counts
-   covers, in the theme's subline font as before and its values' colour:
-   the count's room kept on every step, the block raised where that room
-   would reach the screen's foot, so nothing moves as a count comes or
-   goes. Drawn while music may play: nothing is allocated */
+   library_work_shown()), drawn as each theme's USB screen with the car in
+   the sign's place and a bar under the words. The battery shows its level,
+   or on the charger its charging state; the screen is drawn whole again as
+   that changes (sign_shown). Classic's comes from classic_power.c; Classic
+   (5G)'s, where it has its own USB screen (classic5g_power()), takes that
+   screen's title bar and ground. The cars are
+   themes/tools/make_car_signs.py's, Modern's in a file of its own
+   (car_modern_sign.h), which another drawing of any size may replace
+   without a change here. Updating Library's screen (library_screen_show())
+   is the car's with the library's sign, the step's words and under the bar
+   the count of a step that counts covers; the count's room is kept on every
+   step, the block raised where that room would reach the screen's foot, so
+   nothing moves as a count comes or goes. Drawn while music may play:
+   nothing is allocated */
 #include "car_signs.h"
 #include "car_modern_sign.h"
 #include "library_signs.h"
 
-/* the words in FONT_UI, on the photo in its smaller one where FONT_UI is
+/* The words are in FONT_UI, on the photo in its smaller one where FONT_UI is
    wider than the room; where neither fits, two lines of FONT_UI broken at
    the space that makes them the most even. The bar's gap from their cells */
 #ifdef UI_220X176
@@ -1067,18 +1025,17 @@ struct car_words
 };
 
 static int car_percent, car_bar_y;
-/* the screen this file drew last is Updating Library's, with the library's
-   sign: not the car's, nor a USB screen, the charging screen or Not Enough
-   Space, whose draws clear it, as only on that screen do the polls turn its
-   arrows (library_screen_turn()); or it is Classic (7G)'s after an eject
-   (usb_charge_after_session_open()), its disc with the connector's arrow */
+/* sign_library: the screen this file drew last is Updating Library's, the
+   only one whose arrows the polls turn (library_screen_turn()); any other
+   screen drawn here clears it. sign_ejected: it is Classic's after an eject
+   (usb_charge_after_session_open()) */
 static bool sign_library, sign_ejected;
-/* the car's, Updating Library's or Not Enough Space's screen as last
-   shown: its words, Not Enough Space's text (NULL for the others), step
-   and battery (sign_battery_now()), for it to be drawn whole again as its
-   battery shows otherwise, by car_screen_bar() and library_screen_turn()
-   as the work comes round and by no_space_screen_battery() as Not Enough
-   Space waits for a press; each only while it is the one shown last */
+/* The car's, Updating Library's or Not Enough Space's screen as last shown:
+   its words, Not Enough Space's text (NULL for the others), step and battery
+   (sign_battery_now()). car_screen_bar() and library_screen_turn() as the
+   work comes round, and no_space_screen_battery() as Not Enough Space waits,
+   draw it whole again when its battery shows otherwise; each only while it
+   is the screen shown last */
 struct sign_shown
 {
     const char *text, *body;
@@ -1086,17 +1043,17 @@ struct sign_shown
 };
 static struct sign_shown sign_shown;
 
-/* what the battery of those screens shows now: its picture, the level's
-   off the charger, on it its frame, and Battery Percentage's level */
+/* what those screens' battery shows now: its picture, the level off the
+   charger, its frame on it, and Battery Percentage's level */
 static int sign_battery_now(void)
 {
     const int shown = charger_inserted() ? 101 + ipod_battery_frame() : classic_usb_level();
     return shown * 128 + usb_pct_level() + 1;
 }
 
-/* Updating Library's count: its font, -1 on the car's screen, which has
-   none; its line's top, the box its words took as last drawn, which is
-   drawn over as it changes, their colour and the ground's */
+/* Updating Library's count: its font (-1 on the car's screen, which has
+   none), its line's top, the box its words took as last drawn, which is
+   drawn over as it changes, and their colour and the ground's */
 static int count_font = -1;
 static int count_y, count_x, count_w;
 static unsigned count_ink, count_ground;
@@ -1116,8 +1073,8 @@ static int car_width(const char *text, int font)
     return width;
 }
 
-/* the count under the bar, in place of the last: the ground over that
-   one's words, then these, if any */
+/* draws the count under the bar in place of the last: the ground over the
+   last one's words, then these, if any */
 static void count_draw(struct screen *screen, const char *count)
 {
     screen->set_drawmode(DRMODE_SOLID);
@@ -1139,12 +1096,12 @@ static void count_draw(struct screen *screen, const char *count)
     screen->set_drawmode(DRMODE_SOLID);
 }
 
-/* Updating Library's step of its update, "(k / n)": after its words, on
-   their last line; true for before them, on their first */
+/* Updating Library's step "(k / n)" goes after its words, on their last
+   line; true for before them, on their first */
 #define LIBRARY_STEP_FIRST false
 
-/* a line of len bytes of words, with step before or after them if it isn't
-   NULL, a space between; step alone for len 0 */
+/* a line of len bytes of words with step before or after them if not NULL,
+   a space between; step alone for len 0 */
 static void car_line_make(char *line, size_t size, const char *words, size_t len,
                           const char *step, bool before)
 {
@@ -1159,8 +1116,8 @@ static void car_line_make(char *line, size_t size, const char *words, size_t len
         snprintf(line, size, "%.*s %s", (int)len, words, step);
 }
 
-/* the words on two lines, the first to byte end, the second from byte
-   start, the step on its line: how uneven their widths are */
+/* the words on two lines, the first to byte end and the second from byte
+   start, the step on its line: returns how uneven their widths are */
 static int car_words_split(struct car_words *w, const char *words, size_t end,
                            size_t start, const char *step, int step_line, bool before)
 {
@@ -1171,9 +1128,8 @@ static int car_words_split(struct car_words *w, const char *words, size_t end,
     return abs(car_width(w->line[0], FONT_UI) - car_width(w->line[1], FONT_UI));
 }
 
-/* the step of n as wide as it can be in font, its k as many digits as n
-   has, each the font's widest: in proportional digits ('1' narrower than
-   '4'), no k is wider */
+/* the step of n as wide as it can be in font: k as many digits as n has,
+   each the font's widest, so that with proportional digits no k is wider */
 static void car_step_widest(char *step, size_t size, int n, bool rtl, int font)
 {
     char digit[2] = "0", widest = '0';
@@ -1209,15 +1165,14 @@ static void car_step_put(struct car_words *w, int i, const char *fit, const char
     car_line_make(w->line[i], sizeof(w->line[i]), part, strlen(part), step, before);
 }
 
-/* the words laid out: "Preparing Car Connection", or Updating Library's
-   step's, with the update's step k of n for n > 0. The step is never cut:
-   a line too wide loses letters of its words alone */
+/* Lays out "Preparing Car Connection" or Updating Library's step's words,
+   with the update's step k of n for n > 0. The step is never cut: a line too
+   wide loses letters of its words alone */
 static void car_words_fit(struct car_words *w, const char *words, int k, int n)
 {
-    /* In Arabic and Hebrew, whose lines have their runs laid out left to
-       right (bidi_l2v()), on the other side of its line's words, where a
-       reader from the right comes to it, its numbers the other way round:
-       as a line laid out from the right would show "(k / n)" */
+    /* Arabic and Hebrew lines have their runs laid out left to right
+       (bidi_l2v()), so the step goes on the other side of the words, its
+       numbers reversed, as a line laid out from the right shows "(k / n)" */
     char step_text[24], fit_text[24];
     const char *step = NULL, *fit = NULL;
     bool rtl = false, before = LIBRARY_STEP_FIRST;
@@ -1230,7 +1185,7 @@ static void car_words_fit(struct car_words *w, const char *words, int k, int n)
         before = before != rtl;
     }
     /* The font, lines, break and cut are chosen with fit, the step at its
-       widest in the font tried, and k's own step put in at the end: the
+       widest in the font tried, and k's own step goes in at the end, so the
        layout stays the same through the update's steps */
     const int step_line = LIBRARY_STEP_FIRST ? 0 : 1;
     const size_t len = strlen(words);
@@ -1257,8 +1212,8 @@ static void car_words_fit(struct car_words *w, const char *words, int k, int n)
             car_step_widest(fit_text, sizeof(fit_text), n, rtl, FONT_UI);
     }
 #endif
-    /* two lines, broken at the space that makes them the most even; with
-       the step, also between it and the words, which may have no space */
+    /* two lines broken at the space that makes them the most even; with the
+       step, also between it and the words, which may have no space */
     int best_gap = -1;
     size_t best_end = 0, best_start = 0;
     for (const char *p = strchr(words, ' '); p; p = strchr(p + 1, ' '))
@@ -1289,8 +1244,8 @@ static void car_words_fit(struct car_words *w, const char *words, int k, int n)
         car_words_split(w, words, best_end, best_start, fit, step_line, before);
         w->lines = 2;
     }
-    /* a line still too wide: whole letters of it and an ellipsis; of its
-       words alone beside the step */
+    /* a line still too wide: whole letters and an ellipsis, of its words
+       alone beside the step */
     for (int i = 0; i < w->lines; i++)
     {
         if (car_width(w->line[i], FONT_UI) <= CAR_WORDS_ROOM)
@@ -1318,7 +1273,7 @@ step_in:
         car_step_put(w, w->lines == 1 ? 0 : step_line, fit, step, before);
 }
 
-/* the words' lines from top, each in the middle */
+/* the words' lines from top, each centred */
 static void car_words_draw(struct screen *screen, const struct car_words *w, int top,
                            unsigned colour)
 {
@@ -1337,9 +1292,9 @@ static int car_words_h(const struct car_words *w)
     return w->lines * font_get(w->font)->height;
 }
 
-/* A capsule h high whose end is at end: as a mask cols wide, its columns
-   from px0, each pixel's coverage by 8 x 8 samples in 16ths of a pixel, the
-   ends' circles of radius h / 2 and the rows between them whole */
+/* A capsule h high ending at end, as a mask cols wide from column px0: each
+   pixel's coverage by 8 x 8 samples in 16ths of a pixel, the ends' circles
+   of radius h / 2 and the rows between them whole */
 static void capsule_mask(unsigned char *mask, int cols, int h, int px0, int end)
 {
     const int r = 8 * h, right = 16 * end - r;
@@ -1367,10 +1322,10 @@ static void capsule_mask(unsigned char *mask, int cols, int h, int px0, int end)
 }
 
 /* The columns at each end of a capsule h high that its circle cuts,
-   CAR_CAPSULE_ENDS(h): from twice that long on, every column between them
-   is whole (no sample is off the rows' middle by more than the radius), and
-   each end's are the same wherever the end is. So they're made once for a
-   height and kept: an update of a bar is their two masks and a fill */
+   CAR_CAPSULE_ENDS(h). From twice that long on every column between them is
+   whole and each end's columns are the same wherever the end is, so they are
+   made once for a height and kept: a bar's update is their two masks and a
+   fill */
 #define CAR_CAPSULE_ENDS_MAX CAR_CAPSULE_ENDS(CAR_CAPSULE_MAX_H)
 #define CAR_CAPSULE_END_MASK ((CAR_CAPSULE_ENDS_MAX * CAR_CAPSULE_MAX_H + 1) / 2)
 static struct
@@ -1404,7 +1359,7 @@ void car_capsule(int x, int y, int w, int h, int end, unsigned colour)
         }
         lcd_alpha_bitmap_part(car_capsule_ends.left, 0, 0, e, x, y, e, h);
         lcd_alpha_bitmap_part(car_capsule_ends.right, 0, 0, e, x + end - e, y, e, h);
-        /* the whole columns between: the colour itself, as a mask's
+        /* the whole columns between take the colour itself, as a mask's
            opaque pixel is drawn */
         lcd_set_drawmode(DRMODE_SOLID);
         if (end > 2 * e)
@@ -1420,9 +1375,9 @@ static int mask_ink(const unsigned char *a, int w, int x, int y)
     return 15 - ((a[i >> 1] >> ((i & 1) << 2)) & 15);
 }
 
-/* A battery at the level, 0..100: the box of a glyph's frame of rows h at
-   frame, less what is inked at other (or -1, none), is its fill's; that box
-   painted in ground, if given, then filled from the left to the level */
+/* A battery at the level, 0..100: the box of a glyph's frame of h rows at
+   frame, less what is inked at other (-1 none), is its fill's. That box is
+   painted in ground if given, then filled from the left to the level */
 static void car_battery_fill(const unsigned char *a, int w, int h, int frame, int other,
                              int x, int y, int level, int ground, unsigned ink)
 {
@@ -1451,7 +1406,7 @@ static void car_battery_fill(const unsigned char *a, int w, int h, int frame, in
     }
 }
 
-/* Modern's: the car in the quiet grey, the words and the accent's capsule
+/* Modern's: the car in the quiet grey, and the words and the accent's capsule
    one block in the middle of the rows under the bar, as the USB screen's
    sign and words; the capsule's track as Now Playing's */
 static void modern_car_bar(void)
@@ -1466,9 +1421,9 @@ static void modern_car_bar(void)
                 (CAR_CAPSULE_W * car_percent + 50) / 100, ui_colour(UI_COLOUR_ACCENT));
 }
 
-/* the USB screen's chrome, its battery filled to the level, or on the
-   charger the USB screen's, charging or charged, as the menus' bar has it:
-   the car's screen's, Updating Library's and Not Enough Space's */
+/* The USB screen's chrome with its battery filled to the level, or on the
+   charger its charging state: for the car's screen, Updating Library's and
+   Not Enough Space's */
 static void modern_car_chrome(struct screen *screen, bool dark)
 {
     modern_usb_prepare();
@@ -1495,8 +1450,8 @@ static void modern_car_draw(struct screen *screen, const struct car_words *words
 {
     const bool dark = global_settings.dark_theme;
     modern_car_chrome(screen, dark);
-    /* the car's ink with a clear row over and under it, as its round-3b
-       canvas placed it; the library's sign as it */
+    /* the car's ink with a clear row over and under it, as its canvas placed
+       it; the library's sign likewise */
     const unsigned char *const sign = sign_library ? modern_lib_alpha : modern_car_alpha;
     const int sign_w = sign_library ? MODERN_LIB_W : MODERN_CAR_W;
     const int sign_h = sign_library ? MODERN_LIB_H : MODERN_CAR_H;
@@ -1518,10 +1473,9 @@ static void modern_car_draw(struct screen *screen, const struct car_words *words
     count_ground = ui_colour(UI_COLOUR_GROUND);
 }
 
-/* Dieter's: the car in ink in the sign's place, the words in theirs, and
-   under them a row of segments, as a Braun device's indicator: those done
-   in ink, the one being worked on in the signal colour, the rest in the
-   grey of Now Playing's scale's base */
+/* Dieter's: the car in ink in the sign's place and under the words a row of
+   segments, as a Braun device's indicator: those done in ink, the current
+   one in the signal colour, the rest in the grey of Now Playing's scale */
 #ifdef UI_220X176
 #define DIETER_CAR_SEGMENTS 12
 #define DIETER_CAR_SEGMENT_W 6
@@ -1553,9 +1507,9 @@ static void dieter_car_bar(void)
     }
 }
 
-/* the USB screen's chrome, its battery filled to the level, or on the
-   charger the USB screen's, charging or charged, as the menus' bar has it:
-   the car's screen's, Updating Library's and Not Enough Space's */
+/* The USB screen's chrome with its battery filled to the level, or on the
+   charger its charging state: for the car's screen, Updating Library's and
+   Not Enough Space's */
 static void dieter_car_chrome(struct screen *screen, bool dark)
 {
     dieter_usb_prepare();
@@ -1602,11 +1556,10 @@ static void dieter_car_draw(struct screen *screen, const struct car_words *words
     count_ground = ui_colour(UI_COLOUR_GROUND);
 }
 
-/* Neo's, and Updating Library's: its USB screen's places for the sign and
-   the words, the accent's capsule under them; on the photo the three one
-   block in the middle of the rows under the hairline, as its sign and
-   words are. The car and the library's sync are large signs (glass.h), in
-   the middle of the sign's place, as on its USB screen */
+/* Neo's and its Updating Library's: the USB screen's places for the sign and
+   the words, the accent's capsule under them; on the photo the three are one
+   block under the hairline. The car and the library's sync are large signs
+   (glass.h) */
 static void neo_car_bar(void)
 {
     const bool dark = global_settings.dark_theme;
@@ -1620,10 +1573,9 @@ static void neo_car_bar(void)
                 (CAR_CAPSULE_W * car_percent + 50) / 100, ui_colour(UI_COLOUR_ACCENT));
 }
 
-/* the USB screen's ground and status line with the name, its battery
-   filled to the level, or on the charger the USB screen's, charging or
-   charged, as the menus' bar has it: the car's screen's, Updating
-   Library's and Not Enough Space's */
+/* The USB screen's ground and status line with the name, its battery filled
+   to the level or on the charger its charging state: for the car's screen,
+   Updating Library's and Not Enough Space's */
 static void neo_car_chrome(struct screen *screen)
 {
     neo_usb_prepare();
@@ -1675,19 +1627,19 @@ static void neo_car_draw(struct screen *screen, const struct car_words *words)
     count_ground = ui_colour(UI_COLOUR_GROUND);
 }
 
-/* the car's screen or Updating Library's, by sign_library: the theme's
-   whole screen with text's words and the update's step k of n (n 0 none),
-   the bar at percent and the count */
+/* The car's screen or Updating Library's, by sign_library: the theme's whole
+   screen with text's words and the update's step k of n (n 0 none), the bar
+   at percent and the count */
 static void sign_screen_show(const char *text, int percent, const char *count,
                              int k, int n)
 {
     const int theme = usb_theme();
     struct screen *screen = &screens[SCREEN_MAIN];
-    /* before the draw, which reads them again: one changed meanwhile draws it
-       again the next time round */
+    /* set before the draw, which reads them again: one changed meanwhile
+       draws it again the next time round */
     sign_shown = (struct sign_shown){ text, NULL, k, n, sign_battery_now() };
-    /* the whole screen's, not aligned right in Arabic or Hebrew: its places
-       are the same in every language */
+    /* the whole screen's viewport, not right-aligned in Arabic or Hebrew:
+       its places are the same in every language */
     lcd_set_viewport(NULL);
 #if LCD_DEPTH > 1
     lcd_set_backdrop(NULL);
@@ -1756,13 +1708,12 @@ void car_screen_show(int percent)
 }
 
 #ifdef HAVE_USB_ASK
-/* Classic (7G)'s screen after an eject, the cable still in: up from
+/* Classic's screen after an eject with the cable still in, up from
    usb_charge_after_session_open() to usb_charge_after_session(), the work
-   after USB under it. Updating Library's screen, due meanwhile, shows as
-   it while the cable stays in. Its bar goes on across the work's steps: a
-   step after another, its words changed or its percent back down, starts
-   where the bar is and takes a third of what is left as it goes to its
-   end, the bar full as the work ends */
+   after USB running under it; Updating Library's screen, due meanwhile,
+   shows as it while the cable stays in. Its bar goes on across the work's
+   steps: each new step starts where the bar is and takes a third of what is
+   left, and the bar is full as the work ends */
 static bool eject_up;
 static const char *eject_words;
 static int eject_base, eject_step, eject_shown;
@@ -1798,8 +1749,8 @@ static const char *library_words;
 static int library_k, library_n;
 static char library_count[64]; /* root_menu.c's shown_count's */
 
-/* the car's or Updating Library's screen whole again, its bar where it is,
-   if its battery shows otherwise now: true if so */
+/* draws the car's or Updating Library's screen whole again, its bar where it
+   is, if its battery shows otherwise now; true if so */
 static bool sign_screen_again(void)
 {
     if (!sign_shown.text || sign_shown.body || sign_battery_now() == sign_shown.battery)
@@ -1850,7 +1801,7 @@ void library_screen_turn(void)
     const int theme = usb_theme();
     if (!sign_library)
         return;
-    /* the caller's viewport kept: a poll comes from the middle of its work */
+    /* the caller's viewport is kept: a poll comes from the middle of its work */
     struct viewport *const last_vp = lcd_set_viewport(NULL);
     if (!sign_screen_again() && theme != UI_THEME_MODERN && theme != UI_THEME_DIETER
         && theme != UI_THEME_NEO)
@@ -1922,17 +1873,13 @@ void car_screen_bar(int percent)
     lcd_set_drawmode(DRMODE_SOLID);
 }
 
-/* ---- Not Enough Space ---------------------------------------------------- */
-
-/* Not Enough Space (root_menu.c's library_no_space_show()), built as the
-   car's screen: the theme's status line and ground, a drive with its
-   light in the sign's place (themes/tools/make_library_signs.py), the title
-   in the words' place and the text under it in the subline font, Classic's
-   in its USB screen's line under the bold one. The text's lines, at most
-   NO_SPACE_LINES, are as even as their number lets them be; the block is
-   raised where they would reach the screen's foot. Drawn while a press is
-   waited for, and again as its battery shows otherwise, as the car's
-   screen (no_space_screen_battery()) */
+/* Not Enough Space (root_menu.c's library_no_space_show()) is built as the
+   car's screen: a drive with its light in the sign's place
+   (themes/tools/make_library_signs.py), the title in the words' place and
+   the text under it in the subline font. The text takes at most
+   NO_SPACE_LINES, as even as their number lets them be, the block raised
+   where they would reach the screen's foot. Drawn again as its battery
+   shows otherwise (no_space_screen_battery()) */
 #define NO_SPACE_LINES 4
 #ifdef UI_220X176
 #define NO_SPACE_ROOM (LCD_WIDTH - 2 * 10)
@@ -1947,8 +1894,8 @@ struct no_space_text
     int count, font;
 };
 
-/* text broken into lines width wide in font, each one's bytes in len: the
-   number of lines, NO_SPACE_LINES + 1 if more would be needed */
+/* breaks text into lines width wide in font, each one's bytes in len; returns
+   the number of lines, NO_SPACE_LINES + 1 if more would be needed */
 static int no_space_break(const unsigned char *text, int width, int font, int *len)
 {
     int n = 0;
@@ -1997,7 +1944,7 @@ static int no_space_text_h(const struct no_space_text *t)
     return t->count * font_get(t->font)->height;
 }
 
-/* the text's lines from top, each in the middle */
+/* the text's lines from top, each centred */
 static void no_space_text_draw(struct screen *screen, const struct no_space_text *t,
                                int top, unsigned colour)
 {
@@ -2025,8 +1972,8 @@ static void modern_full_sign(int x, int y)
                           MODERN_FULL_LIGHT_W, MODERN_FULL_LIGHT_H);
 }
 
-/* Modern's: the sign, the title and the text one block in the middle of
-   the rows under the bar, as the car's */
+/* Modern's: the sign, the title and the text one block in the middle of the
+   rows under the bar, as the car's */
 static void modern_full_draw(struct screen *screen, const struct car_words *words,
                              const struct no_space_text *t)
 {
@@ -2043,9 +1990,9 @@ static void modern_full_draw(struct screen *screen, const struct car_words *word
                        ui_colour(UI_COLOUR_VALUE));
 }
 
-/* Neo's: the large drive in the middle of its USB sign's place, the
-   title's first line in the words', the text under it; on the photo the
-   three one block, as the car's */
+/* Neo's: the large drive in the middle of its USB sign's place, the title's
+   first line in the words', the text under it; on the photo the three are
+   one block, as the car's */
 static void neo_full_draw(struct screen *screen, const struct car_words *words,
                           const struct no_space_text *t)
 {
@@ -2066,8 +2013,7 @@ static void neo_full_draw(struct screen *screen, const struct car_words *words,
 }
 
 /* Dieter's: the drive in ink, its light in the signal colour, in the middle
-   of the USB sign's place; the title in the words' place, the text under
-   it */
+   of the USB sign's place; the title in the words' place, the text under it */
 static void dieter_full_draw(struct screen *screen, const struct car_words *words,
                              const struct no_space_text *t)
 {
@@ -2098,7 +2044,7 @@ void no_space_screen_show(const char *title, const char *text)
     struct screen *screen = &screens[SCREEN_MAIN];
     sign_library = false;
     sign_shown = (struct sign_shown){ title, text, 0, 0, sign_battery_now() };
-    /* the whole screen's, as the car's */
+    /* the whole screen's viewport, as the car's */
     lcd_set_viewport(NULL);
 #if LCD_DEPTH > 1
     lcd_set_backdrop(NULL);
@@ -2155,7 +2101,7 @@ void no_space_screen_battery(void)
 static void ipod_usb_draw(struct screen *screen, struct viewport *parent)
 {
     struct viewport *last_vp = screen->set_viewport(parent);
-    sign_library = false; /* no arrows of Updating Library's turned over it */
+    sign_library = false; /* no arrows of Updating Library's turn over it */
     sign_shown.text = sign_shown.body = NULL;
 
     ipod_usb_parent = parent;
@@ -2189,8 +2135,8 @@ static void ipod_usb_update(void)
     struct viewport *last_vp = screen->set_viewport(ipod_usb_parent);
     if (!theme_usb_look() && !classic5g_power())
     {
-        /* the bar's battery alone, as its level shows another column or
-           the charger another frame, or Battery Percentage another level */
+        /* the bar's battery alone, as its level shows another column, the
+           charger another frame, or Battery Percentage another level */
         if (classic_usb_icon_look(classic_usb_level()) != classic_usb_fill
             || usb_pct_level() != usb_pct_drawn)
         {
@@ -2209,8 +2155,8 @@ static void ipod_usb_update(void)
     else if (ipod_battery_frame() != ipod_usb_battery || usb_pct_level() != usb_pct_drawn)
     {
         /* all of it, a few fills, without the backlight coming on, as the
-           battery charges to another of its frames or stops or Battery
-           Percentage shows another level */
+           battery reaches another frame or stops or Battery Percentage shows
+           another level */
         if (classic5g_power())
         {
             classic5g_usb_draw_screen();
@@ -2456,10 +2402,8 @@ void gui_usb_screen_run(bool early_usb, intptr_t seqnum)
 
 #ifdef HAVE_USB_ASK
     /* Another firmware on the disk, which misc.c starts next: this screen
-       stays as it is until that firmware draws its boot logo. Given back
-       here, the theme came back and ROLO's clear showed its backdrop, an
-       empty menu, while the file loaded, and the fonts, settings and
-       playlist were loaded again for a firmware about to go.
+       stays until that firmware draws its boot logo, so the theme, fonts,
+       settings and playlist are not loaded again for a firmware about to go.
        gui_usb_screen_close() gives all of it back if the file can't be
        started */
     if (!early_usb && ipod_usb_new_firmware())
@@ -2471,56 +2415,48 @@ void gui_usb_screen_run(bool early_usb, intptr_t seqnum)
     usb_screen_give_back(early_usb);
 }
 
-/* The screen below given back as the session ends: the fonts, settings and
-   playlist (not after the boot's early USB), the theme and the activity */
+/* Gives back, as the session ends, the fonts, settings and playlist (not
+   after the boot's early USB), the theme and the activity */
 static void usb_screen_give_back(bool early_usb)
 {
     if(!early_usb)
     {
         font_enable_all();
 #ifdef HAVE_USB_ASK
-        /* ejected, the cable still in: the screen that follows drawn now,
-           before settings_apply() lights the display, the letters it lacks
-           read from the fonts' files open again. A Video's panel asleep
-           woke onto USB's screen as it was before the eject ("Do not
-           disconnect.", Classic's "Connected"), its ejected look coming
-           only 3 s after the hand-back (ipod_usb_ejected_now()). The same
-           condition as usb_charge_after_session_open()'s, which opens that
-           screen after the steps after USB in misc.c */
+        /* Ejected with the cable still in: the next screen is drawn now,
+           before settings_apply() lights the display, with the letters it
+           lacks read from the fonts' files open again, so that a Video's
+           panel asleep wakes onto it. The same condition as
+           usb_charge_after_session_open()'s, which opens that screen after
+           the steps after USB in misc.c */
         if (ipod_usb_handed_back && usb_inserted())
             usb_screen_draw_next();
 #endif
         /* Not pretty, reload all settings so fonts are loaded again correctly */
         settings_apply(true);
-        /* Reload playlist, with no "Loading..." over what shows until the
-           next screen is drawn: USB's screen, or after an eject the one
-           drawn ahead */
+        /* Reload the playlist without "Loading..." over what shows until the
+           next screen is drawn: USB's screen, or after an eject the one drawn
+           ahead */
         playlist_resume_unshown();
     }
 
 #ifdef HAVE_USB_ASK
-    /* After a session the theme and the status line are given back
-       undrawn: drawn just before the screen next (misc.c, with
-       gui_usb_screen_theme_draw()), or by the end of the eject's or
-       charging screen if that comes first. Drawn here, they lay in the
-       framebuffer without the screen's list through the steps after USB
-       before the screen next, the dircache's rebuild among them
-       (misc.c's system_restore()). The light comes on meanwhile, by
-       settings_apply()'s backlight_set_timeout() above or by an unplug,
-       and a Video's panel asleep woke onto them, the whole framebuffer
-       sent: the right pane, or an empty menu, before Classic (7G)'s "OK to
-       Disconnect" or the charging screen */
+    /* After a session the theme and the status line are given back undrawn
+       and drawn just before the next screen (misc.c, with
+       gui_usb_screen_theme_draw()), or at the end of the eject's or charging
+       screen if that comes first. Drawn now, they would sit in the
+       framebuffer without the screen's list through the steps after USB, and
+       a Video's panel woken meanwhile would show them */
     const bool later = !early_usb;
 #else
     const bool later = false;
 #endif
     FOR_NB_SCREENS(i)
     {
-        /* Lit here at boot only. After a session settings_apply() above
-           lights it, or the unplug does, onto what the framebuffer has
-           then: USB's screen, or after an eject the cable still in, the
-           screen that follows (usb_screen_draw_next()). That screen, or
-           the one the session returned to, comes over it as drawn */
+        /* Lit here at boot only. After a session settings_apply() above, or
+           the unplug, lights it onto what the framebuffer has then: USB's
+           screen, or after an eject the screen that follows
+           (usb_screen_draw_next()) */
         if (early_usb)
             screens[i].backlight_on();
         if (later)
@@ -2529,15 +2465,13 @@ static void usb_screen_give_back(bool early_usb)
             viewportmanager_theme_undo(i, false);
     }
 
-    /* The status line drawn again as the activity below comes back only
-       with the theme given back on and drawn. Given back off (a session
-       answered under a screen that hides it: Updating Library's import,
-       Now Playing without a status bar), it went into the frame over this
-       screen, where a press that woke a Video's panel asleep could show it
-       until the next screen was drawn. The theme enabled again draws it
-       whole (viewport.c toggle_theme()). Given back undrawn, after a
-       session, it is drawn with the theme: by gui_usb_screen_theme_draw()
-       (misc.c), or by charge_screen_close() */
+    /* The status line is drawn again as the activity below comes back only
+       if the theme is given back on and drawn. Given back off (a session
+       under a screen that hides it), it would go into the frame over this
+       screen, where a press that wakes a Video's panel could show it. The
+       theme enabled again draws it whole (viewport.c toggle_theme()); given
+       back undrawn after a session, gui_usb_screen_theme_draw() (misc.c) or
+       charge_screen_close() draws it */
     bool theme_on = false;
     FOR_NB_SCREENS(i)
         theme_on = theme_on || viewportmanager_theme_enabled(i);
@@ -2578,23 +2512,20 @@ void gui_usb_screen_theme_draw(void)
 #endif
 
 #ifdef HAVE_USB_ASK
-/* The charging screen: the state in the middle of the bar and no icons, a
-   big battery in the middle, a bolt while charging or a plug once charged,
-   and no words but Charge Only's line. Shown after an eject the cable still
-   in, in Charge Only, and after Ask Every Time's question answered Charge
-   Only, or not at all. Classic's in the iPod classic's form
-   (classic_power.c); Classic (5G)'s a stock 5G's own, glossy
-   (classic5g_power.c); the other themes' as a stock 5G's (mockup sheet 3
-   v2, "3S"), flat in their own colours, in their USB screen's frame.
-   Charging, the charge fills the battery to the level, in the steps below;
-   charged, whole. Any button, or the cable out, goes to the main menu. */
+/* The charging screen shows after an eject with the cable still in, in
+   Charge Only, and after Ask Every Time's question is answered Charge Only
+   or not at all. Classic's is classic_power.c's, Classic (5G)'s
+   classic5g_power.c's; the other themes' is drawn here, flat in their own
+   colours in their USB screen's frame. Any button, or the cable out, goes
+   to the main menu */
 #define CHARGE_TERMINAL_Y ((CHARGE_BODY_H - CHARGE_TERMINAL_H + 3) / 2)
-/* The steps: from the level, 10 % more each CHARGE_STEP up to full, full
-   held a step, then from the level read again: the battery's rectangle
-   alone, drawn while the panel is awake and the backlight not timed out */
+/* The charge steps from the level, 10 % more each CHARGE_STEP up to full,
+   holds full a step, then starts again from the level read anew. Only the
+   battery's rectangle is drawn, while the panel is awake and the backlight
+   on */
 #define CHARGE_STEP (HZ / 2)
-/* a change of charging_state() shown once held this long: the charger's
-   pin may toggle as a charge ends */
+/* a change of charging_state() shows once held this long: the charger's pin
+   may toggle as a charge ends */
 #define CHARGE_STATE_HOLD (10 * HZ)
 
 static unsigned int charge_shown;  /* usb_charge_host()'s number shown last */
@@ -2608,16 +2539,16 @@ static int charge_base, charge_step; /* the level the steps start from, and
 static long charge_next;           /* the next step's tick */
 static bool charge_changing;       /* charging_state() not as drawn... */
 static long charge_changed_tick;   /* ...since */
-/* the battery as drawn, which its steps draw again: the flat one's body's
-   top left and colours, Neo's signs' box's top left, paint and ground */
+/* the battery as drawn, which its steps draw again: the flat one's body's top
+   left and colours, Neo's signs' box's top left, paint and ground */
 static int charge_x, charge_y;
 static unsigned charge_ground, charge_paint, charge_empty, charge_terminal;
 
 static void charge_draw(struct viewport *parent);
 static void charge_screen_release(void);
 
-/* A row of the body's columns from..to: its ends from their mask, the
-   middle at the row's one alpha */
+/* a row of the body's columns from..to: its ends from their mask, the middle
+   at the row's one alpha */
 static void charge_capped_row(const unsigned char *caps, const unsigned char *mid,
                               int row, int x0, int y0, int from, int to)
 {
@@ -2649,9 +2580,9 @@ static void charge_bolt_part(int x, int y, int from, int to)
                               to - from, CHARGE_BOLT_H);
 }
 
-/* The flat battery at charge_x, charge_y, on its rectangle's ground:
-   charging, the charge to the level, the bolt black over it and in its
-   colour past it; charged, whole with the plug */
+/* The flat battery at charge_x, charge_y on its rectangle's ground: charging,
+   the charge to the level with the bolt black over it and in its colour past
+   it; charged, whole with the plug */
 static void charge_flat_battery(int level)
 {
     const int x0 = charge_x, y0 = charge_y;
@@ -2693,7 +2624,7 @@ static void charge_flat_battery(int level)
     lcd_set_drawmode(DRMODE_SOLID);
 }
 
-/* the flat battery with its middle at cx, cy, as the theme's sign has it */
+/* the flat battery centred at cx, cy, as the theme's sign has it */
 static void charge_battery_at(int cx, int cy, int level, unsigned ground, unsigned charge,
                               unsigned empty, unsigned terminal)
 {
@@ -2707,9 +2638,9 @@ static void charge_battery_at(int cx, int cy, int level, unsigned ground, unsign
 }
 
 /* Neo's battery charging at charge_x, charge_y, its box's ground first:
-   Charging's sign, empty with its bolt; the charge to the level, its left
-   half from the whole charge's left end and the rest from its right end;
-   the bolt's hole in it in the track's paint */
+   Charging's sign empty with its bolt; the charge to the level, its left half
+   from the whole charge's left end and the rest from its right end; the
+   bolt's hole in it in the track's paint */
 static void charge_neo_battery(int level)
 {
     struct glass_box box, charge;
@@ -2747,7 +2678,7 @@ static void charge_draw_words(struct screen *screen, int middle, unsigned colour
     screen->set_drawmode(DRMODE_SOLID);
 }
 
-/* the battery's level, 0..100 */
+/* 0..100 */
 static int charge_level(void)
 {
     return MAX(0, battery_level());
@@ -2759,8 +2690,8 @@ static int charge_level_shown(void)
     return MIN(100, charge_base + 10 * charge_step);
 }
 
-/* Classic's: on a battery below the disk's safe level the red sliver and
-   the warning triangle, under "Charging" */
+/* Classic's: on a battery below the disk's safe level, the red sliver and the
+   warning triangle under "Charging" */
 static void charge_draw_classic(struct screen *screen)
 {
     (void)screen;
@@ -2772,8 +2703,8 @@ static void charge_draw_classic(struct screen *screen)
 }
 
 #ifdef UI_CLASSIC_5G_POWER
-/* Classic (5G)'s: on a battery below the disk's safe level "Charging" and
-   its bolt too, as it is all a stock 5G shows there */
+/* Classic (5G)'s: on a battery below the disk's safe level, "Charging" and
+   its bolt too, as a stock 5G shows there */
 static void charge_draw_5g(struct screen *screen)
 {
     (void)screen;
@@ -2790,9 +2721,9 @@ static inline void charge_draw_5g(struct screen *screen) { (void)screen; }
 #endif
 
 /* Neo's: the state where the status line has the name, and under the
-   hairline the large battery, Charging's or Charged's: in the middle of the
-   rows there, or with the words under it one block in their middle, the
-   words as far under it as the USB screen's are under its sign's place */
+   hairline the large battery, Charging's or Charged's, centred in the rows
+   there, or with the words under it as one block, the words as far under it
+   as the USB screen's are under its sign's place */
 static void charge_draw_neo(struct screen *screen)
 {
     const enum glass_sign sign = charge_charging ? GLASS_CHARGING : GLASS_CHARGED;
@@ -2838,7 +2769,7 @@ static void charge_draw_modern(struct screen *screen)
     screen->set_foreground(modern_rule_colour(dark));
     screen->hline(0, LCD_WIDTH - 1, MODERN_USB_STATUS);
     /* the state in the bar's middle, where the name is; the battery and the
-       words a block as the sign and its words are (modern_usb_draw()) */
+       words are a block as the sign and its words are (modern_usb_draw()) */
     screen->set_drawmode(DRMODE_FG);
     screen->set_foreground(ui_colour(UI_COLOUR_TEXT));
     screen->setfont(modern_usb_font);
@@ -2936,10 +2867,9 @@ static bool charge_display_lit(void)
     return is_backlight_on(false);
 }
 
-/* The screen again where its look has changed: any theme's whole on a
-   change of charging held, Classic's whole too on a change of the disk's
-   safe level; else the battery's next step, its new level read at each
-   start */
+/* Draws the screen again where its look changed: any theme's whole on a held
+   change of charging, Classic's whole too on a change of the disk's safe
+   level; else the battery's next step, its new level read at each start */
 static void charge_update(struct viewport *parent)
 {
     if (charge_state_held()
@@ -3014,24 +2944,23 @@ static void charge_draw(struct viewport *parent)
     screen->set_viewport(last_vp);
 }
 
-/* The charging screen's viewports, from its opening to its closing */
+/* the charging screen's viewports, from its opening to its closing */
 static struct viewport charge_parent[NB_SCREENS];
 
-/* The charging screen's, and Classic (7G)'s after an eject: the theme off
+/* The charging screen's, and Classic's after an eject: the theme is off
    until charge_screen_close() */
 static void charge_screen_begin(void)
 {
     struct viewport *parent = charge_parent;
-    /* a slide's held display would hide the screen's first frame; dropped,
-       not cancelled, so the slide's own end isn't shown for an instant */
+    /* A slide's held display would hide the screen's first frame; dropped,
+       not cancelled, so that the slide's own end isn't shown for an instant */
     transition_drop();
 #if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
     cover_palette_leave();
 #endif
-    /* the status line not drawn for it, the theme going off: after a
-       session it went into the framebuffer over the screen still shown,
-       USB's or this one drawn ahead (usb_screen_draw_next()), and a panel
-       woken before this screen was drawn showed it */
+    /* The status line is not drawn as the theme goes off: after a session it
+       would go into the framebuffer over the screen still shown, and a panel
+       woken before this screen is drawn would show it */
     push_activity_without_refresh(ACTIVITY_USBSCREEN);
     FOR_NB_SCREENS(i)
     {
@@ -3043,7 +2972,7 @@ static void charge_screen_begin(void)
     ipod_usb_prepare();
 }
 
-/* Classic (7G)'s after an eject, its bar empty, drawn and then lit */
+/* Classic's after an eject, its bar empty, drawn and then lit */
 static void eject_screen_open(void)
 {
     charge_screen_begin();
@@ -3055,8 +2984,8 @@ static void eject_screen_open(void)
         screens[i].backlight_on();
 }
 
-/* Classic's bar's states, which change while it shows; Classic (5G)'s in
-   the UI's font, its skin's */
+/* Classic's bar's states, which change while it shows; Classic (5G)'s in the
+   UI's font, its skin's */
 static void charge_cache_letters(void)
 {
     if (theme_usb_look())
@@ -3066,9 +2995,9 @@ static void charge_cache_letters(void)
     ipod_usb_cache_letters(str(LANG_CHARGE_SCREEN_CHARGED), font);
 }
 
-/* The charging screen, with the words given or none (-1), drawn and then
-   lit: a Video's panel asleep wakes onto what is drawn. The theme stays off
-   until charge_screen_close() */
+/* Opens the charging screen with the words given or none (-1), drawn and then
+   lit, as a Video's panel asleep wakes onto what is drawn. The theme stays
+   off until charge_screen_close() */
 static void charge_screen_open(int words)
 {
     struct viewport *parent = charge_parent;
@@ -3094,16 +3023,15 @@ static void charge_screen_open(int words)
         screens[i].backlight_on();
 }
 
-/* The screen that follows an eject the cable still in, as it opens
-   (usb_charge_after_session_open()): Classic (7G)'s "OK to Disconnect" with
-   its bar empty, in another theme the charging screen without words. Drawn
-   where USB's screen was, the theme still off for it, and the display
-   updated. Which screens are up, which sign screen is (sign_library,
-   sign_ejected), the eject bar's progress and the charging screen's words
-   are left as they are. What a draw keeps of what it drew, a sign's bar
-   and count places, the arrows' step, the battery's state shown, is this
-   frame's: the screen opening next draws it again the same, and any
-   other sets its own as it is shown */
+/* Draws the screen that follows an eject with the cable still in, as it
+   opens (usb_charge_after_session_open()): Classic's "OK to Disconnect" with
+   its bar empty, in another theme the charging screen without words, where
+   USB's screen was, the theme still off, and the display updated. Which
+   screens are up, the sign screen's kind (sign_library, sign_ejected), the
+   eject bar's progress and the charging words are left as they are; what a
+   draw keeps of what it drew (a sign's bar and count places, the arrows'
+   step, the battery's state shown) is this frame's: the screen opening next
+   draws it again the same, and any other sets its own as it is shown */
 static void usb_screen_draw_next(void)
 {
     ipod_usb_prepare();
@@ -3118,8 +3046,8 @@ static void usb_screen_draw_next(void)
     }
     else
     {
-        /* the charging screen's whole screen, as charge_screen_begin()
-           sets it up, the theme off */
+        /* the charging screen's whole screen, as charge_screen_begin() sets it
+           up, the theme off */
         struct viewport parent;
         viewport_set_defaults(&parent, SCREEN_MAIN);
         const int words = charge_words;
@@ -3147,7 +3075,7 @@ static void charge_screen_loop(void)
         }
         if (IS_SYSEVENT(button))
             default_event_handler(button);
-        /* a press, not the release of one before nor a turn of the wheel */
+        /* a press, not the release of an earlier one nor a turn of the wheel */
         else if (button != BUTTON_NONE
                  && !(button & (BUTTON_REL | BUTTON_REPEAT))
 #ifdef BUTTON_SCROLL_FWD
@@ -3160,7 +3088,7 @@ static void charge_screen_loop(void)
     charge_screen_release();
 }
 
-/* a button's release and repeats aren't the menu's. A connection with the
+/* A button's release and repeats are not the menu's. A connection with the
    button still held, which is Sync's, is answered at once: the USB thread
    waits for this thread's acknowledgement */
 static void charge_screen_release(void)
@@ -3206,9 +3134,9 @@ static const char *charge_question_name(int item, void *data, char *buffer,
 
 enum { ANSWER_NONE, ANSWER_SYNC, ANSWER_CHARGE, ANSWER_USB };
 
-/* Ask Every Time's question, as a stock iPod asks one (its confirmation
-   lists): a list in the theme, Sync first and selected, as drawn. Menu is no
-   answer, which charges; the cable out, or the host gone, none at all */
+/* Ask Every Time's question, as a stock iPod's confirmation lists: a list in
+   the theme with Sync first and selected. Menu is no answer, which charges;
+   the cable out, or the host gone, is none at all */
 static int charge_question(unsigned int seq)
 {
     struct gui_synclist lists;
@@ -3227,12 +3155,10 @@ static int charge_question(unsigned int seq)
         screens[i].backlight_on();
     }
 #if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
-    /* over a page that had the status line in its colours (History's
-       Highlights): the theme was on already, so enabling it cleared nothing
-       outside the lists' viewport, and the page's colours would stay there
-       round the status line's viewports (Dieter's gaps between them, Neo's
-       row under the lists); all of that cleared and the status line drawn
-       again whole, as the page's own way out does */
+    /* Over a page that had the status line in its colours (History's
+       Highlights) the theme was on already, so enabling it cleared nothing
+       outside the lists' viewport: all of that is cleared and the status
+       line drawn again whole, as the page's own way out does */
     if (tinted)
         viewportmanager_theme_changed(THEME_STATUSBAR);
 #endif
@@ -3264,7 +3190,7 @@ static int charge_question(unsigned int seq)
     }
     action_wait_for_release();
     pop_current_activity();
-    /* the screen after it, the main menu, drawn whole anyway */
+    /* the main menu after it is drawn whole anyway */
     menu_set_wide_later(was_wide);
     menu_set_home(was_home);
     FOR_NB_SCREENS(i)
@@ -3272,8 +3198,8 @@ static int charge_question(unsigned int seq)
     return answer;
 }
 
-/* After Sync: "Do not disconnect." at once, as the iPod shows itself to the
-   computer again with its disk (usb_offer_disk()), until that session begins
+/* After Sync, "Do not disconnect." shows at once as the iPod offers its disk
+   to the computer again (usb_offer_disk()), until that session begins
    (default_event_handler()), 10 s pass or the cable comes out */
 static void charge_wait_for_disk(void)
 {
@@ -3331,9 +3257,9 @@ long usb_charge_screen(void)
     return SYS_USB_CONNECTED;
 }
 
-/* Classic (7G)'s eject screen as the work after USB ends: its bar full,
-   drawn whole, as another screen may have come over it, for a moment; then
-   the main menu, as a stock iPod classic's */
+/* Classic's eject screen as the work after USB ends: its bar full, drawn
+   whole for a moment, as another screen may have come over it; then the
+   main menu, as a stock iPod classic's */
 static void eject_screen_end(void)
 {
     eject_shown = 100;
@@ -3363,8 +3289,8 @@ bool usb_charge_after_session_open(int *was)
     if (!ipod_usb_handed_back)
         return false;
     ipod_usb_handed_back = false;
-    /* the cable still in: the disk was given back, the host never had it
-       again. A new connection's screen, the cable out and in meanwhile,
+    /* The cable is still in: the disk was given back and the host never had
+       it again. A new connection's screen (the cable out and in meanwhile)
        waits for this one to end */
     if (!usb_inserted())
         return false;
@@ -3380,8 +3306,8 @@ bool usb_charge_after_session_open(int *was)
 void usb_charge_after_session(bool wait, int was)
 {
     /* the cable pulled meanwhile, as during a long Updating Library: on at
-       once to the screen next, never the charging screen again for the
-       instant before the loop would see the cable gone */
+       once to the next screen, without the charging screen for the instant
+       before the loop sees the cable gone */
     if (wait && usb_inserted() && !usb_job_due)
     {
         if (eject_up)
@@ -3396,8 +3322,8 @@ void usb_charge_after_session(bool wait, int was)
     }
     charge_screen_close();
     sign_ejected = false;
-    /* as before this session's screen: one within it, as a session come
-       during its loop, restores its own, never the outer one's */
+    /* the screens as before this session's: one within it (a session during
+       its loop) restores its own, never the outer one's */
     charge_up = was & USB_SCREEN_WAS_CHARGE;
     eject_up = was & USB_SCREEN_WAS_EJECT;
 }

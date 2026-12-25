@@ -2665,7 +2665,7 @@ static int bubbles(struct game_context* bb) {
 * plugin entry point.
 ******************************************************************************/
 enum plugin_status plugin_start(const void* parameter) {
-    extras_lang_init(); /* its words: the language files' Extras section */
+    extras_lang_init();
     static struct game_context bb;
     bool exit = false;
     enum plugin_status ret = PLUGIN_OK;

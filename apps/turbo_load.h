@@ -15,12 +15,11 @@
  * KIND, either express or implied.
  *
  ****************************************************************************/
-/* The load of Settings > Overclock's check (overclock.c), Debug > Turbo
- * stress's of stage A. Memory tests that go a piece at a time, each keeping
- * its place, so that a slice of the clock above 80 MHz can end between two
- * pieces and the next slice go on from there. Plain C over the memory it
- * is given, with no hardware of its own: the same file builds on the host
- * for its test. */
+/* The load of Settings > Overclock's check (overclock.c): memory tests that
+ * go a piece at a time, each keeping its place, so that a slice of the clock
+ * above 80 MHz can end between two pieces and the next slice go on from
+ * there. Plain C over the memory it is given, with no hardware of its own:
+ * the same file builds on the host for its test. */
 #ifndef TURBO_LOAD_H
 #define TURBO_LOAD_H
 
@@ -63,9 +62,9 @@ struct tl_error
 void tl_error_set(struct tl_error *e, uint32_t test, uint32_t core,
                   uint32_t addr, uint32_t want, uint32_t got, uint32_t detail);
 
-/* The platform's: commit the running core's dirty lines to memory and drop
+/* The platform's: commits the running core's dirty lines to memory and drops
    all its lines (commit_discard_dcache() there, nothing on the host), as an
-   area changes between cached and uncached access */
+   area changes between cached and uncached access. */
 void tl_cache_commit_discard(void);
 
 /* CRC-32 (zlib's), a word at a time over little-endian words */
@@ -182,9 +181,9 @@ struct tl_ping
 };
 void tl_ping_init(struct tl_ping *p, struct tl_box *to_cop,
                   struct tl_box *to_cpu);
-/* the CPU's turn: posts, or takes the answer; TL_FAIL at a bad word */
+/* The CPU's turn: posts, or takes the answer; TL_FAIL at a bad word. */
 int tl_ping_cpu(struct tl_ping *p, struct tl_error *e);
-/* the COP's: answers a round posted */
+/* The COP's turn: answers a round posted. */
 int tl_ping_cop(struct tl_ping *p, struct tl_error *e);
 
 /* One core's load: its tests take turns a piece at a time, a piece about
@@ -213,7 +212,7 @@ struct tl_load
     uint32_t passes[TL_SLOTS];
     uint32_t pieces;
 };
-/* the next test's piece, and the ping's turn: false at an error, *e set */
+/* Runs the next test's piece and the ping's turn; false at an error, *e set. */
 bool tl_piece(struct tl_load *l, struct tl_error *e);
 
 /* The slice's timing (overclock.c), here for the host's model of it.
@@ -240,17 +239,19 @@ static inline uint32_t tl_load_us(uint32_t leave_most, uint32_t stop_most)
     return TL_SPAN_US - TL_PIECE_US - back;
 }
 
-/* the PLL's word for 4 x m MHz: (24 MHz x m / 3) / 2, as 80 MHz is
-   0x8a121403 with m 20 (system-pp502x.c) */
+/* The PLL's word for 4 x m MHz: (24 MHz x m / 3) / 2, as 80 MHz is
+   0x8a121403 with m 20 (system-pp502x.c). */
 static inline uint32_t tl_pll_word(uint32_t mhz)
 {
     return 0x8a120003u | ((mhz / 4) << 8);
 }
 
-/* DEV_TIMING1 for a step: Apple's 90 ns rule (report.md §2), n = f x 90 ns
-   rounded down, plus one (24 MHz 3, 80 8, 96 9, 100 10, as Apple's), in
-   both bytes as 0x0303 and 0x0808; never less than the study's 0x0a0a,
-   nor more than 15: 0x0a0a to 108 MHz, 0x0b0b at 116, 0x0c0c at 124 */
+/* DEV_TIMING1 for a step by Apple's 90 ns rule (the iPod photo's firmware
+   1.2.1, at 0x147aa4): n = f x 90 ns rounded down, plus one (24 MHz 3, 80 8,
+   96 9, 100 10), in both bytes as 0x0303 and 0x0808. Never less than 0x0a0a,
+   a margin that only slows the static memory it times (likely the NOR flash,
+   which Rockbox hardly reads), nor more than 15: 0x0a0a to 108 MHz, 0x0b0b
+   at 116, 0x0c0c at 124. */
 static inline uint32_t tl_dev_timing(uint32_t mhz)
 {
     uint32_t n = mhz * 90 / 1000 + 1;
@@ -262,7 +263,7 @@ static inline uint32_t tl_dev_timing(uint32_t mhz)
 }
 
 /* How a check ended (overclock.c), here for the host's test of what each
-   end does */
+   end does. */
 enum tl_end
 {
     TL_END_NONE = 0,

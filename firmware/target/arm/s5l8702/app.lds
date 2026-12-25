@@ -89,14 +89,12 @@ SECTIONS
         _iend = .;
     } > IRAM
 
+    /* aligned to 8 bytes by the ARM ABI: else printf misreads 64-bit
+       arguments */
     .stack (NOLOAD) :
     {
        *(.stack)
-       stackbegin = .;
-       _stackbegin = .;
-       . += 0x2000;
-       stackend = .;
-       _stackend = .;
+       . = ALIGN(8);
        _irqstackbegin = .;
        . += 0x400;
        _irqstackend = .;
@@ -113,6 +111,25 @@ SECTIONS
         . = ALIGN(0x4);
        _end = .;
     } > DRAM
+
+    /* The main thread's stack, in DRAM, as IRAM hasn't room for its deepest
+       paths. After .bss, as ROLO copies a new image over the load span while it
+       runs on this stack. The 4 KB below are left empty, so that an overflow,
+       and the panic that finds it, don't write over .bss */
+    .mainstack (NOLOAD) :
+    {
+       . = ALIGN(CACHEALIGN_SIZE);
+       . += 0x1000;
+       stackbegin = .;
+       _stackbegin = .;
+       . += 0x4000;
+       stackend = .;
+       _stackend = .;
+    } > DRAM
+
+    ASSERT(((ABSOLUTE(stackbegin) | ABSOLUTE(stackend)
+             | ABSOLUTE(_irqstackend) | ABSOLUTE(_fiqstackend)) & 7) == 0,
+           "a stack isn't aligned to 8 bytes")
 
     .audiobuf (NOLOAD) :
     {

@@ -23,10 +23,10 @@
 
 #include "cover_noise.h"
 
-/* the pixel's brightness, each channel in 6 bits' scale: 0 to 187 */
+/* The pixel's brightness, each channel in 6 bits' scale: 0 to 187. */
 #define LUMA(v) ((int)((v) >> 11) * 2 + (int)(((v) >> 5) & 0x3f) \
                  + (int)((v) & 0x1f) * 2)
-/* the pixel's colour without its brightness, each in 6 bits' scale */
+/* The pixel's colour without its brightness, each in 6 bits' scale. */
 #define C1(v) ((int)(((v) >> 10) & 0x3e) - (int)(((v) >> 5) & 0x3f))
 #define C2(v) ((int)(((v) & 0x1f) << 1) - (int)(((v) >> 5) & 0x3f))
 
@@ -35,6 +35,12 @@ static inline unsigned absdiff(int a, int b)
     return a > b ? a - b : b - a;
 }
 
+/* A picture keeps its colour (C1, C2) smooth from a pixel to the next, even
+   a grainy or striped one, whose grain is of brightness. Rows 0 and 2 of
+   each band, as a file's clusters lie across a frame, are sampled with the
+   pixel after and the one below; a band scores the lower mean, as fine
+   stripes change one way only, and the picture its highest band, so a part
+   overwritten from 4 KB (10 rows at 200 px) up is told. */
 int cover_noise_score(const uint16_t *pixels, int width, int height,
                       int xstride, int ystride, int stop)
 {
@@ -81,7 +87,7 @@ int cover_noise_records(const uint16_t *pixels, int width, int height,
     for (int y = 0; y < height; y++)
     {
         const uint16_t *p = pixels + y * pitch;
-        /* the tag, its two letters and its length's two halves */
+        /* The tag, its two letters and its length's two halves. */
         for (int x = 0; x + 3 < width; x++)
         {
             if (p[x] != TAG_MH)
@@ -131,8 +137,8 @@ int cover_noise_stride(const uint16_t *pixels, int count, int width,
     }
     if (!n)
         return 0;
-    /* the least, at half a step of luma at least: a frame flat at a lag
-       isn't taken for another's pixels for that alone */
+    /* The least, at half a step of luma at least: a frame flat at a lag
+       isn't taken for another's pixels for that alone. */
     uint32_t best = sum[0];
     for (int k = 1; k < nlags; k++)
     {
@@ -142,7 +148,7 @@ int cover_noise_stride(const uint16_t *pixels, int count, int width,
     if (best < (n + 1) / 2)
         best = (n + 1) / 2;
     *own = (int)(sum_own / n);
-    /* under 2^32: 187 a pixel, a frame's 7,200 looked at at most (240x240) */
+    /* Under 2^32: 187 a pixel, a frame's 7,200 looked at at most (240x240). */
     return (int)(sum_own * 100 / best);
 }
 

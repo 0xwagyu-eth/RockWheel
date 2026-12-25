@@ -115,6 +115,14 @@ void mixer_channel_stop(enum pcm_mixer_channel channel);
 /* Switch playback sink */
 bool mixer_switch_sink(enum pcm_sink_ids sink);
 
+/* Returns the rate sink is to run at, called before a switch on the thread that
+   switches (SYS_EVENT_PCM_SINK_CHANGED, events.h). Without a callback the rate
+   is kept. At another rate the PCM goes on after the switch unless *remake,
+   false at the call, is set: then it stops until the audio is made again. */
+typedef unsigned int (*mixer_sink_rate_cb)(enum pcm_sink_ids sink,
+                                           bool *remake);
+void mixer_set_sink_rate_cb(mixer_sink_rate_cb cb);
+
 /* Set channel's amplitude factor */
 void mixer_channel_set_amplitude(enum pcm_mixer_channel channel,
                                  unsigned int amplitude);

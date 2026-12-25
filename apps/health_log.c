@@ -37,7 +37,7 @@
 
 #if (CONFIG_STORAGE & STORAGE_ATA) && (CONFIG_PLATFORM & PLATFORM_NATIVE)
 #include "ata.h"
-/* firmware/drivers/ata.c is built, or the classic's storage_ata-6g.c */
+/* firmware/drivers/ata.c is built, or the iPod classic's storage_ata-6g.c */
 #define HAVE_ATA_COUNTERS
 #endif
 
@@ -88,6 +88,11 @@
 #define HEALTH_FILE_MAX (64 * 1024) /* set aside as the old one from this size */
 #define NOTE_MAX        256
 #define FAT_LINE_MAX    304 /* fat_line()'s two parts, each number its widest */
+#ifdef USB_LOGS_PLUGS
+#define CHARGE_LINE_MAX (2 * NOTE_MAX)
+#else
+#define CHARGE_LINE_MAX NOTE_MAX
+#endif
 
 static char notes[4096];
 static int notes_len;
@@ -115,14 +120,13 @@ void health_note(const char *fmt, ...)
         notes_lost++;
 }
 
-/* The songs named since the last flush (health_note_song()), their lines'
-   bytes, of the notes' 4 KB, and their paths' hashes: the rest of what a
-   session notes keeps its room, and a song that fails again isn't named
-   again. Those past either limit, or whose line the notes have no room left
-   for, are counted, each time, since no hash of theirs is kept; the flush
-   says how many failed plays on a line of its own, which takes no room
-   among the notes. A path's last SONG_PATH_SHOWN bytes at most, so that
-   its file's name shows. */
+/* Songs named since the last flush (health_note_song()): their count, their
+   lines' bytes of the notes' 4 KB and their paths' hashes, so that the rest
+   of a session's notes keeps its room and a song failing again isn't named
+   again. Songs past either limit, or with no room left for their line, are
+   counted each time, as no hash of theirs is kept; the flush gives that
+   count on a line of its own, outside the notes. A path shows its last
+   SONG_PATH_SHOWN bytes at most, so that its file's name shows. */
 #define SONGS_NAMED_MAX   8
 #define SONGS_NAMED_BYTES 640
 #define SONG_PATH_SHOWN   96
@@ -141,8 +145,8 @@ static uint32_t song_hash(const char *path)
 
 bool health_note_song(const char *path, const char *fmt, ...)
 {
-    /* a song named already: true, as for one named now; 0, for no path,
-       is never compared */
+    /* True for a song named already, as for one named now; hash 0, for no
+       path, is never compared. */
     const uint32_t hash = path && path[0] ? song_hash(path) : 0;
     for (int i = 0; hash && i < songs_named; i++)
     {
@@ -166,7 +170,7 @@ bool health_note_song(const char *path, const char *fmt, ...)
     const size_t plen = strlen(shown);
     if (plen > SONG_PATH_SHOWN)
     {
-        /* from a '/' among its last bytes, or from a character's first */
+        /* From a '/' among its last bytes, or from a character's first byte. */
         shown += plen - SONG_PATH_SHOWN;
         const char *slash = strchr(shown, '/');
         if (slash)
@@ -195,7 +199,7 @@ bool health_note_song(const char *path, const char *fmt, ...)
 }
 
 #ifdef HAVE_ATA_COUNTERS
-/* " -5:2 -7:9" for the codes from -first on that were counted */
+/* Writes " -5:2 -7:9" for the codes from -first on that were counted. */
 static void by_code(char *buf, size_t size, const unsigned int *count,
                     int codes, int first, unsigned int *sum)
 {
@@ -233,23 +237,29 @@ static int ata_line(char *line, size_t size)
             &retries);
     const long rd = c->longest[0], wr = c->longest[1];
     ata_seen.events = failures + retries + c->bsy_timeouts + c->rdy_timeouts
-                      + c->drq_waits;
+                      + c->drq_waits + c->wakes_again;
     ata_seen.longest[0] = rd;
     ata_seen.longest[1] = wr;
     if (ata_seen.events == ata_noted.events
         && (rd < HZ || rd <= ata_noted.longest[0])
         && (wr < HZ || wr <= ata_noted.longest[1]))
         return 0;
-    char waited[32] = ""; /* said only when it happened */
+    char waited[32] = "", woken[80] = ""; /* said only when they happened */
     if (c->drq_waits)
         snprintf(waited, sizeof(waited), "; waited for DRQ %u", c->drq_waits);
+    if (c->wakes_again)
+        snprintf(woken, sizeof(woken), "; wakes tried again %u, the last from"
+                 " %s at %d, then %d", c->wakes_again,
+                 c->wake_from_off ? "off" : "sleep", c->wake_steps[0],
+                 c->wake_steps[1]);
     int len = snprintf(line, size, "%ld ata: failed %u%s; errors"
                 " retried %u%s;"
                 " timeouts intrq %u bsy %u rdy %u; longest read %ld.%02ld s,"
-                " write %ld.%02ld s%s\n", current_tick / HZ, failures, failed,
+                " write %ld.%02ld s%s%s\n", current_tick / HZ, failures, failed,
                 retries, retried, c->retried[3],
                 c->bsy_timeouts, c->rdy_timeouts, rd / HZ,
-                rd % HZ * 100 / HZ, wr / HZ, wr % HZ * 100 / HZ, waited);
+                rd % HZ * 100 / HZ, wr / HZ, wr % HZ * 100 / HZ, waited,
+                woken);
     if (len >= (int)size) /* cut: it still ends its line */
     {
         len = size - 1;
@@ -281,6 +291,41 @@ static inline void ata_line_written(void)
    off, never while it has the disk. Its length, 0 for none. */
 static unsigned int usb_noted, usb_seen;
 
+#if CONFIG_USBOTG == USBOTG_ARC
+/* the connection's line (struct usb_drv_connection) */
+static int usb_port_line(char *line, size_t size,
+                         const struct usb_drv_counters *c)
+{
+    const struct usb_drv_connection *l = &c->last;
+    char silent[112] = "";
+    if (c->silences)
+        snprintf(silent, sizeof(silent), "; silent amid a command %u, the last"
+                 " at port %08lx, primed %lx, ready %lx", c->silences,
+                 c->silent_portsc, c->silent_prime, c->silent_status);
+    return snprintf(line, size, "%ld usb port: the last connection: resets %u,"
+                    " SETUPs %u, addresses %u, suspends %u, port %08lx;"
+                    " connections with no address %u%s\n", current_tick / HZ,
+                    l->resets, l->setups, l->addresses, l->suspends, l->portsc,
+                    c->unaddressed, silent);
+}
+
+/* the line of the first wait given up (struct usb_drv_stuck) */
+static int usb_stuck_line(char *line, size_t size,
+                          const struct usb_drv_stuck *s)
+{
+    if (!s->registers)
+        return snprintf(line, size, "%ld usb stuck: %s, at %ld\n",
+                        current_tick / HZ, s->wait, s->tick / HZ);
+    return snprintf(line, size, "%ld usb stuck: %s, at %ld, %ld ms after the"
+                    " last transfer; status %lx, port %08lx, primed %lx,"
+                    " flushing %lx, ready %lx, complete %lx; pipe %d, dTD %d,"
+                    " token %08lx, buffer %08lx\n", current_tick / HZ,
+                    s->wait, s->tick / HZ, s->idle * (1000 / HZ), s->status,
+                    s->portsc, s->prime, s->flush, s->ready, s->complete,
+                    s->pipe, s->td, s->token, s->buffer);
+}
+#endif
+
 static int usb_line(char *line, size_t size)
 {
     const struct usb_drv_counters *c = usb_drv_get_counters();
@@ -307,7 +352,8 @@ static int usb_line(char *line, size_t size)
 #if CONFIG_USBOTG == USBOTG_ARC
     usb_seen = c->resets + c->error_ints + c->halted + c->buffer_errors
                + c->xact_errors + c->prime_failed + untold + bot_resets
-               + with_request + c->waits_given_up;
+               + with_request + c->waits_given_up + c->unaddressed
+               + c->silences;
     if (usb_seen == usb_noted)
         return 0;
     int len = snprintf(line, size, "%ld usb: resets in use %u; error"
@@ -316,8 +362,17 @@ static int usb_line(char *line, size_t size)
                 c->error_ints, c->halted, c->buffer_errors, c->xact_errors,
                 c->prime_failed);
 #else
+    unsigned int waits_over = 0;
+    for (int i = 0; i < USB_DW_WAITS; i++)
+        waits_over += c->waits_over[i];
     usb_seen = c->resets + c->ahb_errors + c->timeouts + untold + bot_resets
-               + with_request;
+               + with_request + waits_over + c->hw_refused;
+#ifdef USB_DW_SUSPEND
+    usb_seen += c->suspends;
+#endif
+#ifdef USB_DW_FIFOS_FROM_HW
+    usb_seen += c->fifos[0] != 0; /* once: what the controller told */
+#endif
     if (usb_seen == usb_noted)
         return 0;
     int len = snprintf(line, size, "%ld usb: resets in use %u; AHB errors"
@@ -334,15 +389,43 @@ static int usb_line(char *line, size_t size)
         len += snprintf(line + len, size - len, "; connections ended with"
                         " a disk write failure untold %u", untold);
 #if CONFIG_USBOTG == USBOTG_ARC
-    /* the controller's waits given up and the block reset's PHY wait (at
-       boot and unplug); at the controller's, it was left off the bus until
-       the next connection */
+    /* waits for the controller or its PHY given up; at one for the
+       controller, it left the bus */
     if (c->waits_given_up && len < (int)size)
         len += snprintf(line + len, size - len, "; controller waits given"
                         " up %u", c->waits_given_up);
+#else
+    if (waits_over && len < (int)size)
+    {
+        const unsigned int *w = c->waits_over;
+        len += snprintf(line + len, size - len, "; waits over: reset %u,"
+                        " DMA %u, FIFO %u, disable %u, OUT NAK %u, IN NAK %u",
+                        w[USB_DW_WAIT_RESET], w[USB_DW_WAIT_AHB],
+                        w[USB_DW_WAIT_FIFO], w[USB_DW_WAIT_DISABLE],
+                        w[USB_DW_WAIT_OUT_NAK], w[USB_DW_WAIT_IN_NAK]);
+    }
+    if (c->hw_refused && len < (int)size)
+        len += snprintf(line + len, size - len, "; controller refused %u",
+                        c->hw_refused);
+#ifdef USB_DW_SUSPEND
+    if (c->suspends && len < (int)size)
+        len += snprintf(line + len, size - len, "; computer asleep %u",
+                        c->suspends);
+#endif
+#ifdef USB_DW_FIFOS_FROM_HW
+    for (int i = 0; i < USB_DW_FIFOS && c->fifos[i] && len < (int)size; i++)
+        len += snprintf(line + len, size - len, i ? " %u" : "; FIFOs %u",
+                        c->fifos[i]);
+#endif
 #endif
     if (len < (int)size)
         len += snprintf(line + len, size - len, "\n");
+#if CONFIG_USBOTG == USBOTG_ARC
+    if (len < (int)size)
+        len += usb_port_line(line + len, size - len, c);
+    if (c->stuck.wait && len < (int)size)
+        len += usb_stuck_line(line + len, size - len, &c->stuck);
+#endif
     if (len >= (int)size) /* cut: it still ends its line */
     {
         len = size - 1;
@@ -492,7 +575,7 @@ void health_step_time(const char *name, unsigned long since)
             step_times[i].name = name;
         if (step_times[i].name != name)
             continue;
-        /* the total in 32 bits: no more once it would wrap */
+        /* The total is 32 bits: it stops growing once it would wrap. */
         if (step_times[i].total + us < step_times[i].total)
             return;
         if (!step_times[i].count || us < step_times[i].least)
@@ -504,7 +587,7 @@ void health_step_time(const char *name, unsigned long since)
     }
 }
 
-/* their lines in the notes, and counted from none again */
+/* Notes their lines and counts again from none. */
 static void step_times_note(void)
 {
     for (int i = 0; i < HEALTH_STEP_KINDS && step_times[i].name; i++)
@@ -674,26 +757,50 @@ static inline int memory_line(char *line, size_t size)
 #endif /* HAVE_FILE_LINES */
 
 #ifdef HAVE_LCD_PANEL_INFO
-/* The iPod Photo's panel as the boot found it, on the first flush's line, as
-   the memory's: which type a report of its screen is about
-   (lcd_get_panel_info()). Its length, 0 for none. */
-static bool panel_noted;
+/* The iPod Photo's line, once a boot and again after more whole-screen writes:
+   its panel, the bus as the boot found it, how long such writes took, the
+   panel's refresh and the updates timed by it (lcd-color_nano.c). Returns its
+   length, 0 for none. */
+static unsigned long panel_noted = -1UL, panel_seen; /* the writes' count */
 
 static int panel_line(char *line, size_t size)
 {
-    if (panel_noted)
-        return 0;
+    static const char *const clocks[] = { "80 MHz", "30 MHz" };
     struct lcd_panel_info p;
     lcd_get_panel_info(&p);
-    const int n = snprintf(line, size, "%ld lcd: panel type %d on hardware"
-                           " revision 0x%lx\n",
-                           current_tick / HZ, p.type, p.hw_revision);
-    return MIN(n, (int)size - 1);
+    panel_seen = p.whole[0].count + p.whole[1].count;
+    if (panel_seen == panel_noted)
+        return 0;
+
+    int len = snprintf(line, size, "%ld lcd: panel type %d on hardware"
+                       " revision 0x%lx; its bus at boot 0x%08lx 0x%08lx,"
+                       " clock 0x%08lx; whole screens since boot:",
+                       current_tick / HZ, p.type, p.hw_revision, p.bus_timing,
+                       p.bus_config, p.bus_clock);
+    for (int i = 0; i < 2 && len < (int)size; i++)
+        len += snprintf(line + len, size - len, " %lu at %s in %lu us on"
+                        " average, %lu at most;", p.whole[i].count, clocks[i],
+                        p.whole[i].average_us, p.whole[i].longest_us);
+    if (len < (int)size)
+        len += snprintf(line + len, size - len, " %s %lu us by GPIO A0, high"
+                        " for %lu us of it; updates %s: %lu at once, %lu"
+                        " after a wait, %lu us at most, %lu without it\n",
+                        p.refresh_steady ? "a refresh each"
+                                         : "no steady refresh, the last",
+                        p.refresh_us, p.refresh_high_us,
+                        p.type & 1 ? "at its pace" : "by it", p.in_time,
+                        p.waited, p.longest_wait_us, p.untimed);
+    if (len >= (int)size) /* cut: it still ends its line */
+    {
+        len = size - 1;
+        line[len - 1] = '\n';
+    }
+    return len;
 }
 #endif
 
 #ifdef HAVE_LCD_TE_SYNC
-/* The classic's updates timed by its panel's TE line since boot
+/* The iPod classic's updates timed by its panel's TE line since boot
    (lcd_get_te_counters()), when there are more since the last line: whether
    the line's rise came and the starts kept their time. Its length, 0 for
    none. */
@@ -724,42 +831,68 @@ static int te_line(char *line, size_t size)
 #endif
 
 #ifdef HAVE_DIRCACHE
-/* The dircache once it is built, and again after another build or when
-   more entries found no room: those it goes without, which are then found
-   on the disk. Its length, 0 for none. */
+/* The dircache's line, after each build and when more entries found no room:
+   how many it goes without now and since boot. On a line after it, a folder
+   its build couldn't read to its end, even once the cache is emptied, as by a
+   USB session. Returns their length, 0 for none. */
 static struct
 {
+    bool written;
     long build_ticks;
     unsigned int full;
-    bool written;
+    long cut;                   /* when its last folder's scan ended early */
 } dircache_noted, dircache_seen;
 
-static int dircache_line(char *line, size_t size)
+static int dircache_cut_line(char *line, size_t size)
+{
+    const struct dircache_cut *cut = dircache_get_cut();
+    if (!cut->count || cut->tick == dircache_noted.cut)
+        return 0;
+    dircache_seen.cut = cut->tick;
+    char error[24];
+    snprintf(error, sizeof(error), "error %d", cut->error);
+    return snprintf(line, size, "%ld dircache: %u folders not read to their"
+                    " end, read from the disk instead; the last at entry %u,"
+                    " %s%s: %s\n", cut->tick / HZ, cut->count, cut->entry,
+                    cut->error == FAT_DIR_TOO_LONG ? "more than FAT allows"
+                    : cut->error == FAT_DIR_GOES_ROUND ? "its clusters go round"
+                    : error, cut->stopped ? ", the scan stopped there" : "",
+                    cut->path);
+}
+
+static int dircache_built_line(char *line, size_t size)
 {
     struct dircache_info info;
     dircache_get_info(&info);
     if (info.status != DIRCACHE_READY)
         return 0;
+    dircache_seen.written = true;
     dircache_seen.build_ticks = info.build_ticks;
-    dircache_seen.full = info.full_count;
+    dircache_seen.full = info.full_total;
     if (dircache_noted.written
         && dircache_seen.build_ticks == dircache_noted.build_ticks
         && dircache_seen.full == dircache_noted.full)
         return 0;
     return snprintf(line, size, "%ld dircache: %u entries, %lu KB used of"
                     " %lu (at most %lu), built in %ld.%ld s; entries"
-                    " without room %u\n", current_tick / HZ,
+                    " without room %u, %u since start\n",
+                    current_tick / HZ,
                     info.entry_count, (unsigned long)(info.sizeused / 1024),
                     (unsigned long)(info.size / 1024),
                     (unsigned long)(info.size_limit / 1024),
                     info.build_ticks / HZ, info.build_ticks % HZ * 10 / HZ,
-                    info.full_count);
+                    info.full_count, info.full_total);
+}
+
+static int dircache_line(char *line, size_t size)
+{
+    const int len = dircache_built_line(line, size);
+    return len + dircache_cut_line(line + len, size - len);
 }
 
 static inline void dircache_line_written(void)
 {
     dircache_noted = dircache_seen;
-    dircache_noted.written = true;
 }
 #else
 static inline int dircache_line(char *line, size_t size)
@@ -920,7 +1053,8 @@ static void cpu_take(void)
     }
 }
 
-/* ", name 12.3 s" at len, as far as the line has room; its new length */
+/* Appends ", name 12.3 s" at len as far as the line has room; returns its
+   new length. */
 static int cpu_held_text(int len, const char *sep, const char *name,
                          uint64_t usec)
 {
@@ -1002,7 +1136,7 @@ static inline void cpu_line_written(void)
 #endif /* HAVE_CPU_TIME */
 
 #if CONFIG_CHARGING
-/* the charge in the battery lines' words; inputs: power_input_status()'s */
+/* The charge in the battery lines' words; inputs are power_input_status()'s. */
 static const char *charge_words(unsigned int inputs, bool charging)
 {
     if (!(inputs & POWER_INPUT_CHARGER))
@@ -1050,6 +1184,88 @@ static int battery_line(char *line, size_t size)
 #endif
     return n;
 }
+
+#ifdef HAVE_CHARGE_LOG
+#ifdef USB_LOGS_PLUGS
+/* Adds what a plug met and its data lines at line + len of size; returns the
+   new length. */
+static int plug_text(char *line, int len, size_t size, const char *name,
+                     const struct usb_plug *p)
+{
+    static const char *const met[] =
+        { "none", "adapter", "computer", "neither" };
+    if (len < (int)size)
+        len += snprintf(line + len, size - len, "; %s: %s, lines %d,"
+                        " levels %d and %d", name, met[p->met],
+                        p->lines.state, p->lines.first, p->lines.second);
+    return len;
+}
+#endif
+
+/* The charger's line, if there was power since the last one: how often it came
+   and went, how often the charge began, and stopped with the power there, and
+   their times. Like the battery's, never a flush of its own. Returns its
+   length, 0 for none. */
+static struct charge_log charge_noted, charge_seen;
+
+static int charge_line(char *line, size_t size)
+{
+    const struct charge_log *const n = &charge_noted, *const s = &charge_seen;
+    charge_seen = *powermgmt_charge_log();
+    if (s->came == n->came && s->went == n->went && s->powered == n->powered)
+        return 0;
+    int len = snprintf(line, size, "%ld charge: power came %u, went %u,"
+                       " there %lu s; charging began %u, stopped with the"
+                       " power there %u, %lu s in all", current_tick / HZ,
+                       s->came - n->came, s->went - n->went,
+                       (s->powered - n->powered) / HZ, s->began - n->began,
+                       s->stopped - n->stopped,
+                       (s->charging - n->charging) / HZ);
+#if defined(HAVE_USB_CHARGING_ENABLE) && defined(HAVE_USBSTACK)
+    if (len < (int)size)
+        len += snprintf(line + len, size - len, "; 500 mA allowed %lu s",
+                        (s->fast - n->fast) / HZ);
+#endif
+#ifdef USB_LOGS_PLUGS
+    /* since boot */
+    const struct usb_dips *const d = usb_power_dips();
+    if (len < (int)size)
+        len += snprintf(line + len, size - len, "; dips since start: under"
+                        " 0.2 s %u, 0.4 s %u, 2 s %u, at 500 mA %u",
+                        d->to_200ms, d->to_400ms, d->to_2s, d->fast);
+    /* the last plug is always that of the computer reading the log */
+    struct usb_plug last, alone;
+    usb_last_plugs(&last, &alone);
+    len = plug_text(line, len, size, "last plug", &last);
+    if (alone.met != USB_MET_NONE)
+    {
+        len = plug_text(line, len, size, "last without a computer", &alone);
+        if (len < (int)size)
+            len += snprintf(line + len, size - len, ", %ld s, dips %u",
+                            alone.ticks / HZ, alone.dips);
+    }
+#endif
+    if (len < (int)size)
+        len += snprintf(line + len, size - len, "\n");
+    return MIN(len, (int)size - 1);
+}
+
+static inline void charge_line_written(void)
+{
+    charge_noted = charge_seen;
+}
+#else
+static inline int charge_line(char *line, size_t size)
+{
+    (void)line;
+    (void)size;
+    return 0;
+}
+
+static inline void charge_line_written(void)
+{
+}
+#endif
 
 #ifdef HAVE_BATTERY_LEVEL_HOLD
 /* The level kept for the boot, on the first flush's lines once
@@ -1157,13 +1373,14 @@ _Static_assert(ARRAYLEN(sleep32_nexts) == SLEEP32_NEXT_KEPT + 1, "nexts");
 static struct sleep_log sleep_logs[SLEEP_LOG_KEPT + 1];
 
 #ifdef HAVE_SLEEP_32KHZ
-/* the sleep's time at 32 kHz, at line + len of size: its length after */
+/* Writes the sleep's time at 32 kHz at line + len, of size; returns the
+   length after. */
 static int sleep32_text(char *line, int len, size_t size,
                         const struct sleep_log *l)
 {
 #ifdef HAVE_LCD_PANEL_INFO
-    /* the photo's panel type, whose sequences switch it off and on again
-       (lcd-color_nano.c): which of them a sleep's report is about */
+    /* The iPod Photo's panel type, whose sequences switch it off and on again
+       (lcd-color_nano.c): which of them a sleep's report is about. */
     struct lcd_panel_info p;
     lcd_get_panel_info(&p);
     if (len < (int)size)
@@ -1267,10 +1484,11 @@ static int sleep_line(char *line, size_t size, const struct sleep_log *l)
     return len;
 }
 
-/* health_sleep_flush()'s: the sleep going on, just begun, not given */
+/* Set by health_sleep_flush(): the sleep just begun is left out of the
+   lines. */
 static bool sleep_flush;
 
-/* all of them into text, its length; 0 for none */
+/* Writes all of them into text; returns its length, 0 for none. */
 static int sleep_lines(char *text, size_t size)
 {
     const int n = powermgmt_sleep_log(sleep_logs, ARRAYLEN(sleep_logs),
@@ -1285,7 +1503,7 @@ static int sleep_lines(char *text, size_t size)
 #ifdef HAVE_SLEEP_LOG
 void health_sleep_flush(void)
 {
-    /* read before the flush's first wait, its writes */
+    /* Read before the flush's first wait, its writes. */
     sleep_flush = true;
     health_flush();
     sleep_flush = false;
@@ -1298,8 +1516,8 @@ void health_sleep_flush(void)
    marked in use or with a disk error, or FAT[1] couldn't be read. A car that
    only reads never ejects, and a clean FAT[1] says it's not in use: neither
    is noted. The boot sector's byte is shown but marks nothing: macOS
-   doesn't clear it, and on the test iPod it reads 0x01 after a clean eject
-   too. Only read: that byte as the mount read it, FAT[1] through the cache
+   doesn't clear it, and it was seen to read 0x01 after a clean eject too.
+   Only read: that byte as the mount read it, FAT[1] through the cache
    (fat_host_marks()). */
 static void usb_session_line(void)
 {
@@ -1344,6 +1562,19 @@ static const char *restart_name(const char *const *names, unsigned int count,
     return i < count && names[i] ? names[i] : "?";
 }
 
+#endif
+
+#ifdef ATA_DMA_RANGE
+void health_note_set_up(void)
+{
+#ifdef HAVE_ATA_COUNTERS
+    health_note("disk DMA set-up: bits 16-18 were %d, now %d",
+                ata_dma_range_at_boot(), ATA_DMA_RANGE);
+#endif
+}
+#endif
+
+#ifdef HAVE_RESTART_MARK
 /* Two lines, as one would pass NOTE_MAX: where the UI's path stopped, and
    the USB thread's with what else was seen */
 void health_note_restart(void)
@@ -1465,20 +1696,21 @@ void health_flush(void)
     step_times_note();
     /* the drive's line, the bus's, the FAT's, the kernel's and the clocks' go
        to the file itself, after the lines kept: they need no room among them */
-    char drive[NOTE_MAX], usb[NOTE_MAX], kernel[NOTE_MAX];
+    char drive[NOTE_MAX], kernel[NOTE_MAX];
+    static char usb[4 * NOTE_MAX]; /* room for every part of it shown */
     /* and the FAT's, the memory's, the panel's, the descriptors', the fonts',
        the dircache's and the tallies': static, as the stack has little to
        spare here */
     static char fat[FAT_LINE_MAX], memory[NOTE_MAX], files[NOTE_MAX],
-                fonts[NOTE_MAX], dc[NOTE_MAX], tally[NOTE_MAX], battery[192],
-                battery_boot[NOTE_MAX];
+                fonts[NOTE_MAX], dc[2 * NOTE_MAX], tally[NOTE_MAX], battery[192],
+                battery_boot[NOTE_MAX], charge[CHARGE_LINE_MAX];
     const int drive_len = ata_line(drive, sizeof(drive));
     const int usb_len = usb_line(usb, sizeof(usb));
     const int fat_len = fat_line(fat, sizeof(fat));
     const int kernel_len = kernel_line(kernel, sizeof(kernel));
     const int memory_len = memory_line(memory, sizeof(memory));
 #ifdef HAVE_LCD_PANEL_INFO
-    static char panel[64];
+    static char panel[480];
     const int panel_len = panel_line(panel, sizeof(panel));
 #else
     const char *panel = NULL;
@@ -1520,6 +1752,7 @@ void health_flush(void)
     const int battery_len = battery_line(battery, sizeof(battery));
     const int battery_boot_len = battery_boot_line(battery_boot,
                                                    sizeof(battery_boot));
+    const int charge_len = charge_line(charge, sizeof(charge));
 
     int fd = open(HEALTH_FILE, O_WRONLY | O_CREAT | O_APPEND, 0666);
     if (fd >= 0 && ffilesize(fd) >= HEALTH_FILE_MAX)
@@ -1566,6 +1799,7 @@ void health_flush(void)
             && (!battery_len || write(fd, battery, battery_len) == battery_len)
             && (!battery_boot_len
                 || write(fd, battery_boot, battery_boot_len) == battery_boot_len)
+            && (!charge_len || write(fd, charge, charge_len) == charge_len)
             && (!sleeps_len || write(fd, sleeps, sleeps_len) == sleeps_len)
             && (!drive_len || write(fd, drive, drive_len) == drive_len)
             && (!usb_len || write(fd, usb, usb_len) == usb_len)
@@ -1598,9 +1832,11 @@ void health_flush(void)
         memory_noted = true;
     if (battery_boot_len)
         battery_boot_noted = true;
+    if (charge_len)
+        charge_line_written();
 #ifdef HAVE_LCD_PANEL_INFO
     if (panel_len)
-        panel_noted = true;
+        panel_noted = panel_seen;
 #endif
 #ifdef HAVE_LCD_TE_SYNC
     if (te_len)

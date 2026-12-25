@@ -77,15 +77,15 @@ struct bookmark_list
 /* flags for optional bookmark tokens */
 #define BM_PITCH    0x01
 #define BM_SPEED    0x02
-/* no tokens; a firmware of before skips these bits. Shuffle was Except
-   Albums, the shuffle token the list's own order: Off for an album played
-   as one, else Songs. A firmware of before reads the order */
+/* These have no tokens, so an older firmware skips their bits. Shuffle was
+   Except Albums; the shuffle token holds the list's own order, Off for an
+   album played as one, else Songs, which an older firmware reads. */
 #define BM_EXCEPT_ALBUMS 0x04
 /* the list was an album played as one (PLAYLIST_FLAG_ALBUM), in any mode:
    played back marked, so a later Except Albums keeps its order */
 #define BM_ALBUM    0x08
-/* its songs' shuffle spread each artist out (playlist_spread()): one
-   without it, of before, is played back in the plain shuffle it had */
+/* its songs' shuffle spread each artist out (playlist_spread()); one
+   without it, as an older firmware's, plays back in the plain shuffle it had */
 #define BM_SPREAD   0x10
 
 /* bookmark values */

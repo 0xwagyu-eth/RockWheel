@@ -126,8 +126,8 @@ const char *option_get_valuestring(const struct settings_list *setting,
     }
     else if (HASFLAG(setting, F_CHOICE_SETTING))
     {
-        /* one of its values: a choice made shorter left a bookmark's or an old
-           setting's beyond them, read past the end of its names */
+        /* one of its values: a choice made shorter may leave a bookmark's or
+           an old setting's beyond them, which would read past its names */
         if ((int)temp_var < 0 || (int)temp_var >= setting->choice_setting->count)
             temp_var = 0;
         if (HASFLAG(setting, F_CHOICETALKS))
@@ -537,8 +537,9 @@ static const unsigned char swatch_fill[(SWATCH - 2 * SWATCH_RING) * (SWATCH - 2 
     0xff, 0xef, 0x38, 0x00, 0x83, 0xfe, 0xff,
 };
 
-/* the colours of the list shown: Neo's (ui_theme_colour_swatch()),
-   Classic's (ui_theme_accent_swatch()) or Dieter's (ui_theme_signal_swatch()) */
+/* the colours of the list shown: Neo's (ui_theme_colour_swatch()), the
+   Classic family's (ui_theme_accent_swatch()) or Dieter's
+   (ui_theme_signal_swatch()) */
 static unsigned (*colour_swatch)(int colour, int quarter);
 
 static void colour_row_draw(struct list_putlineinfo_t *info)
@@ -607,12 +608,19 @@ static const char *value_list_hint(int item, void *data)
     return value_hints(setting)(selection_to_val(setting, item));
 }
 
+/* a setting's value, a bool's as 0 or 1 */
+static int stored_value(const struct settings_list *setting)
+{
+    return (setting->flags & F_T_MASK) == F_T_BOOL
+           ? *(bool *)setting->setting : *(int *)setting->setting;
+}
+
 bool option_screen(const struct settings_list *setting,
                    struct viewport parent[NB_SCREENS],
                    bool use_temp_var, const unsigned char* option_title)
 {
     int action;
-    bool done = false;
+    bool done = false, usb = false;
     struct gui_synclist lists;
     int oldvalue, nb_items = 0, selected = 0, temp_var;
     int *variable;
@@ -699,29 +707,54 @@ bool option_screen(const struct settings_list *setting,
         if (!allow_wrap)
             lists.wraparound = false;
 
-        if (list_do_action(CONTEXT_LIST|ALLOW_SOFTLOCK, HZ, /* HZ so the status bar redraws */
-                           &lists, &action))
+        const int stored = stored_value(setting);
+        const bool handled = list_do_action(CONTEXT_LIST|ALLOW_SOFTLOCK, HZ, /* HZ so the status bar redraws */
+                                            &lists, &action);
+        const int now = stored_value(setting);
+        if (now != stored)
         {
-            /* setting changed */
-            selected = gui_synclist_get_sel_pos(&lists);
-            *variable = selection_to_val(setting, selected);
-            if (var_type == F_T_BOOL && !use_temp_var)
-                *(bool*)setting->setting = (*variable==1);
+            /* chosen elsewhere meanwhile, as in the Control Center over the
+               list: selected here, as if the list had been opened with it */
+            *variable = oldvalue = now;
+            val_to_selection(setting, now, &nb_items, &selected, &function);
+            gui_synclist_set_nb_items(&lists, nb_items);
+            gui_synclist_select_item(&lists, selected);
+            gui_synclist_draw(&lists);
+        }
+
+        if (handled)
+        {
+            /* setting changed; not on a redraw, as the value may be none of
+               the rows' */
+            if (action != ACTION_REDRAW)
+            {
+                selected = gui_synclist_get_sel_pos(&lists);
+                *variable = selection_to_val(setting, selected);
+                if (var_type == F_T_BOOL && !use_temp_var)
+                    *(bool*)setting->setting = (*variable==1);
+            }
         }
         else if (action == ACTION_NONE)
             continue;
-        else if (action == ACTION_STD_CANCEL || action == ACTION_STD_MENU)
+        else if (action == ACTION_STD_CANCEL || action == ACTION_STD_MENU
+                 || (action != ACTION_STD_OK && action != ACTION_STD_CONTEXT
+                     && (usb = default_event_handler(action) == SYS_USB_CONNECTED)))
         {
             if (action == ACTION_STD_MENU)
                 menu_request_root();
-            /* As on a stock iPod: a value seen at once while turning, as the
-               brightness is, stays, as a slider's does; a choice that wasn't made
-               with Select changes nothing. Neither says anything. */
-            if (*variable != oldvalue && !live)
+            /* As on a stock iPod, leaving with Menu, or as a computer is
+               connected, keeps a value seen at once while turning (live), but
+               undoes a choice not made with Select. A value changed by an
+               accessory while the computer was connected stays. */
+            if (*variable != oldvalue && !live
+                && *variable == selection_to_val(setting, selected))
             {
                 *variable = oldvalue;
                 if (var_type == F_T_BOOL && !use_temp_var)
                     *(bool*)setting->setting = (oldvalue==1);
+                /* a save meanwhile may have written the value turned to */
+                if (!use_temp_var)
+                    settings_save();
             }
             else if (*variable != oldvalue)
             {
@@ -731,8 +764,8 @@ bool option_screen(const struct settings_list *setting,
             }
             done = true;
         }
-        /* held, it's a Select too, rather than a reset to the default that looked
-           like one */
+        /* held, it's a Select too, rather than a reset to the default that
+           would look like one */
         else if (action == ACTION_STD_OK || action == ACTION_STD_CONTEXT)
         {
             /* setting accepted, store now if it used a temp var */
@@ -746,12 +779,6 @@ bool option_screen(const struct settings_list *setting,
             settings_save();
             done = true;
             cb_on_select_only = false; /* unset the flag so callback can be called */
-        }
-        else if(default_event_handler(action) == SYS_USB_CONNECTED)
-        {
-            pop_current_activity();
-            menu_set_home(was_home);
-            return true;
         }
 
         /* callback */
@@ -769,7 +796,7 @@ bool option_screen(const struct settings_list *setting,
     }
     pop_current_activity();
     menu_set_home(was_home);
-    return false;
+    return usb;
 }
 
 int get_setting_info_for_bar(const struct settings_list *setting, int offset, int *count, int *val)

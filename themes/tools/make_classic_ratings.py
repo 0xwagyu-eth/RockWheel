@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
-"""Classic's small rating row with the unset stars as outlines.
+"""themes/iClassic-Square's small rating row with the unset stars as outlines.
 
-    python3 make_classic_ratings.py <repo>/themes/iClassic-Square/.rockbox/wps <out folder> [--frames 10]
+    python3 make_classic_ratings.py <wps folder> <out folder> [--frames 10]
 
-Reads the light theme's Ratings.bmp as the repository has it (64 x 130, 24 bit, ten frames of 13 rows: half a
-star to five, a half being the star's left six columns) and writes, without any imaging library,
+Reads <wps folder>/iClassic-Square/Ratings.bmp, a light strip of set stars alone (64 x 130, 24 bit, ten frames
+of 13 rows: half a star to five, a half being the star's left six columns), not the repository's, which is this
+script's output, and writes, without any imaging library,
 
     <out>/iClassic-Square/Ratings.bmp        64 x 143, 24 bit, eleven frames of 13 rows: none, then half to five
     <out>/iClassic-Square-Dark/Ratings.bmp   the same through make_dark_theme.py's glyph_pixel()
 
-The set stars are the repository's pixels, untouched (checked below).  In the place of every unset star is an
-outline of 1 px: THE DRAWING is CENTRE and OUTLINE, a five-pointed star of Classic's own proportions (the set
-star measures: centre 6.0, 6.6 in its 13 px cell, radius 6.4, inner radius 0.42 of it) drawn a little smaller,
-so that it lies inside a set star's edge, and 0.3 px higher, so that the stroke of its arms is one whole row
-(row 4) and not two half ones; in the grey of Classic's secondary text.  Of a half star the left six columns
-are the repository's and the right seven the outline's.  With --frames 10 the frame of
-none is left out: a file of the old size and frame count that drops in without a skin change (an unrated song
-then shows nothing, as before).
+The set stars are the input's pixels, untouched (checked below).  In the place of every unset star is an
+outline of 1 px: THE DRAWING is CENTRE and OUTLINE, a five-pointed star of the set star's own proportions
+(it measures: centre 6.0, 6.6 in its 13 px cell, radius 6.4, inner radius 0.42 of it) drawn a little
+smaller, so that it lies inside a set star's edge, and 0.3 px higher, so that the stroke of its arms is one
+whole row (row 4) and not two half ones; in GREY (767676).  Of a half star the left six columns are the
+input's and the right seven the outline's.  With --frames 10 the frame of none is left out: a file of the
+input's size and frame count, which drops in without a skin change (an unrated song then shows nothing).
 
 Then make_rtl_stars.py, for the mirrors a language written right to left shows
 (its --check says whether they are up to date).

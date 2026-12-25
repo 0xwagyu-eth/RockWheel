@@ -54,23 +54,22 @@ ROOT = os.path.join(HERE, "..", "..")
 
 # what the list code draws, by the manifest's names; "Catalogue Marks" is drawn
 # here (catalogue_marks() below), not exported, and with "Smart Gear" is
-# Dieter's now: Neo's are "Playlist Marks" and "Gear"
+# Dieter's: Neo's are "Playlist Marks" and "Gear"
 LIST = ("Chevron", "Speaker", "Catalogue Marks", "Smart Gear", "Playlist Marks", "Gear",
         "Episode Dots", "Note Small", "Note Header", "Check", "Plus", "Search Keys")
-# its width in Dieter, as Neo's was; and "Smart Gear" (smart_gear() below)
+# its width in Dieter; and "Smart Gear" (smart_gear() below)
 NEO_CATALOGUE_W = 12
 # what the screen shown over USB draws (apps/gui/neo_usb_glyphs.h): of the
 # status line's battery the frames charged and charging at its levels of
-# twenty (neo_icons.py's order). Its signs are the
-# large ones (neo_glass.h), each in the middle of the place of Neo's first ones, whose
-# size alone is written (USB_PLACE): "USB" and "USB Check" are no longer
-# drawn
+# twenty (neo_icons.py's order). Its signs are the large ones (neo_glass.h),
+# each in the middle of the place of the export's "USB" glyph, of which only
+# the size is written (USB_PLACE): "USB" and "USB Check" are not drawn
 USB = (("Battery", (0,) + tuple(range(22, 43))),)
 USB_PLACE = "USB"
 # what the skins show: name -> the role of its colour, GLASS for a large
-# sign's picture (%xG). The status line's marks are the clock's grey (owner,
-# 2026-12-05), a podcast's skips the grey of the times beside them; Now
-# Playing's skin has both take the cover's tint with them (%xC)
+# sign's picture (%xG). The status line's marks are the clock's grey, a
+# podcast's skips the grey of the times beside them; Now Playing's skin has
+# both take the cover's tint with them (%xC)
 SKIN = {"Battery": "CLOCK", "Playing Status": "CLOCK", "Hold": "CLOCK",
         "Night": "CLOCK", "Repeat": "DENSE", "Shuffle": "DENSE",
         "Knob": "SECONDARY", "Volume Left": "TERTIARY",
@@ -82,7 +81,7 @@ SKIN = {"Battery": "CLOCK", "Playing Status": "CLOCK", "Hold": "CLOCK",
 # the firmware is built under ("" any)
 GLASS_SCREENS = {"": None, "320x240": "LCD_WIDTH == 320 && LCD_HEIGHT == 240",
                  "220x176": "LCD_WIDTH == 220 && LCD_HEIGHT == 176"}
-# the main menu's pane's that the iPod photo's screen has none of: none now,
+# the main menu's pane's that the iPod photo's screen has none of: none, as
 # its pane has the Video's pictures at their own sizes
 PANE = ()
 # the set stars over the unset ones, in one bitmap: name -> its ground,
@@ -287,8 +286,8 @@ def with_halves(theme, g, rows):
     star after each but the last: the next star's left half, its right half
     faint, as the mockups' starRow() draws Modern's small halves (the left
     half to the column of its box's middle, rounded up, the rest at 30 %);
-    Neo's the same (the owner's pick, 2026-11-29). The faint half lies over
-    the ground's unset star, as a whole one does"""
+    Neo's the same. The faint half lies over the ground's unset star, as a
+    whole one does"""
     step, size = LARGE_STARS[theme]
     h = g["height"]
     frame = [rows[f * h:(f + 1) * h] for f in range(g["frames"])]
@@ -313,8 +312,8 @@ def split_halves(theme, rows, h):
     """the frames made with with_halves(), drawn, as the whole stars' frames
     and one half star's box: the skins draw a half over the whole stars'
     frame below it, at that star's place, so that the pictures in memory
-    grow by a box and not by five frames (the owner's ask, 2026-11-29). Each
-    half's frame is checked to be the whole one with that box over it"""
+    grow by a box and not by five frames. Each half's frame is checked to be
+    the whole one with that box over it"""
     step, size = LARGE_STARS[theme]
     frames = [rows[f * h:(f + 1) * h] for f in range(len(rows) // h)]
     whole = [row for f in frames[0::2] for row in f]
@@ -393,9 +392,9 @@ def gear(cx, cy, r_out, r_body, r_hole, teeth, tooth_w, phase):
 
 def smart_gear():
     """The mark of Finder's smart playlists in Playlists, as Music marks them:
-    a filled gear, 11 by 11, eight teeth on the grid (owner, 2026-11-13; a
-    small gear on the playlist's mark couldn't be made out). As a mask, a
-    glyph's dict as the manifest has it, and its rows"""
+    a filled gear, 11 by 11, eight teeth on the grid (a small gear on the
+    playlist's mark can't be made out). As a mask, a glyph's dict as the
+    manifest has it, and its rows"""
     g = {"name": "Smart Gear", "width": 11, "height": 11, "frames": 1, "kind": "mask"}
     return g, shape(11, 11, gear(5.5, 5.5, 5.5, 3.7, 1.5, 8, 2.0, 0))
 

@@ -1209,7 +1209,12 @@ static void usb_audio_disconnect(void)
     if(!usbaudio_active)
         return;
 
+    usb_as_playback_intf_alt = 0;
     usb_audio_stop_playback();
+    /* after the mixer's stop, as its callback primes the endpoint, and before
+       the buffers go, as a packet's interrupt writes to them
+       (usb_audio_fast_transfer_complete()) */
+    usb_drv_reset_endpoint(EP_ISO_OUT, false);
     usb_audio_free_buf();
     usbaudio_active = false;
 }

@@ -1,16 +1,15 @@
-# Part of Classic (7G)'s generator (make_classic7g_theme.py): designed by Sergei Sarkisian;
+# Part of Classic's generator (make_classic7g_theme.py): designed by Sergei Sarkisian;
 # GPL v2 or later, as the rest of themes/tools. Not edited by hand: its pictures are made by it.
 # The pane's music note in stock 2.0.5's glass style (stock shows it on the Now Playing pane; ours is for the
 # Music row when the library has no covers). Geometry by measured key points of stock's note
 # (main/08-now-playing-row.png, frame coordinates): a thick beam rising to the right, two thin stems, two tilted
 # oval heads. The ink's strength: a bright gloss over the beam's left part and the left stem, fading down the
-# stem; a dim body elsewhere, darker to the lower right; a light inner rim. Since 2026-12-03 (the owner: a hard
-# joint at the left stem) each stem's outer edge runs into its head where the head's side is upright, as stock's
-# does, the left stem's gloss fades on down into its head at stock's measured rate (brighter at the head's top
-# left), and a faint glow lies round the whole outline, as on stock. Since the owner's note of 2026-12-03 (the
-# gloss's shape) the beam's gloss ends in a crisp arc, as stock's: fitted to stock's edge in rows 66-88 (23
-# points, rms 0.12 px), a circle centred at (296.6, 153.9), radius 91.7, from where the beam's foot meets the left
-# stem (230.4, 90.5) up to the beam's right edge at y 65.9, bulging to the upper left; the edge goes from body to
+# stem; a dim body elsewhere, darker to the lower right; a light inner rim. Each stem's outer edge runs into its
+# head where the head's side is upright, as stock's does, the left stem's gloss fades on down into its head at
+# stock's measured rate (brighter at the head's top left), and a faint glow lies round the whole outline, as on
+# stock. The beam's gloss ends in a crisp arc, as stock's: fitted to stock's edge in rows 66-88 (23 points, rms
+# 0.12 px), a circle centred at (296.6, 153.9), radius 91.7, from where the beam's foot meets the left stem
+# (230.4, 90.5) up to the beam's right edge at y 65.9, bulging to the upper left; the edge goes from body to
 # gloss within 1.5 px. Above it the gloss, dimmer to the right; under it the body, a little lighter by the arc.
 # No stock pixel is copied.
 import numpy as np

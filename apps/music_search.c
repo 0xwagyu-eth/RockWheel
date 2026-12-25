@@ -60,22 +60,22 @@
    letters sliding up off the screen as the list takes their room, and Menu
    brings them back down. */
 
-/* the row of letters: the alphabet the lists have first, if any, in the menu
-   language's letters if it's that language's own; the Latin one; those of the
-   other alphabets the library's names are written in; and the digits, then a
-   space and a delete, around in a ring */
+/* The row of letters: the lists' first alphabet, if any, in the menu
+   language's letters if it is that language's own; the Latin one; those of
+   the other alphabets the library's names use; then the digits, a space and
+   a delete, around in a ring. */
 #define STRIP_SPACE  1
 #define STRIP_DELETE 2
-/* and as a name is typed: capitals, and done */
+/* and while a name is typed: capitals, and done */
 #define STRIP_SHIFT  3
 #define STRIP_DONE   4
 #define STRIP_LAST_SPECIAL STRIP_DONE
 #define STRIP_MAX    400
 
-/* Each alphabet: its letters as they're searched by (sortkey_fold()), from
-   first to last, and those the ring has of it in their order. A letter of the
-   library's that isn't among them comes after them. Japanese is typed in its
-   kana, and Korean in the letters its syllables are written with. */
+/* Each alphabet: its letters as searched by (sortkey_fold()), first to last,
+   and those of it the ring has, in order. A library letter not among them
+   comes after them. Japanese is typed in kana, and Korean in the letters its
+   syllables are written with. */
 enum script { SCRIPT_LATIN, SCRIPT_GREEK, SCRIPT_CYRILLIC, SCRIPT_ARMENIAN,
               SCRIPT_HEBREW, SCRIPT_ARABIC, SCRIPT_THAI, SCRIPT_GEORGIAN,
               SCRIPT_HANGUL, SCRIPT_KANA, SCRIPTS };
@@ -109,8 +109,9 @@ static const struct {
 };
 static const char digit_letters[] = "0123456789";
 
-/* The ring's alphabet of those sortkey.h has first, as Japanese's kana of
-   its kana and Han: -1 for none, as for Han alone, which isn't typed */
+/* Returns the ring's alphabet for the lists' first one (sortkey.h), as
+   Japanese's kana for kana and Han; -1 for none, as for Han alone, which is
+   not typed. */
 static int first_script(unsigned first)
 {
     for (int s = 0; s < SCRIPTS; s++)
@@ -121,22 +122,22 @@ static int first_script(unsigned first)
     return -1;
 }
 
-/* The letters of the alphabets other than the Latin one that the library's
-   names have, a bit each, as Updating Library finds them: from U+0370 to
-   U+10FF, then from the kana to Hangul's letters. And the letters, Latin ones
-   and digits too, that begin a word of a name: what may be typed first. With
-   the commit of the database they're of. */
+/* The letters of the non-Latin alphabets the library's names use, a bit
+   each, as Updating Library finds them: from U+0370 to U+10FF, then from the
+   kana to Hangul's letters. Also the letters, Latin and digits included, that
+   begin a word of a name: what may be typed first. With the database commit
+   they are of. */
 #define LETTERS_FILE    ROCKBOX_DIR "/search_letters.bin"
-/* 10 with the names of music alone (group_listed()), 11 made without the
-   tracks' kinds in memory: a file of the other is made again, as Music's
-   lists are then the other too, and so is one of an older version */
+/* 10 with the names of music alone (group_listed()), 11 when made without
+   the tracks' kinds in RAM: a file of the other value is remade, as Music's
+   lists then differ too, and so is one of an older version. */
 #define LETTERS_VERSION (tagcache_kinds_known() ? 10 : 11)
 #define LETTERS_LOW     0x0370
 #define LETTERS_MID     0x1100
 #define LETTERS_HIGH    0x3040
 #define LETTERS_END     0x3190
 #define LETTER_BITS     ((LETTERS_MID - LETTERS_LOW) + (LETTERS_END - LETTERS_HIGH))
-#define NEXT_BITS       (26 + 10 + LETTER_BITS) /* the Latin ones and the digits too */
+#define NEXT_BITS       (26 + 10 + LETTER_BITS) /* Latin letters, digits too */
 #define NEXT_BYTES      ((NEXT_BITS + 7) / 8)
 struct letters_file {
     int32_t version, commit;
@@ -144,29 +145,28 @@ struct letters_file {
     uint8_t starts[NEXT_BYTES];
 };
 
-/* The library's names as they're searched by, made with the letters: after a
-   header, each name's group, its track (a song's), where it's found (an
-   artist's, ARTIST_SHOWN_OFF and ARTIST_SHOWN_ON) or its album's number in the
-   table of years (an album's, album_years.h, -1 without it), its name as shown
-   and its words folded (fold_words()) in UTF-8 with a 0 after each, the two
-   after their lengths. An album's name is there once for each of its album
-   artists, as Albums has them apart. A search reads it through in pieces and
-   compares bytes: folding the database's every name again at each search
-   took most of a second. */
+/* The library's names as searched by, made with the letters. After a header,
+   each name's group; its track (a song's), where it is found (an artist's,
+   ARTIST_SHOWN_OFF and ARTIST_SHOWN_ON) or its album's number in the table of
+   years (an album's, album_years.h, -1 without it); its name as shown and its
+   words folded (fold_words()) in UTF-8 with a 0 after each, both after their
+   lengths. An album's name is there once per album artist, as Albums lists
+   them apart. A search reads it through in pieces and compares bytes rather
+   than fold every database name again at each search. */
 #define NAMES_FILE      ROCKBOX_DIR "/search_names.bin"
 #define NAMES_TEMP      NAMES_FILE ".tmp" /* whole_file_open()'s */
-#define NAME_BYTES      255  /* of a name, and of its folded words, at most */
+#define NAME_BYTES      255  /* most bytes of a name, and of its folded words */
 #define ENTRY_MAX       (1 + 4 + 1 + NAME_BYTES + 1 + NAME_BYTES)
 struct names_header {
     int32_t version, commit, count;
-    /* the table of years its albums' numbers are of: its count and hash */
+    /* the table of years its albums' numbers are of: count and hash */
     int32_t albums;
     uint32_t table;
 };
-/* Read in pieces from its start, as many sectors each, into a buffer aligned
-   for the disk to put them in directly; the rest of the last entry of a piece
-   goes before the next. From its header on, the pieces began within a sector,
-   and the file system read them a sector at a time through its cache. */
+/* Read in pieces from its start, whole sectors each, into a buffer aligned
+   for the disk to fill directly; the rest of a piece's last entry is carried
+   before the next. Pieces starting mid-sector, after the header, would be
+   read a sector at a time through the file system's cache. */
 #define NAMES_CHUNK     4096
 #define NAMES_CARRY     1024 /* at least ENTRY_MAX, and as aligned */
 static unsigned char names_buf[NAMES_CARRY + NAMES_CHUNK] CACHEALIGN_ATTR;
@@ -187,7 +187,8 @@ static bool letter_present(const uint8_t *present, ucschar_t c)
     return bit >= 0 && (present[bit >> 3] & (1 << (bit & 7)));
 }
 
-/* a letter as searched by, a bit each of every alphabet's: -1 if it isn't one */
+/* Returns a letter's bit as searched by, across every alphabet; -1 if it is
+   not one. */
 static int next_bit(ucschar_t c)
 {
     if (c >= 'a' && c <= 'z')
@@ -205,13 +206,13 @@ static void set_next(uint8_t *bits, ucschar_t c)
         bits[bit >> 3] |= 1 << (bit & 7);
 }
 
-/* The letters that may come next, as what's typed so far leads to names that
-   go on with them: the others are greyed in the ring, and the wheel goes past
-   them. Known once the search of what's typed is through, all of them before
-   that. */
+/* The letters that may come next, as what is typed so far leads to names
+   that go on with them: the others are greyed in the ring and the wheel skips
+   them. Known once the search of what is typed is through, all of them
+   before. */
 static uint8_t next_letters[NEXT_BYTES];
 static bool next_known;
-static uint8_t word_starts[NEXT_BYTES]; /* of the library's, from the file */
+static uint8_t word_starts[NEXT_BYTES]; /* the library's, from the file */
 static bool word_starts_known;
 
 static struct {
@@ -219,13 +220,13 @@ static struct {
     unsigned char set[STRIP_MAX]; /* a gap between two sets */
     int count;
     int pos;                      /* the one chosen, in the middle */
-    int pitch_font;               /* the font the pitch is of, or -1 */
-    int room;                     /* as many as it may have yet */
+    int pitch_font;               /* the font of pitch, or -1 */
+    int room;                     /* how many it may still take */
 } strip;
 
-/* Naming, as a playlist or a folder is: the same ring with the menu
-   language's letters and the Latin ones only, as the ring shows them, small
-   or capital by ⇧, and ✓ for done; no search under it */
+/* Naming a playlist or a folder: the same ring with only the menu language's
+   letters and the Latin ones, small or capital by ⇧, and ✓ for done; no
+   search under it. */
 static bool naming;
 static char *name_text;         /* the caller's */
 static size_t name_max;         /* its bytes at most, without its 0 */
@@ -234,23 +235,23 @@ enum { SHIFT_OFF, SHIFT_ONE, SHIFT_LOCK };
 static int name_shift;
 static const char *name_title;
 
-/* kept while the screen is left for a list or for Now Playing, and come back to */
+/* Kept while the screen is left for a list or Now Playing, and come back to. */
 #define QUERY_SIZE 64
 static char query[QUERY_SIZE];
 
-/* Those of the last queries, so that deleting a letter has them back at once:
-   what the shorter query matches takes a search of the whole library, and all
-   the letters were open until it was through */
+/* Those of the last queries, so that deleting a letter restores them at
+   once: what the shorter query matches would take a search of the whole
+   library, with all letters open until it was through. */
 #define KEPT_LETTERS 8
 static struct {
     char query[QUERY_SIZE];
     int commit;
-    bool grouping; /* Group by Album Artist, which artists are found */
+    bool grouping; /* Group by Album Artist, by which artists are found */
     uint8_t next[NEXT_BYTES];
 } kept_letters[KEPT_LETTERS];
-static int kept_next; /* the one to write next, around */
+static int kept_next; /* the one to write next, wrapping */
 
-/* of this query, as the library is now */
+/* True if kept slot k is of this query and the current library. */
 static bool kept_letters_of(int k)
 {
     return kept_letters[k].commit == tagcache_get_commitid()
@@ -274,7 +275,7 @@ static void keep_letters(void)
     memcpy(kept_letters[k].next, next_letters, NEXT_BYTES);
 }
 
-/* the letters of the query as they were for it before, if they were known */
+/* Restores the query's letters from before, if known; true if it did. */
 static bool kept_letters_back(void)
 {
     for (int k = 0; k < KEPT_LETTERS; k++)
@@ -289,10 +290,10 @@ static bool kept_letters_back(void)
     return false;
 }
 
-/* What matches, in the order of the database's files, which is the lists'
-   own: all of it counted, and of each group a window of so many at most,
-   their names in the group's part of the pool, read again from the names'
-   file, or the database's files, as a row past it shows (result_at()) */
+/* What matches, in the database files' order, which is the lists' own: all
+   of it counted, and of each group a window of at most so many, their names
+   in the group's part of the pool, read again from the names' file or the
+   database files as a row past it shows (result_at()). */
 enum { GROUP_ARTISTS, GROUP_ALBUMS, GROUP_SONGS, GROUPS };
 static const int group_tag[GROUPS] = {
     tag_virt_canonicalartist, tag_album, tag_title
@@ -306,15 +307,15 @@ static const int group_first[GROUPS] = { 0, ARTISTS_MAX, ARTISTS_MAX + ALBUMS_MA
 
 static struct result {
     uint32_t name;  /* in the pool */
-    int32_t idx_id; /* the track of a song, an album's number */
+    int32_t idx_id; /* a song's track, an album's number */
 } results[ARTISTS_MAX + ALBUMS_MAX + SONGS_MAX];
 static int group_total[GROUPS]; /* all that matched */
 static int group_from[GROUPS];  /* the match the window begins at */
 static int group_count[GROUPS]; /* in the window */
-/* where every step'th match of a group is in the names' file, so that a
-   window is read again from the nearest before it; the step doubles as they
-   fill. None of results found without the file, or narrowed among those
-   found (search_within()): read again from the start then */
+/* Where every step'th match of a group is in the names' file, so a window is
+   read again from the nearest one before it; the step doubles as they fill.
+   None for results found without the file, or narrowed among those found
+   (search_within()): read again from the start then. */
 #define MARKS 128
 static struct mark {
     int32_t at;         /* the entry's place in the file */
@@ -323,9 +324,9 @@ static struct mark {
 } marks[GROUPS][MARKS];
 static int mark_count[GROUPS], mark_step[GROUPS];
 static bool results_of_names; /* found through the names' file */
-/* the results are of a query with words, of the database as it was then,
-   of the artists Group by Album Artist had found, and of the albums of a
-   name apart or not, as Artist under Album had them */
+/* True if the results are of a query with words, of the database as it was
+   then, of the artists Group by Album Artist found, and of the albums of a
+   name apart or not, as Artist under Album had them. */
 static bool have_results;
 static int results_commit;
 static bool results_grouping, results_album_artists;
@@ -337,21 +338,21 @@ static bool results_current(void)
            && results_album_artists == global_settings.album_artists;
 }
 
-/* each group's part of it as many bytes a result as each other's */
+/* Each group's share of it: as many bytes per result as the others'. */
 #define POOL_PER_RESULT 32
 #define POOL_SIZE ((ARTISTS_MAX + ALBUMS_MAX + SONGS_MAX) * POOL_PER_RESULT)
 static char pool[POOL_SIZE];
 static size_t pool_used[GROUPS];
 
-/* the query's words, folded as names are */
+/* The query's words, folded as names are. */
 #define QUERY_WORDS 16
 static ucschar_t query_folded[QUERY_SIZE];
 static int query_word[QUERY_WORDS + 1]; /* where each starts, then the end */
 static int query_words;
 
-/* Hangul's syllables as the letters they're written with: first, middle and
-   last. Of those that are two, as a "ㅘ" of "ㅗ" and "ㅏ", both, so that they're
-   typed one by one as on a phone. */
+/* Hangul's syllables as the letters they are written with: first, middle
+   and last. Those that are two, as "ㅘ" from "ㅗ" and "ㅏ", have both, so they
+   are typed one by one as on a phone. */
 static const uint16_t jamo_first[19] = {
     0x3131, 0x3132, 0x3134, 0x3137, 0x3138, 0x3139, 0x3141, 0x3142, 0x3143, 0x3145,
     0x3146, 0x3147, 0x3148, 0x3149, 0x314a, 0x314b, 0x314c, 0x314d, 0x314e,
@@ -370,7 +371,7 @@ static const uint16_t jamo_two[][3] = {
     { 0x315d, 0x315c, 0x3153 }, { 0x315e, 0x315c, 0x3154 }, { 0x315f, 0x315c, 0x3163 },
     { 0x3162, 0x3161, 0x3163 },
 };
-#define FOLDED_MAX 6 /* the letters of a syllable at most */
+#define FOLDED_MAX 6 /* most letters of a syllable */
 
 static int jamo(ucschar_t c, ucschar_t *out)
 {
@@ -387,7 +388,7 @@ static int jamo(ucschar_t c, ucschar_t *out)
     return 1;
 }
 
-/* c as it's searched by, in as many letters as that is */
+/* Folds c as it is searched by into out; returns how many letters. */
 static int fold_letters(ucschar_t c, ucschar_t out[FOLDED_MAX])
 {
     if (c >= 0xac00 && c <= 0xd7a3)
@@ -407,13 +408,13 @@ static int fold_letters(ucschar_t c, ucschar_t out[FOLDED_MAX])
 }
 
 /* ASCII's letters as fold_letters() makes them, one each, from the same
-   sortkey_fold(), made at the first use: the most of the names' characters
-   without the decoder's and the folds' calls */
+   sortkey_fold(), made at first use: most of the names' characters, without
+   the decoder's and the folds' calls. */
 static ucschar_t ascii_fold[0x80];
 static bool ascii_fold_made;
 
-/* s folded into out, a 0 after each word; how many there are in out. To its
-   end and no further, as a character cut off by it would step past it */
+/* Folds s into out, a 0 after each word; returns how many are in out. Stops
+   at its end, as a character cut there would step past it. */
 static int fold_words(const char *s, ucschar_t *out, int size)
 {
     int n = 0;
@@ -447,8 +448,8 @@ static int fold_words(const char *s, ucschar_t *out, int size)
         for (int i = 0; i < count; i++)
         {
             c = letters[i];
-            /* left out, so that "R.E.M." and "Don't" are found as "REM"
-               and "Dont" */
+            /* dropped, so "R.E.M." and "Don't" are found as "REM" and
+               "Dont" */
             if (c == SORTKEY_SKIP)
                 continue;
             if (c == 0)
@@ -467,8 +468,8 @@ static int fold_words(const char *s, ucschar_t *out, int size)
     return n;
 }
 
-/* folded letters in UTF-8, a 0 for each 0 and one last: how many bytes, at
-   most room */
+/* Writes folded letters in UTF-8, a 0 for each 0 and one last; returns how
+   many bytes, at most room. */
 static int folded_bytes(const ucschar_t *folded, int n, unsigned char *out, int room)
 {
     int len = 0;
@@ -476,7 +477,7 @@ static int folded_bytes(const ucschar_t *folded, int n, unsigned char *out, int 
     {
         unsigned char utf8[8];
         int k = 1;
-        /* ASCII as the encoder makes it, a byte */
+        /* ASCII as the encoder makes it, one byte */
         if (folded[i] > 0 && folded[i] < 0x80)
             utf8[0] = folded[i];
         else if (folded[i])
@@ -494,9 +495,9 @@ static int folded_bytes(const ucschar_t *folded, int n, unsigned char *out, int 
     return len;
 }
 
-static bool query_is_open; /* as fold_query() found it, query_open() */
+static bool query_is_open; /* as fold_query() found it: query_open() */
 
-/* the query's words as the names' file has a name's, where each starts */
+/* The query's words in the names' file's form, and where each starts. */
 static unsigned char query_bytes[QUERY_SIZE * 4 + 1];
 static int query_byte_word[QUERY_WORDS + 1];
 
@@ -524,15 +525,15 @@ static void fold_query(void)
     query_byte_word[query_words] = at;
 }
 
-/* the query ends between words, as with nothing or a space last: a word is
-   typed anew */
+/* True if the query ends between words, as with nothing or a space last: a
+   new word is being typed. */
 static bool query_open(void)
 {
     return query_is_open;
 }
 
-/* the word begins one of the name's, folded; with next, the letter after it
-   in each such word of the name is one that may be typed after it */
+/* True if word begins one of the name's folded words. With next, marks the
+   letter after it in each such word as one that may be typed next. */
 static bool word_begins(const ucschar_t *word, const ucschar_t *folded, int n,
                         uint8_t *next)
 {
@@ -554,16 +555,16 @@ static bool word_begins(const ucschar_t *word, const ucschar_t *folded, int n,
     return found;
 }
 
-/* Every word of the query begins one of the name's. With next, the letters
-   that may be typed after the query in the name: after the start of a word
-   of it that the last word of the query is, or with the query open, the first
-   of each of its words. */
+/* True if every word of the query begins one of the name's. With next, marks
+   the letters that may follow the query in the name: after the start of a
+   name's word that the query's last word is, or with the query open, the
+   first of each of its words. */
 static bool matches(const char *name, uint8_t *next)
 {
     ucschar_t folded[256];
     const int n = fold_words(name, folded, ARRAYLEN(folded));
     const bool open = query_open();
-    const int typed = open ? query_words : query_words - 1; /* the last's apart */
+    const int typed = open ? query_words : query_words - 1; /* the last apart */
     for (int w = 0; w < typed; w++)
     {
         if (!word_begins(&query_folded[query_word[w]], folded, n, NULL))
@@ -584,8 +585,8 @@ static bool matches(const char *name, uint8_t *next)
     return word_begins(&query_folded[query_word[typed]], folded, n, next);
 }
 
-/* As word_begins() and matches(), of a name of the names' file: its words in
-   UTF-8, folded already */
+/* As word_begins() and matches(), for a name in the names' file: its words
+   already folded, in UTF-8. */
 static bool bytes_begin(const unsigned char *word, int wlen,
                         const unsigned char *f, int n, uint8_t *next)
 {
@@ -613,7 +614,7 @@ static bool bytes_match(const unsigned char *f, int n, uint8_t *next)
     for (int w = 0; w < typed; w++)
     {
         const int at = query_byte_word[w];
-        const int wlen = query_byte_word[w + 1] - at - 1; /* its 0 apart */
+        const int wlen = query_byte_word[w + 1] - at - 1; /* without its 0 */
         if (!bytes_begin(query_bytes + at, wlen, f, n, NULL))
             return false;
     }
@@ -638,7 +639,7 @@ static bool bytes_match(const unsigned char *f, int n, uint8_t *next)
                        f, n, next);
 }
 
-/* into the group's window, after those in it: false if it's full */
+/* Adds to the group's window after those in it; false if it is full. */
 static bool add_result(int group, const char *name, int idx_id)
 {
     const size_t len = strlen(name) + 1;
@@ -661,10 +662,10 @@ static void window_empty(int group, int from)
     pool_used[group] = 0;
 }
 
-/* Where a name of the group of artists is found: as Artists lists the songs'
-   artists (Group by Album Artist off), or the albums' and, as guests, the
-   songs' (on). A name the two spell otherwise, in the case of a Latin letter,
-   is there twice, as each list has it. */
+/* Where an artists' name is found: as Artists lists the songs' artists
+   (Group by Album Artist off), or the albums' and, as guests, the songs' (on).
+   A name the two spell differently, in a Latin letter's case, is there twice,
+   as each list has it. */
 #define ARTIST_SHOWN_OFF 1
 #define ARTIST_SHOWN_ON  2
 
@@ -674,8 +675,9 @@ static bool artist_shown(int32_t shown)
                                                             : ARTIST_SHOWN_OFF);
 }
 
-/* as the database's files are sorted (tagcache.c's compare()): <Untagged>
-   first, then by Music's rules, but for the Sort fields of each file's own */
+/* Compares as the database files are sorted (tagcache.c's compare()):
+   <Untagged> first, then by Music's rules, but by each file's own Sort
+   fields. */
 static int file_order(const char *a, const char *b)
 {
     const bool untagged_a = !strcmp(a, UNTAGGED);
@@ -685,8 +687,8 @@ static int file_order(const char *a, const char *b)
     return sortkey_compare(a, b);
 }
 
-/* a name's crc without regard to the case of Latin letters, as the database
-   takes two names for one */
+/* Returns a name's crc regardless of Latin letters' case, as the database
+   takes two such names for one. */
 static uint32_t name_crc(const char *name)
 {
     uint32_t crc = 0xffffffff;
@@ -704,37 +706,36 @@ static int cmp_crc(const void *a, const void *b)
     return (x > y) - (x < y);
 }
 
-/* A group's names, in the order of the database's files. The artists are the
-   songs' and the albums' at once, their two files read side by side, which
-   puts the names in one order: a name in both comes once where the two come
-   together. Their Sort fields may have them apart, each file's of its own, so
-   that a song's artist is known to be an album's by the albums' artists'
-   names, read first: as their crcs, sorted, in the room the caller gives. */
+/* A group's names, in the database files' order. The artists are the songs'
+   and the albums' at once, their two files read side by side, which puts the
+   names in one order: a name in both comes once where the two meet. Each
+   file's Sort fields may set them apart, so a song's artist is known to be an
+   album's by the albums' artists' names, read first as their sorted crcs into
+   the room the caller gives. */
 static struct {
     int files;
     int group;
-    /* the artists with a song of music: a bit for each place a name starts
-       at in the songs' and the albums' artists' files, NULL for all; none
-       past its bytes */
+    /* the artists with a song of music: a bit per place a name starts at in
+       the songs' and the albums' artists' files, NULL for all; none past its
+       bytes */
     uint8_t *music[2];
     size_t music_bytes[2];
     struct tagcache_search tcs[2];
     bool searching[2];  /* begun, to be finished */
     bool have[2];       /* its name read, not given yet */
     char name[2][TAGCACHE_BUFSZ];
-    int read;           /* of the files' names, deleted ones not */
+    int read;           /* of the files' names, not counting deleted ones */
     int unyielded;      /* those read since the last yield, of any group */
     uint32_t *albums;   /* the albums' artists' name_crc()s, NULL for none */
     int album_count;
 } names_in;
 
-/* The other threads let run every so many names read (group_next()), as
-   Updating Library's letters go through them, some 80 us each on an iPod,
-   and a search through the database: without it the wheel, the screen and
-   music's threads waited 1.45 s on an iPod of 13,000 songs. Only while a
-   search of the group is open, which keeps the database from being
-   committed (tagcache_hold()): the places of its names, read before and
-   after, are of the same files. */
+/* The other threads run every so many names read (group_next()), as Updating
+   Library's letters and a search go through them, some 80 us each on an
+   iPod; without it the wheel, the screen and music's threads would stall
+   for the whole search. Only while a search of the group is open, which
+   keeps the database from being committed (tagcache_hold()): the places of
+   its names, read before and after, stay of the same files. */
 #define NAMES_YIELD_READS 128
 
 static void names_yield(void)
@@ -750,7 +751,7 @@ static void names_yield(void)
     }
 }
 
-/* the albums' artists into the room, false if they don't fit */
+/* Reads the albums' artists into the room; false if they do not fit. */
 static bool albums_read(void *room, size_t size)
 {
     struct tagcache_search tcs;
@@ -768,7 +769,7 @@ static bool albums_read(void *room, size_t size)
             break;
         }
         crcs[n++] = name_crc(names_in.name[1]);
-        /* its search open, which holds commits off */
+        /* its search is open, which holds commits off */
         if (!(n & 255))
             yield();
     }
@@ -781,8 +782,8 @@ static bool albums_read(void *room, size_t size)
     return true;
 }
 
-/* the songs' artist is one of the albums', in their spelling or another;
-   without the albums' read, none is */
+/* True if the songs' artist is one of the albums', in their spelling or
+   another; none is without the albums' read. */
 static bool album_artist(const char *name)
 {
     if (!names_in.albums)
@@ -803,12 +804,12 @@ static bool album_artist(const char *name)
 }
 
 #ifdef HAVE_TC_RAMCACHE
-/* the places of the two artists' names of each track: the last of them
-   first, then a bit for each that a song of music has. A name's entry is
-   over 8 bytes, so a bit an 8 bytes tells them apart. */
+/* The places of each track's two artist names: the last of them first, then
+   a bit for each that a song of music has. A name's entry is over 8 bytes, so
+   a bit per 8 bytes tells them apart. */
 static int32_t artists_last[2];
-/* the bytes of their bits, by the first pass (artists_bits_measure()): 0
-   without */
+/* The bytes of their bits, by the first pass (artists_bits_measure()); 0
+   without. */
 static size_t artists_bits[2];
 
 static void artist_places(int idx_id, const int32_t *tag_seek, void *data)
@@ -827,8 +828,8 @@ static void artist_places(int idx_id, const int32_t *tag_seek, void *data)
 }
 #endif
 
-/* The room the artists' bits take (group_begin()), by a first pass over the
-   tracks, before the caller sets the room aside: 0 without */
+/* Returns the room the artists' bits take (group_begin()), by a first pass
+   over the tracks before the caller sets the room aside; 0 without. */
 static size_t artists_bits_measure(void)
 {
 #ifdef HAVE_TC_RAMCACHE
@@ -846,9 +847,10 @@ static size_t artists_bits_measure(void)
 #endif
 }
 
-/* Songs of music; artists with a song of music, as Music's Artists lists
-   them, an author of shows or books alone having no row to go to; every
-   album's name, a show's and a book's too, which open their own screens */
+/* True for a group's listed names: songs of music; artists with a song of
+   music, as Music's Artists lists them, an author of shows or books alone
+   having no row to go to; every album's name, a show's and a book's too,
+   which open their own screens. */
 static bool group_listed(int i)
 {
     if (names_in.group == GROUP_SONGS)
@@ -859,8 +861,8 @@ static bool group_listed(int i)
                && (names_in.music[i][seek >> 6] & (1 << ((seek >> 3) & 7))));
 }
 
-/* The artists' with room for the albums' (albums_read()) and, at its end,
-   for the bits artists_bits_measure() measured just before */
+/* Begins group g; the artists' with room for the albums' (albums_read()) and,
+   at its end, for the bits artists_bits_measure() measured just before. */
 static void group_begin(int g, void *room, size_t size)
 {
     names_in.files = g == GROUP_ARTISTS ? 2 : 1;
@@ -895,8 +897,8 @@ static void group_begin(int g, void *room, size_t size)
     }
 }
 
-/* the next name, NULL past the last: a song's track in *idx_id, or where an
-   artist is found (ARTIST_SHOWN_OFF, ARTIST_SHOWN_ON) */
+/* Returns the next name, NULL past the last: a song's track in *idx_id, or
+   where an artist is found (ARTIST_SHOWN_OFF, ARTIST_SHOWN_ON). */
 static const char *group_next(int32_t *idx_id)
 {
     for (int i = 0; i < names_in.files; i++)
@@ -926,14 +928,14 @@ static const char *group_next(int32_t *idx_id)
                       : file_order(names_in.name[0], names_in.name[1]);
     if (order < 0)
     {
-        /* a songs' artist, a guest's unless an album's too, which shows
-           with Group by Album Artist on in its albums' spelling */
+        /* a songs' artist, a guest's unless also an album's, which shows in
+           the albums' spelling with Group by Album Artist on */
         names_in.have[0] = false;
         *idx_id = album_artist(names_in.name[0]) ? ARTIST_SHOWN_OFF
                   : ARTIST_SHOWN_ON | ARTIST_SHOWN_OFF;
         return names_in.name[0];
     }
-    /* an albums' artist, the same of the songs' with it once */
+    /* an albums' artist, the songs' same one with it once */
     *idx_id = order == 0 ? ARTIST_SHOWN_ON | ARTIST_SHOWN_OFF : ARTIST_SHOWN_ON;
     names_in.have[0] = names_in.have[0] && order > 0;
     names_in.have[1] = false;
@@ -949,16 +951,12 @@ static void group_finish(void)
     }
 }
 
-/* through the database: its files of artists, albums and titles. If it may be
-   stopped, a press stops it, and false says so: what it found by then is
-   kept, as not all */
-
 /* The names' file in the plugins' buffer while Search is open, read whole as
-   it opens: from the disk at each letter, its 157 reads were half of each
-   search. The buffer is the core's while no plugin runs, and lent to others,
-   as the playlist of a song played from Search: let go of for that, and read
-   again as Search comes back. Marked at its end, and the copy is used only as
-   long as the mark and its header are as they were. */
+   it opens, rather than from the disk at each letter. The buffer is the
+   core's while no plugin runs, and lent to others, as for the playlist of a
+   song played from Search: let go for that and read again as Search comes
+   back. Marked at its end; the copy is used only while the mark and its
+   header are unchanged. */
 #define NAMES_MARK 0x5246534eu
 static unsigned char *names_ram;
 static size_t names_ram_len;
@@ -992,7 +990,7 @@ static void names_let_go(void)
 
 static void names_hold(void)
 {
-    /* still there: not read again, 1 MB, each time Search is back */
+    /* still there: the 1 MB is not read again each time Search is back */
     if (names_held())
         return;
     names_ram = NULL;
@@ -1024,25 +1022,25 @@ static void names_hold(void)
         names_ram = NULL;
 }
 
-/* the albums' numbers of the names' file are of the table of years as it
-   is, which it was written with: as the search found them */
+/* True if the names' file's album numbers are of the current table of years,
+   which it was written with, as the search found them. */
 static bool albums_known;
 
-/* the album found last, of the run of those of its name, and whether one of
-   them is a name's merged compilations' row, which all of that name's merged
-   ones share */
+/* The album found last, of the run of those of its name, and whether one of
+   them is a name's merged compilations' row, which all its merged ones
+   share. */
 static struct {
     bool found;
     bool compilation;
     char name[NAME_BYTES + 1];
 } album_run;
 
-/* An album of the name of the one found before it, which the names' file has
-   next to it: of another album artist, a row of its own only as Albums has
-   them apart (Artist under Album), and with the numbers that tell them apart;
-   but for a name's merged compilations, one album there, its row the first
-   of theirs (album_years_compilation_first()). One that isn't is found: the
-   run goes on with it */
+/* True for an album of the same name as the one found before it, which the
+   names' file has next to it: of another album artist, a row of its own only
+   as Albums lists them apart (Artist under Album), with the numbers that tell
+   them apart; except a name's merged compilations, one album there, its row
+   the first of theirs (album_years_compilation_first()). One that is not the
+   same is found, and the run goes on with it. */
 static bool same_album_name(const char *name, int32_t idx_id)
 {
     const bool apart = global_settings.album_artists && albums_known;
@@ -1067,17 +1065,17 @@ static bool names_albums_known(const struct names_header *h)
     return h->albums == album_years_count() && h->table == album_years_hash();
 }
 
-/* the number of a found album in the table of years, -1 if it isn't known,
-   as without the names' file or the table */
+/* Returns a found album's number in the table of years, -1 if not known, as
+   without the names' file or the table. */
 static int album_of(const struct result *r)
 {
     return albums_known && r->idx_id >= 0 && r->idx_id < album_years_count()
            ? r->idx_id : -1;
 }
 
-/* its album artist, after its name in Search's list as Albums has it, with
-   MENU_LIGHT_SEP between: the name alone without Artist under Album, or if
-   it isn't known */
+/* Returns its row's name: its album artist after its name, as Albums has it,
+   with MENU_LIGHT_SEP between; the name alone without Artist under Album or
+   if not known. */
 static const char *album_row_name(const struct result *r, char *buf, size_t size)
 {
     const char *name = pool + r->name;
@@ -1088,8 +1086,8 @@ static const char *album_row_name(const struct result *r, char *buf, size_t size
     memcpy(buf, name, len);
     buf[len] = MENU_LIGHT_SEP;
 #ifdef HAVE_TC_RAMCACHE
-    /* "Various Artists" for a name's merged compilations of several, one
-       album, as Albums has it */
+    /* "Various Artists" for a name's merged compilations of several artists,
+       one album, as Albums has it */
     if (album_years_compilation_shared(no))
     {
         strlcpy(buf + len + 1, str(LANG_VARIOUS_ARTISTS), size - len - 1);
@@ -1102,7 +1100,8 @@ static const char *album_row_name(const struct result *r, char *buf, size_t size
     return name;
 }
 
-/* the names' file opened past its header, if it's of this database: -1 if not */
+/* Opens the names' file past its header if it is of this database; -1 if
+   not. */
 static int open_names(struct names_header *h)
 {
     int fd = open(NAMES_FILE, O_RDONLY);
@@ -1118,17 +1117,17 @@ static int open_names(struct names_header *h)
     return fd;
 }
 
-/* The names' file read through an entry at a time, from its copy in memory
-   or from the disk in pieces, from its start or a place in it */
+/* Reads the names' file an entry at a time, from its copy in RAM or from the
+   disk in pieces, from its start or a place in it. */
 struct names_reader {
-    int fd;                         /* -1 for the copy in memory */
+    int fd;                         /* -1 for the copy in RAM */
     const unsigned char *p, *end;
     off_t chunk_at;                 /* the file's place of the piece read */
     bool more;                      /* past the piece */
     int e, count;                   /* the next entry's number, and all */
 };
 
-/* at its first entry: false if there's none of this database */
+/* Opens at its first entry; false if there is none of this database. */
 static bool reader_open(struct names_reader *r, struct names_header *h)
 {
     unsigned char *const chunk = names_buf + NAMES_CARRY;
@@ -1136,7 +1135,7 @@ static bool reader_open(struct names_reader *r, struct names_header *h)
     r->e = 0;
     if (names_held())
     {
-        /* all of it in memory, as read when Search opened */
+        /* all of it in RAM, as read when Search opened */
         memcpy(h, names_ram, sizeof(*h));
         r->p = names_ram + sizeof(*h);
         r->end = names_ram + names_ram_len;
@@ -1174,7 +1173,7 @@ static void reader_close(struct names_reader *r)
     r->fd = -1;
 }
 
-/* at the entry at, the e'th: false if it can't be read */
+/* Seeks to the entry at, the e'th; false if it cannot be read. */
 static bool reader_seek(struct names_reader *r, int32_t at, int e)
 {
     unsigned char *const chunk = names_buf + NAMES_CARRY;
@@ -1187,7 +1186,7 @@ static bool reader_seek(struct names_reader *r, int32_t at, int e)
         r->p = names_ram + at;
         return true;
     }
-    /* from the sector it's in, as the pieces are read */
+    /* from its sector, as the pieces are read */
     const off_t from = at & ~(off_t)511;
     if (lseek(r->fd, from, SEEK_SET) != from)
         return false;
@@ -1201,8 +1200,8 @@ static bool reader_seek(struct names_reader *r, int32_t at, int e)
     return true;
 }
 
-/* the next entry, its place in *at: NULL past the last or at one not as
-   written */
+/* Returns the next entry, its place in *at; NULL past the last or at a
+   malformed one. */
 static const unsigned char *reader_next(struct names_reader *r, int32_t *at)
 {
     unsigned char *const chunk = names_buf + NAMES_CARRY;
@@ -1225,7 +1224,7 @@ static const unsigned char *reader_next(struct names_reader *r, int32_t *at)
         return NULL;
     const int name_len = entry[5], folded_len = entry[6 + name_len];
     if (entry[0] >= GROUPS || r->end - entry < 7 + name_len + folded_len)
-        return NULL; /* not as written */
+        return NULL; /* malformed */
     *at = r->fd < 0 ? entry - names_ram
                     : (int32_t)(r->chunk_at + (entry - chunk));
     r->p += 7 + name_len + folded_len;
@@ -1233,7 +1232,7 @@ static const unsigned char *reader_next(struct names_reader *r, int32_t *at)
     return entry;
 }
 
-/* an entry's name into shown, its track or album into *idx_id */
+/* Copies an entry's name into shown, its track or album into *idx_id. */
 static void entry_name(const unsigned char *entry, char *shown, int32_t *idx_id)
 {
     memcpy(idx_id, entry + 1, sizeof(*idx_id));
@@ -1241,8 +1240,8 @@ static void entry_name(const unsigned char *entry, char *shown, int32_t *idx_id)
     shown[entry[5]] = '\0';
 }
 
-/* the entry's group if it matches the query, as it's in the list; -1 if not.
-   With next, the letters that may follow too */
+/* Returns the entry's group, as the list has it, if it matches the query;
+   -1 if not. With next, marks the letters that may follow too. */
 static int entry_matches(const unsigned char *entry, uint8_t *next,
                          char *shown, int32_t *idx_id)
 {
@@ -1256,8 +1255,8 @@ static int entry_matches(const unsigned char *entry, uint8_t *next,
     return g;
 }
 
-/* the n'th match of group g found at at, the e'th entry: marked, if it's at
-   a step */
+/* Notes the n'th match of group g, found at at as the e'th entry, as a mark
+   if it falls on a step. */
 static void mark_put(int g, int n, int32_t at, int e)
 {
     if (n % mark_step[g])
@@ -1276,9 +1275,9 @@ static void mark_put(int g, int n, int32_t at, int e)
     };
 }
 
-/* Through the names' file, every name of it, as the letters that may follow
-   are of all that match: false if there's none of this database. A press
-   stops it, if it may be stopped, as *stopped says. */
+/* Goes through every name of the names' file, as the letters that may follow
+   come from all matches; false if there is none of this database. If
+   stoppable, a press stops it, as *stopped says. */
 static bool search_names(bool stoppable, bool *stopped)
 {
     struct names_header h;
@@ -1318,9 +1317,9 @@ static bool search_names(bool stoppable, bool *stopped)
     return true;
 }
 
-/* Each of g's matches from the from'th on to fn, which says whether to go
-   on, through the names' file: from the nearest mark before it, its run of
-   albums of a name as it was there. False if it can't be read */
+/* Calls fn, which says whether to go on, with each of g's matches from the
+   from'th, through the names' file: from the nearest mark before it, with its
+   run of albums of a name as it was there. False if it cannot be read. */
 typedef bool match_fn(int n, const char *name, int32_t idx_id, void *data);
 
 static bool names_walk(int g, int from, match_fn *fn, void *data)
@@ -1341,7 +1340,7 @@ static bool names_walk(int g, int from, match_fn *fn, void *data)
                                     : -1;
     if (ok && k >= 0)
     {
-        /* a match, its run of albums begun as the mark has it */
+        /* a match: its run of albums begun as the mark has it */
         const struct mark *m = &marks[g][k];
         ok = reader_seek(&r, m->at, m->e) && (entry = reader_next(&r, &at))
              && entry[0] == g;
@@ -1359,7 +1358,7 @@ static bool names_walk(int g, int from, match_fn *fn, void *data)
             n++;
         }
     }
-    /* the groups one after another in it */
+    /* the groups come one after another in it */
     while (ok && more && n < group_total[g] && (entry = reader_next(&r, &at))
            && entry[0] <= g)
     {
@@ -1374,8 +1373,8 @@ static bool names_walk(int g, int from, match_fn *fn, void *data)
     return ok;
 }
 
-/* as that, through the database's files, without the names' file: from the
-   group's start */
+/* The same through the database files, without the names' file: from the
+   group's start. */
 static bool tags_walk(int g, int from, match_fn *fn, void *data)
 {
     size_t room = 0;
@@ -1413,17 +1412,17 @@ static bool group_walk(int g, int from, match_fn *fn, void *data)
                             : tags_walk(g, from, fn, data);
 }
 
-/* into the window being read, while it has room */
+/* Adds to the window being read while it has room. */
 static bool window_add(int n, const char *name, int32_t idx_id, void *data)
 {
     (void)n;
     return add_result((intptr_t)data, name, idx_id);
 }
 
-/* The i'th of a group's results: read again with those around it, more of
-   them after it, if it isn't in the window; from it, if the names before it
-   fill the window's pool. NULL if it can't be, as of a database or settings
-   other than the results are of */
+/* Returns the i'th of a group's results, reading it again with those around
+   it, more after it, if it is not in the window; from it, if the names
+   before it fill the window's pool. NULL if it cannot, as for a database or
+   settings other than the results'. */
 static const struct result *result_at(int g, int i)
 {
     if (g < 0 || i < 0 || i >= group_total[g])
@@ -1451,15 +1450,15 @@ static const struct result *result_at(int g, int i)
     return &results[group_first[g] + i - group_from[g]];
 }
 
-/* its name, or "" */
+/* Returns its name, or "". */
 static const char *result_name(const struct result *r)
 {
     return r ? pool + r->name : "";
 }
 
-/* through the database: its files of artists, albums and titles, as the names'
-   file has them if it's there. If it may be stopped, a press stops it, and
-   false says so: what it found by then is kept, as not all */
+/* Searches the database's artists, albums and titles, through the names'
+   file if it is there. If stoppable, a press stops it and false says so;
+   what it found by then is kept, as not all. */
 static bool search_all(bool stoppable)
 {
     for (int g = 0; g < GROUPS; g++)
@@ -1487,8 +1486,8 @@ static bool search_all(bool stoppable)
     /* every name looked at, past full windows too */
     if (!search_names(stoppable, &stopped))
     {
-        /* the albums' artists in the plugins' buffer, which the names' file
-           isn't in */
+        /* the albums' artists in the plugins' buffer, which the names' file is
+           not in */
         size_t room = 0;
         void *albums = NULL;
         if (!plugin_is_running())
@@ -1537,7 +1536,8 @@ static bool search_all(bool stoppable)
     return !stopped;
 }
 
-/* with a letter more, among what matched already, which is all that does */
+/* Narrows with one more letter among what matched already, which is all
+   that can match. */
 static void search_within(void)
 {
     memset(next_letters, 0, sizeof(next_letters));
@@ -1551,15 +1551,16 @@ static void search_within(void)
                 r[kept++] = r[i];
         }
         group_count[g] = group_total[g] = kept;
-        /* those of this query read again from the start */
+        /* those of this query are read again from the start */
         mark_count[g] = 0;
     }
     next_known = true;
     keep_letters();
 }
 
-/* what matched before is all that may match now: before, with all of it kept,
-   leads the query, of the same database and artists */
+/* True if what matched before is all that may match now: before, with all
+   of it kept, is the start of the query, of the same database and
+   artists. */
 static bool narrows(const char *before)
 {
     bool narrower = have_results && before[0]
@@ -1571,7 +1572,7 @@ static bool narrows(const char *before)
     return narrower;
 }
 
-/* the results, of the query: false if a press stopped that */
+/* Finds the query's results; false if a press stopped that. */
 static bool search(const char *before, bool stoppable)
 {
     fold_query();
@@ -1581,9 +1582,9 @@ static bool search(const char *before, bool stoppable)
     return true;
 }
 
-/* The list: the name of each group that has any, then those in it. Of the
-   artists and the albums only the first few, and See All for the rest as a
-   list of its own, so that the songs aren't far down. */
+/* The list: each group's name if it has any, then its rows. Only the first
+   few artists and albums, with See All for the rest as a list of its own, so
+   the songs are not far down. */
 #define PREVIEW 3
 
 static bool previewed(int g)
@@ -1606,8 +1607,8 @@ static int row_count(void)
     return rows;
 }
 
-/* the group of a row, and its place in it: -1 for the group's name, PREVIEW
-   for See All */
+/* Returns a row's group and its place in it: -1 for the group's name,
+   PREVIEW for See All. */
 static int row_group(int row, int *index)
 {
     for (int g = 0; g < GROUPS; g++)
@@ -1656,7 +1657,7 @@ static bool row_is_group(int row, void *data)
     return row_group(row, &index) >= 0 && index < 0;
 }
 
-/* an explicit song's badge after its title */
+/* True for an explicit song, badged after its title. */
 static bool row_is_explicit(int row, void *data)
 {
     (void)data;
@@ -1696,8 +1697,8 @@ static void add_letters(const char *letters, int set)
     }
 }
 
-/* an alphabet: its letters, then those of it the library has that they
-   haven't, as "Ї" with Russian menus */
+/* Adds an alphabet: its letters, then those of it the library has that they
+   lack, as "Ї" with Russian menus. */
 static void add_script(enum script s, const char *letters, const uint8_t *present,
                        int set)
 {
@@ -1725,10 +1726,10 @@ static bool script_present(enum script s, const uint8_t *present)
     return false;
 }
 
-/* What the file says the library has. Of another database it's still that of
-   one before, for the ring, until Updating Library looks again: one made in the
-   background, as after Menu pressed during the import, would leave just the
-   menu's letters and the Latin ones. */
+/* Takes what the file says the library has. Of another database it still
+   holds an earlier one's, for the ring, until Updating Library looks again:
+   one made in the background, as after Menu during the import, would leave
+   only the menu's letters and the Latin ones. */
 static void read_letters(struct letters_file *f, bool this_database)
 {
     int fd = open(LETTERS_FILE, O_RDONLY);
@@ -1752,7 +1753,7 @@ static void make_strip(void)
     strip.pitch_font = -1;
     /* room kept for the digits, the space and the delete, which come last */
     strip.room = STRIP_MAX - (int)(sizeof(digit_letters) - 1) - 2;
-    /* first as the lists have it, with the menu language's own letters of it */
+    /* the lists' first alphabet, with the menu language's own letters of it */
     const unsigned first = sortkey_get_first();
     const int native = first_script(first);
     const struct sortkey_language *lang =
@@ -1773,8 +1774,8 @@ static void make_strip(void)
         strip.pos = 0;
 }
 
-/* The Latin alphabets of the menu languages that have letters of their
-   own, in their order, as capitals: the others type A to Z */
+/* The Latin alphabets of the menu languages with letters of their own, in
+   order, as capitals: the others type A to Z. */
 static const struct {
     const char *lang;
     const char *letters;
@@ -1811,7 +1812,7 @@ static const struct {
     { "tagalog",      "ABCDEFGHIJKLMNÑOPQRSTUVWXYZ" },
 };
 /* Japanese names in both kanas, voiced and small ones too, which Search
-   folds away; Russian with Ё */
+   folds away; Russian with Ё. */
 static const char hiragana_letters[] =
     "あいうえおかがきぎくぐけげこごさざしじすずせぜそぞただちぢっつづてでとど"
     "なにぬねのはばぱひびぴふぶぷへべぺほぼぽまみむめもゃやゅゆょよらりるれろ"
@@ -1823,8 +1824,9 @@ static const char katakana_letters[] =
 static const char russian_letters[] = "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ";
 static const char name_marks[] = "-&'.()";
 
-/* ⇧, the menu language's letters if it has its own, the Latin ones, the
-   digits and the marks, then the space, the delete and ✓ */
+/* Makes the naming ring: ⇧, the menu language's letters if it has its own,
+   the Latin ones, the digits and the marks, then the space, the delete and
+   ✓. */
 static void make_name_strip(void)
 {
     const char *lang = (const char *)global_settings.lang_file;
@@ -1867,16 +1869,17 @@ void music_search_forget(void)
 
 bool music_search_letters_stale(void)
 {
-    /* none to look through yet: not Updating Library at each start for that */
+    /* nothing to look through yet: Updating Library does not run at each
+       start for that */
     if (!tagcache_is_usable())
         return false;
     struct letters_file f;
     read_letters(&f, true);
     if (f.version != LETTERS_VERSION)
         return true;
-    /* the names' file is of another database, or its version: none, as when
-       it couldn't be written, and Search goes through the database instead
-       until the next Updating Library, which isn't at each start for it */
+    /* the names' file is of another database or version: none, as when it
+       could not be written, and Search goes through the database instead until
+       the next Updating Library, which does not run at each start for it */
     if (!file_exists(NAMES_FILE))
         return false;
     struct names_header h;
@@ -1884,20 +1887,20 @@ bool music_search_letters_stale(void)
     if (fd < 0)
         return true;
     close(fd);
-    /* its albums' numbers of another table, as one not made as it was
+    /* its albums' numbers are of another table, as one made since it was
        written: known once the table is made */
     return album_years_ready() && !names_albums_known(&h);
 }
 
-/* What the names' file is gathered in before it's written: the plugins' buffer,
-   free on Updating Library, so that all of it goes in one write, rather than
-   some 140 that began within a sector; names_buf without that */
+/* Where the names' file is gathered before it is written: the plugins'
+   buffer, free during Updating Library, so it goes in one write rather than
+   many mid-sector ones; names_buf without it. */
 static unsigned char *put_buf;
 static int put_size;
-static bool put_flushed; /* some of it written already, the header first */
+static bool put_flushed; /* some of it already written, the header first */
 
-/* an entry of the names' file into put_buf at *used, written out first if
-   there's no room: false if writing failed */
+/* Puts an entry of the names' file into put_buf at *used, writing it out
+   first if there is no room; false if writing failed. */
 static bool put_name(int fd, int *used, int group, int32_t idx_id, const char *name,
                      const ucschar_t *folded, int n)
 {
@@ -1909,7 +1912,7 @@ static bool put_name(int fd, int *used, int group, int32_t idx_id, const char *n
         put_flushed = true;
     }
     unsigned char *p = put_buf + *used;
-    /* as long as it may be, cut where a character starts */
+    /* as long as allowed, cut where a character starts */
     int name_len = strlen(name);
     if (name_len > NAME_BYTES)
     {
@@ -1927,8 +1930,8 @@ static bool put_name(int fd, int *used, int group, int32_t idx_id, const char *n
     return true;
 }
 
-/* the names a tag's file has, 0 without it: its header read once, which
-   MAX() over the call would read twice */
+/* Returns the names in a tag's file, 0 without it: its header read once,
+   which MAX() over the call would read twice. */
 static int tag_names(int tag)
 {
     const int count = tagcache_get_tag_count(tag);
@@ -1939,8 +1942,8 @@ void music_search_letters_make(void (*progress)(int done, int total))
 {
     if (!tagcache_is_usable())
         return;
-    /* the names of the tag files, deleted ones too: Updating Library's bar
-       stood empty for the seconds this took */
+    /* the names of the tag files, deleted ones too, for Updating Library's
+       bar */
     int done = 0, total = tag_names(tag_albumartist);
     for (int g = 0; g < GROUPS; g++)
         total += tag_names(group_tag[g]);
@@ -2019,7 +2022,7 @@ void music_search_letters_make(void (*progress)(int done, int total))
         group_finish();
     }
 
-    /* whole or not at all: the header, with the count, in it last */
+    /* whole or not at all: the header, with the count, goes in last */
     bool names_ok;
     if (!put_flushed)
     {
@@ -2030,13 +2033,12 @@ void music_search_letters_make(void (*progress)(int done, int total))
         names_ok = names_fd >= 0 && write(names_fd, put_buf, used) == used
                    && lseek(names_fd, 0, SEEK_SET) == 0
                    && write(names_fd, &h, sizeof(h)) == sizeof(h);
-    /* none rather than those of the database before */
+    /* none rather than those of the earlier database */
     if (names_fd < 0 || !whole_file_close(names_fd, NAMES_FILE, names_ok))
         remove(NAMES_FILE);
 
     whole_file_write(LETTERS_FILE, &f, sizeof(f));
-    /* after the files too: the iPod writes as fast as its CPU goes, and at
-       30 MHz the names' 650 KB took 2 s */
+    /* after the files too: the iPod writes as fast as its CPU runs */
     cpu_boost(false);
 }
 
@@ -2060,8 +2062,8 @@ static void delete_char(void)
     query[len] = '\0';
 }
 
-/* A letter's small form, as the ring shows them without ⇧: of the Latin
-   alphabets of the menu languages, Greek and Cyrillic */
+/* Returns a letter's small form, as the ring shows it without ⇧: of the
+   menu languages' Latin alphabets, Greek and Cyrillic. */
 static ucschar_t small(ucschar_t c)
 {
     if (c == 0x130) /* Turkish İ */
@@ -2083,7 +2085,7 @@ static ucschar_t small(ucschar_t c)
     return c;
 }
 
-/* the letter as the ring shows it and types it */
+/* Returns the letter as the ring shows and types it. */
 static ucschar_t name_letter(ucschar_t c)
 {
     return name_shift == SHIFT_OFF ? small(c) : c;
@@ -2110,7 +2112,7 @@ static ucschar_t name_last(size_t *at)
     return c;
 }
 
-/* room for one more letter of this one */
+/* True if there is room for one more of this letter. */
 static bool name_room(ucschar_t c)
 {
     unsigned char utf8[8];
@@ -2118,7 +2120,8 @@ static bool name_room(ucschar_t c)
            && strlen(name_text) + (utf8encode(c, utf8) - utf8) <= name_max;
 }
 
-/* anything but spaces and dots, which a file's name loses at its end */
+/* True for anything but spaces and dots, which a file's name loses at its
+   end. */
 static bool name_ready(void)
 {
     for (const char *s = name_text; *s; s++)
@@ -2146,7 +2149,7 @@ static bool name_possible(ucschar_t c)
     }
 }
 
-/* the last letter as c, and after it, if next */
+/* Replaces the last letter with c, and puts next after it if given. */
 static bool name_put(size_t at, ucschar_t c, ucschar_t next)
 {
     unsigned char utf8[16];
@@ -2188,7 +2191,7 @@ static ucschar_t syllable(int first, int vowel, int last)
     return HANGUL_FIRST + (first * 21 + vowel) * 28 + last;
 }
 
-/* A letter of Hangul after the last one, into a syllable with it as a phone
+/* Composes a Hangul letter with the last one into a syllable, as a phone
    types them: a vowel after a consonant, a consonant under a syllable, two of
    them into one, and a syllable's last consonant on to the next one before a
    vowel. False if it stands alone. */
@@ -2257,7 +2260,7 @@ static void name_delete(void)
         name_shift = SHIFT_ONE;
 }
 
-/* the letter at i may come next: a space and the delete always */
+/* True if the letter at i may come next: a space and the delete always. */
 static bool letter_possible(int i)
 {
     const ucschar_t c = strip.c[i];
@@ -2269,7 +2272,8 @@ static bool letter_possible(int i)
     return bit < 0 || (next_letters[bit >> 3] & (1 << (bit & 7)));
 }
 
-/* The one chosen, by the wheel: on to the next that may come in that way */
+/* Moves the chosen letter by the wheel, on to the next that may come in
+   that direction. */
 static void strip_step(int dir)
 {
     for (int k = 0; k < strip.count; k++)
@@ -2280,9 +2284,9 @@ static void strip_step(int dir)
     }
 }
 
-/* and once what may come next is known, the letter nearest the one chosen that
-   may, if it may not, ahead first; with none of them, as after a whole word,
-   the space */
+/* Once what may come next is known, moves to the nearest letter that may if
+   the chosen one may not, ahead first; with none, as after a whole word, to
+   the space. */
 static void strip_settle(void)
 {
     if (letter_possible(strip.pos))
@@ -2314,8 +2318,8 @@ static void strip_settle(void)
 #define DIM_TEXT   ui_colour(UI_COLOUR_SEARCH_DIM)
 
 /* Neo's shapes: a rounded field 26 px high, the letters in the text font 24
-   px apart, the one chosen on a rounded rectangle of 22 by 24, its keys from
-   the theme's glyphs, no rule under them */
+   px apart, the chosen one on a rounded rectangle of 22 by 24, its keys from
+   the theme's glyphs, no rule under them. */
 #include "gui/neo_glyphs.h"
 #include "gui/modern_glyphs.h"
 #if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
@@ -2326,7 +2330,7 @@ extern void lcd_alpha_bitmap_part(const unsigned char *src, int src_x,
 #define ROUNDED       (ui_metric(UI_METRIC_SELECTION_RADIUS) > 0 \
                        || ui_metric(UI_METRIC_SEARCH_RADIUS) > 0)
 /* Modern's: the field's own corners, a magnifier in it, the marker's corners
-   tighter, its keys' glyphs */
+   tighter, its keys' glyphs. */
 #define MODERN        (ui_metric(UI_METRIC_SEARCH_RADIUS) > 0)
 #define FIELD_RADIUS  (MODERN ? ui_metric(UI_METRIC_SEARCH_RADIUS) \
                               : ui_metric(UI_METRIC_SELECTION_RADIUS))
@@ -2336,13 +2340,13 @@ extern void lcd_alpha_bitmap_part(const unsigned char *src, int src_x,
 #define MARKER_H      24
 /* Dieter's: the field a recessed slot from the margin less 4 to as far from
    the other side, its caret in the signal colour; the letters on round
-   typewriter keys (dieter_glyphs.h), the one chosen ringed in the signal
+   typewriter keys (dieter_glyphs.h), the chosen one ringed in the signal
    colour while the letters are being chosen, a key's pitch apart; the list's
-   rows under them */
+   rows under them. */
 #include "gui/dieter_glyphs.h"
 #define KEYS          (ui_metric(UI_METRIC_SEARCH_KEYS) > 0)
-/* the strip's sizes grow with the key's (DIETER_SEARCH_KEY_HALF, from its
-   ring's radius in make_dieter_theme.py) */
+/* The strip's sizes grow with the key's (DIETER_SEARCH_KEY_HALF, from its
+   ring's radius in make_dieter_theme.py). */
 #ifdef UI_220X176
 #define KEYS_FIELD_H  18    /* the slot's rows, its lip under them */
 #define KEYS_FIELD_VP 22    /* the field's viewport, the slot 2 rows down */
@@ -2358,26 +2362,26 @@ extern void lcd_alpha_bitmap_part(const unsigned char *src, int src_x,
 #define KEYS_STRIP_VP (34 + 2 * KEYS_GROW)
 #define KEYS_PITCH    (24 + 2 * KEYS_GROW)
 #endif
-/* the keys' letters in the list's font, with the larger keys */
+/* The keys' letters in the list's font, with the larger keys. */
 #define KEYS_FONT     UI_FONT_LIST
 
 static struct viewport field_vp, strip_vp, list_vp[NB_SCREENS];
-/* the theme's, as set_foreground() changes the viewport's own */
+/* The theme's, as set_foreground() changes the viewport's own. */
 static unsigned text_colour;
 static struct gui_synclist lists;
 static bool in_results;
-/* the field and the letters off the screen, the list in their room: as
+/* The field and the letters off the screen, the list in their room: as
    in_results, but changed after it, as they slide (letters_slide()); ignored
-   while a name is typed. The rows they are in, and the list's height
-   without them */
+   while a name is typed. Also the rows they are in, and the list's height
+   without them. */
 static bool letters_off;
 static int band_y, band_h, off_h;
 static int pitch; /* from one letter to the next */
 
-/* the viewports, the list as many whole lines as fit under the letters, or
-   from the top with them off the screen: a pitch the same, so that its rows
-   go on under them as they slide, the pixels left under it, or in its first
-   rows where a theme's lists spread them */
+/* Lays out the viewports: the list as many whole lines as fit under the
+   letters, or from the top with them off the screen, at the same pitch so
+   its rows go on under them as they slide; the pixels left over go under it,
+   or into its first rows where a theme's lists spread them. */
 static void make_layout(void)
 {
     struct viewport ui;
@@ -2395,8 +2399,8 @@ static void make_layout(void)
     else if (ROUNDED)
     {
         field_h = FIELD_HEIGHT + 2;
-        /* the key and 2 px over and under it: with 3, Modern's list was
-           2 px short of a sixth row, and those went to the letters */
+        /* the key and 2 px above and below it, which leaves Modern's list
+           room for a sixth row */
         strip_h = MARKER_H + 4;
     }
     int lines = (ui.height - field_h - strip_h) / row;
@@ -2414,7 +2418,7 @@ static void make_layout(void)
     }
     field_vp = strip_vp = ui;
     /* the letters in the hints' font: 13 px Medium in Neo; on Dieter's keys
-       its second lines' */
+       its second lines' font */
     if (KEYS && font_find(ui_font_file(KEYS_FONT)) >= 0)
         strip_vp.font = font_find(ui_font_file(KEYS_FONT));
     else if (ROUNDED && font_find(ui_font_file(UI_FONT_HINT)) >= 0)
@@ -2433,7 +2437,7 @@ static void make_layout(void)
     band_y = ui.y;
     band_h = field_h + strip_h;
     /* without them, down to the foot in a theme whose lists' rows spread
-       there (UI_METRIC_ROW_SPREAD), as its other lists */
+       there (UI_METRIC_ROW_SPREAD), as in its other lists */
     off_h = ui_metric(UI_METRIC_ROW_SPREAD) ? ui.height
                                             : MAX(ui.height / row, 1) * row;
     const bool off = letters_off && !naming;
@@ -2447,8 +2451,8 @@ static void make_layout(void)
         }
     }
 
-    /* as wide as the widest of them, with room on both sides: once for the
-       letters and the font, as there are hundreds */
+    /* as wide as the widest of them, with room on both sides: measured once
+       per font, as there are hundreds */
     if (strip.pitch_font == strip_vp.font)
         return;
     strip.pitch_font = strip_vp.font;
@@ -2473,8 +2477,8 @@ static void make_layout(void)
 }
 
 #if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
-/* Dieter's slot: its floor, the shade of its top wall over two rows, the lit
-   lip under it */
+/* Draws Dieter's slot: its floor, its top wall's shade over two rows, the
+   lit lip under it. */
 static void draw_slot(struct screen *display, int x, int y, int w, int h)
 {
     display->set_drawmode(DRMODE_SOLID);
@@ -2492,7 +2496,7 @@ static void draw_slot(struct screen *display, int x, int y, int w, int h)
     display->hline(x, x + w - 1, y + h);
 }
 
-/* a key, as the screen's look has it, its middle at cx, cy; ringed */
+/* Draws a key in the screen's look, centred at cx, cy; ringed if asked. */
 static void draw_key(struct screen *display, int cx, int cy, bool ringed)
 {
     static struct bitmap key[2];
@@ -2522,9 +2526,9 @@ static void draw_key(struct screen *display, int cx, int cy, bool ringed)
 }
 #endif
 
-/* a rectangle with its corners cut, as the selection's are, from the colour
-   at its top to the one at its bottom: a line at a time, as
-   gradient_fillrect() went a pixel past the width */
+/* Fills a rectangle with corners cut as the selection's, graded from the
+   colour at its top to the one at its bottom, a line at a time, as
+   gradient_fillrect() goes a pixel past the width. */
 static void fill_rounded(struct screen *display, int x, int y, int w, int h,
                          unsigned top, unsigned bottom)
 {
@@ -2554,10 +2558,10 @@ static void fill_rounded(struct screen *display, int x, int y, int w, int h,
 static void draw_field(struct screen *display)
 {
     const int line = font_get(field_vp.font)->height;
-    /* as wide as the selected row; in a rounded theme from where a list of
-       covers' rows without one start (UI_METRIC_ROW_COVER_INSET), or their
-       text where the theme has no place of its own for them, to where the
-       text ends. Right to left from the other end */
+    /* as wide as the selected row; in a rounded theme from where coverless
+       rows of a covers list start (UI_METRIC_ROW_COVER_INSET), or their text
+       where the theme has no place of its own for them, to where the text
+       ends. Right to left from the other end. */
     const int pad = global_settings.list_text_padding;
     const int inset = ui_metric(UI_METRIC_ROW_COVER_INSET);
     /* Nothing's as wide as its selected row */
@@ -2590,7 +2594,7 @@ static void draw_field(struct screen *display)
     else
         fill_rounded(display, x, y, w, h, FIELD_FILL, FIELD_FILL);
 
-    /* its end, if it is longer than the field */
+    /* its end, if longer than the field */
     const char *text = naming ? name_text : query;
     display->getstringsize(text, &text_w, &text_h);
     while (*text && text_w > w - (MODERN ? 40 : 20))
@@ -2625,7 +2629,7 @@ static void draw_field(struct screen *display)
         }
         else if (KEYS)
         {
-            /* where you are: the signal colour */
+            /* the current place: the signal colour */
             display->set_foreground(ui_colour(UI_COLOUR_SIGNAL));
             display->fillrect(text_x + text_w + 1, y + 4, 2, h - 8);
         }
@@ -2645,7 +2649,7 @@ static void draw_field(struct screen *display)
     display->update_viewport();
 }
 
-/* a space, as a bracket open at the top */
+/* Draws a space as a bracket open at the top. */
 static void draw_space(struct screen *display, int cx, int cy)
 {
     display->vline(cx - 7, cy - 1, cy + 3);
@@ -2656,7 +2660,7 @@ static void draw_space(struct screen *display, int cx, int cy)
     display->vline(cx + 7, cy - 1, cy + 3);
 }
 
-/* a delete, as a key pointing left with a cross in it */
+/* Draws a delete as a key pointing left with a cross in it. */
 static void draw_delete(struct screen *display, int cx, int cy)
 {
     const int l = cx - 9, r = cx + 8, t = cy - 6, b = cy + 6;
@@ -2671,8 +2675,8 @@ static void draw_delete(struct screen *display, int cx, int cy)
     display->drawline(cx - 2, cy + 3, cx + 4, cy - 3);
 }
 
-/* ⇧, as an arrow up: hollow, filled for a capital, and underlined too while
-   they all are */
+/* Draws ⇧ as an arrow up: hollow, filled for a capital, and underlined too
+   while all are capitals. */
 static void draw_shift(struct screen *display, int cx, int cy)
 {
     const int top = cy - 7, base = cy;
@@ -2696,7 +2700,7 @@ static void draw_shift(struct screen *display, int cx, int cy)
         display->fillrect(cx - 4, base + 7, 9, 2);
 }
 
-/* ✓, two strokes two pixels thick */
+/* Draws ✓ in two strokes two pixels thick. */
 static void draw_done(struct screen *display, int cx, int cy)
 {
     for (int d = 0; d < 2; d++)
@@ -2713,10 +2717,10 @@ static void draw_strip_item(struct screen *display, int i, int cx, bool chosen)
 #if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
     if (KEYS)
     {
-        /* each on its key, the chosen one ringed while it is being chosen;
-           a letter no name goes on with lighter, as are the others. Right
-           to left the keys at the places the letters take, as the text is
-           drawn mirrored and the pictures and lines aren't */
+        /* each on its key, the chosen one ringed while being chosen; a letter
+           no name goes on with lighter, as are the others. Right to left the
+           keys sit at the letters' places, as the text is drawn mirrored and
+           the pictures and lines are not */
         const int kx = VP_IS_RTL(&strip_vp) ? strip_vp.width - cx : cx;
         draw_key(display, kx, cy, chosen && !in_results);
         display->set_foreground(letter_possible(i) ? text_colour : DIM_TEXT);
@@ -2740,19 +2744,19 @@ static void draw_strip_item(struct screen *display, int i, int cx, bool chosen)
             display->drawline(kx, cy + 1, kx + 2, cy - 1);
             return;
         }
-        chosen = false; /* its letter as the others' */
+        chosen = false; /* its letter drawn as the others */
     }
 #endif
     if (chosen)
     {
-        /* odd, so that its middle is a pixel and not between two */
+        /* odd, so its middle is a pixel and not between two */
         const int w = ROUNDED ? MARKER_W : pitch | 1;
         const int h = ROUNDED ? MARKER_H : (pf->height + 2) | 1;
         const int x = cx - w / 2, y = cy - h / 2;
         if (ROUNDED)
-            /* where the selection is a bar of the accent, the key has it
-               only while the letters are being chosen: the field's quiet
-               fill once a result is selected, as two bars read as two
+            /* where the selection is an accent bar, the key has it only while
+               the letters are being chosen, and the field's quiet fill once a
+               result is selected, as two bars would read as two
                selections */
             line_fill_rounded(display, x, y, w, h, MODERN ? 3 : 5,
                               in_results && ui_metric(UI_METRIC_SELECTION_INK) ?
@@ -2816,8 +2820,8 @@ static void draw_strip_item(struct screen *display, int i, int cx, bool chosen)
 #if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
         if (KEYS)
         {
-            /* in the key's middle by the letter's own ink, as Quick Scroll's
-               (the key's middle a pixel's corner), across by its weight, at
+            /* centred on the key by the letter's own ink, as Quick Scroll's
+               (the key's middle at a pixel's corner), across by its weight, at
                the key's place */
             line_draw_ink_centred(display, strip_vp.font, (char *)utf8,
                                   VP_IS_RTL(&strip_vp) ? strip_vp.width - cx : cx, cy,
@@ -2827,8 +2831,8 @@ static void draw_strip_item(struct screen *display, int i, int cx, bool chosen)
         }
 #endif
         display->getstringsize((char *)utf8, &w, &h);
-        /* the middle of a capital, which stands on the baseline about two
-           thirds of the way up to it, rather than of the font's line */
+        /* the middle of a capital, which stands on the baseline and reaches
+           about two thirds of the way up, rather than of the font's line */
         const int cap = (pf->ascent * 2 + 1) / 3;
         display->set_drawmode(DRMODE_FG);
         display->putsxy(cx - w / 2, cy - (pf->ascent - (cap + 1) / 2), (char *)utf8);
@@ -2836,13 +2840,14 @@ static void draw_strip_item(struct screen *display, int i, int cx, bool chosen)
     }
 }
 
-/* the one chosen in the middle, the others either side of it as far as
-   they go, a little apart where a set ends */
+/* Draws the strip: the chosen letter in the middle, the others on either
+   side as far as they go, a little apart where a set ends. */
 static void draw_strip(struct screen *display)
 {
     if (KEYS)
     {
-        /* its rows over the screen's width, the keys cut at the slot's ends */
+        /* its rows across the screen's width, the keys cut at the slot's
+           ends */
         struct viewport rows = strip_vp;
         rows.x = 0;
         rows.width = LCD_WIDTH;
@@ -2880,7 +2885,7 @@ static void draw(void)
     struct screen *display = &screens[SCREEN_MAIN];
     make_layout();
     /* with the field off the screen, the query in the title, as stock keeps
-       it in sight over its results */
+       it in sight above its results */
     const bool off = letters_off && !naming;
     const char *title = naming ? name_title
                         : off && query[0] ? query : (const char *)str(LANG_SEARCH);
@@ -2896,8 +2901,8 @@ static void draw(void)
     }
     if (naming)
     {
-        /* the buttons that end it, at the bottom in a band as Settings'
-           hints, of a line */
+        /* the buttons that end it, at the bottom in a band of one line, as
+           Settings' hints */
         struct viewport band = list_vp[SCREEN_MAIN];
         display->set_viewport(&list_vp[SCREEN_MAIN]);
         display->clear_viewport();
@@ -2912,8 +2917,7 @@ static void draw(void)
     }
     {
         /* the rows under the list's whole ones, Dieter's or with the letters
-           off the screen, which went on showing the screen's before it
-           there */
+           off the screen, which would keep showing the previous screen */
         struct viewport ui, spare = list_vp[SCREEN_MAIN];
         viewport_set_defaults(&ui, SCREEN_MAIN);
         spare.y += spare.height;
@@ -2930,7 +2934,7 @@ static void draw(void)
         gui_synclist_draw(&lists);
 }
 
-/* the field and the letters, as typed, before the search of it */
+/* Draws the field and the letters as typed, before searching for them. */
 static void draw_query(void)
 {
     struct screen *display = &screens[SCREEN_MAIN];
@@ -2940,7 +2944,8 @@ static void draw_query(void)
     display->set_viewport(last);
 }
 
-/* only the letters, as the wheel goes along them: the list under them as it was */
+/* Draws only the letters, as the wheel moves along them, leaving the list
+   under them. */
 static void draw_letters(void)
 {
     struct screen *display = &screens[SCREEN_MAIN];
@@ -2955,9 +2960,9 @@ static void list_results(void)
     gui_synclist_select_item(&lists, 0);
 }
 
-/* A letter shows in the field at once, and what matches is looked for once the
-   typing pauses: through the whole library, that took longer than a turn of
-   the wheel. Stopped by a press, it starts again at the next pause. */
+/* A letter shows in the field at once, and what matches is looked for once
+   the typing pauses: a search of the whole library takes longer than a turn
+   of the wheel. Stopped by a press, it restarts at the next pause. */
 #define SEARCH_PAUSE (HZ * 3 / 10)
 static char searched[QUERY_SIZE]; /* what the results are of */
 static bool search_waits;
@@ -2976,22 +2981,22 @@ static void run_search(bool stoppable)
     list_results();
 }
 
-/* No selection is shown in the results while the letters are typed, however
-   the list is drawn: a selection of no rows */
+/* Shows or hides the results' selection: none is shown while letters are
+   typed, however the list is drawn, by selecting no rows. */
 static void show_selection(bool show)
 {
     in_results = show;
     lists.selected_size = show ? 1 : 0;
 }
 
-/* the first row of what was found, past its group's name */
+/* Selects the first row of what was found, past its group's name. */
 static void go_down(void)
 {
     show_selection(true);
     gui_synclist_select_item(&lists, 1);
 }
 
-/* the row chosen, to be at again when the screen is come back to */
+/* The selected row, restored when the screen is come back to. */
 static int chosen_row;
 
 static void go_up(void)
@@ -3000,10 +3005,10 @@ static void go_up(void)
     gui_synclist_select_item(&lists, 0);
 }
 
-/* The letters' band sliding away or back, from the screen drawn: the list
-   in its place for letters_off, its start for its rows there, and the slide
-   to the screen the loop draws next, the rows under that list staying, its
-   first rows spread without the band as the list draws them there */
+/* Slides the letters' band away or back from the screen drawn: the list in
+   its place for letters_off, its start for its rows there, and the slide to
+   the screen the loop draws next; the rows under that list stay, its first
+   rows spread without the band as the list draws them there. */
 static void letters_slide(bool off)
 {
     const int y = band_y, h = band_h;
@@ -3018,10 +3023,9 @@ static void letters_slide(bool off)
     sb_skin_force_next_update();
 }
 
-/* Play from the letters: the field and the letters as in the results, shown
-   at once, then they slide up off the screen, the list coming up after them
-   with the rows it has more, its first row selected, the query in the
-   title */
+/* Play from the letters: the field and the letters are shown as in the
+   results, then slide up off the screen, the list coming up after them with
+   its extra rows, its first row selected and the query in the title. */
 static void letters_away(void)
 {
     go_down();
@@ -3029,10 +3033,10 @@ static void letters_away(void)
     letters_slide(true);
 }
 
-/* Menu in the results: the list at its top without a selection, drawn for
-   the slide to start from, then the field and the letters come back down
-   from the top, pushing the list down, the same letter ringed and the query
-   as it was */
+/* Menu in the results: the list at its top without a selection is drawn for
+   the slide to start from, then the field and the letters come back down from
+   the top, pushing the list down, with the same letter ringed and the query
+   as it was. */
 static void letters_back(void)
 {
     go_up();
@@ -3040,14 +3044,14 @@ static void letters_back(void)
     letters_slide(false);
 }
 
-/* the songs found, from that one on, if the list of all songs made at the
-   import isn't there */
+/* The songs found, from that one on, when the import's list of all songs is
+   not there. */
 struct found_play {
     struct tagcache_search *tcs;
     int index, start, count;
 };
 
-/* a song found into the playlist, while it has room */
+/* Adds a song found to the playlist while it has room. */
 static bool found_add(int n, const char *name, int32_t idx_id, void *data)
 {
     (void)name;
@@ -3062,8 +3066,8 @@ static bool found_add(int n, const char *name, int32_t idx_id, void *data)
     return playlist_amount() < playlist_get_current()->max_playlist_size;
 }
 
-/* The songs found played, from the one at index; of more than the playlist
-   holds, as many around it */
+/* Plays the songs found from the one at index; of more than the playlist
+   holds, as many around it. */
 static bool play_found(struct tagcache_search *tcs, int index)
 {
     struct found_play f = { tcs, index, 0, 0 };
@@ -3090,7 +3094,7 @@ static bool play_found(struct tagcache_search *tcs, int index)
     return true;
 }
 
-/* the song of the row playing, in the list of all songs as from Songs */
+/* Plays the song of the row in the list of all songs, as from Songs. */
 static bool play_song(int index)
 {
     char path[MAX_PATH];
@@ -3116,7 +3120,8 @@ static bool play_song(int index)
     return ok;
 }
 
-/* what one found opens: the screen to go to, or 0 for the one it was in */
+/* Opens what was found; returns the screen to go to, or 0 for the one it
+   was in. */
 static int open_result(int g, int index)
 {
     transition_begin(TRANSITION_FORWARD);
@@ -3133,12 +3138,12 @@ static int open_result(int g, int index)
         transition_cancel();
         return 0;
     }
-    /* an album by its album artist too, as Albums has the albums of a name
+    /* an album by its album artist too, as Albums lists a name's albums
        apart */
     const int no = g == GROUP_ALBUMS && global_settings.album_artists ?
                    album_of(r) : -1;
-    /* its lists, the root loop's over Search, which is left for them as for
-       Now Playing (root_menu_leave_asked()), sliding in as they draw */
+    /* its lists are the root loop's, over Search, which is left for them as
+       for Now Playing (root_menu_leave_asked()), sliding in as they draw */
     if (g == GROUP_ALBUMS)
         root_menu_ask_go_to_album(pool + r->name,
                                   no < 0 ? -1 : album_years_artist(no));
@@ -3147,17 +3152,17 @@ static int open_result(int g, int index)
     return GO_TO_WPS;
 }
 
-/* Play on what one found plays it, as on a stock iPod: a song as Select, an
+/* True if Play on a result plays it, as on a stock iPod: a song as Select, an
    album or an artist as from its row in Albums or Artists, Search staying
-   where it is. Not a group's name nor See All, where Play pauses as
-   anywhere; of a row of the results (row_group()). The song playing is the
-   caller's to leave out */
+   where it is. Not a group's name nor See All, where Play pauses as anywhere;
+   for a row of the results (row_group()). Leaving out the playing song is the
+   caller's. */
 static bool result_plays(int g, int index)
 {
     return g >= 0 && index >= 0 && !see_all(g, index);
 }
 
-/* the screen to go to, or 0 for the one it was in */
+/* Returns the screen to go to, or 0 for the one it was in. */
 static int play_result(int g, int index)
 {
     if (g == GROUP_SONGS)
@@ -3175,8 +3180,8 @@ static int play_result(int g, int index)
     return 0;
 }
 
-/* a held Select on a song: the menu a song has in Music's lists, Add to
-   On-The-Go first; the screen to go to, or 0 for this one */
+/* A held Select on a song: the menu a song has in Music's lists, Add to
+   On-The-Go first. Returns the screen to go to, or 0 for this one. */
 static int song_menu(int index)
 {
     char path[MAX_PATH];
@@ -3214,8 +3219,8 @@ static bool group_row_has_children(int row, void *data)
     return (intptr_t)data != GROUP_SONGS;
 }
 
-/* See All of albums as Albums has them: each in two lines, its year, and its
-   album artist with Artist under Album, under its name, and with its cover */
+/* See All of albums as Albums lists them: two lines each, its year and, with
+   Artist under Album, its album artist under its name, with its cover. */
 static const char *album_row_subline(int row, void *data, char *buf, size_t size)
 {
     (void)data;
@@ -3242,9 +3247,9 @@ static void album_rows_before_draw(struct gui_synclist *list)
     list_covers_draw_soon(list);
 }
 
-/* Quick Scroll's letter of a row, as the group's names go by them: by the
-   name, as an album's or artist's row hasn't its place in the database's
-   files, which a Sort field would have put elsewhere */
+/* Returns Quick Scroll's letter for a row as the group's names go: by the
+   name, as an album's or artist's row lacks its place in the database files,
+   where a Sort field would have put it elsewhere. */
 static const char *group_row_initial(int row, void *data, char *buf, size_t size)
 {
     const char *name = result_name(result_at((intptr_t)data, row));
@@ -3255,7 +3260,7 @@ static const char *group_row_initial(int row, void *data, char *buf, size_t size
     return buf;
 }
 
-/* See All: those of a group alone, a list like any of Music's */
+/* See All: one group alone, a list like any of Music's. */
 static int show_group(int g)
 {
     struct gui_synclist list;
@@ -3265,9 +3270,10 @@ static int show_group(int g)
     gui_synclist_set_title(&list, str(group_lang[g]), Icon_NOICON);
     gui_synclist_set_icon_callback(&list, NULL);
     gui_synclist_set_has_children_callback(&list, group_row_has_children);
-    /* the covers' memory, if turned on as music played, which has stopped */
+    /* the covers' memory, if turned on while music played, which has
+       stopped */
     list_covers_apply();
-    /* of the albums' numbers in the table of years, if they're known */
+    /* by the albums' numbers in the table of years, if known */
     const bool numbered = g == GROUP_ALBUMS && albums_known && album_years_count() > 0;
     const bool covers = numbered && list_covers_on();
     if (numbered && (global_settings.album_artists || covers))
@@ -3297,9 +3303,9 @@ static int show_group(int g)
             list_covers_input();
         if (covers && list_covers_poll())
             redraw = true;
-        /* Play on any row, one found each: through the list as Select,
-           which takes Quick Scroll's letter off. Not a remote's Play, which
-           only plays and pauses (tree.c) */
+        /* Play on any row plays what it found: through the list as Select,
+           which clears Quick Scroll's letter. Not a remote's Play, which only
+           plays and pauses (tree.c) */
         const bool play = action == ACTION_LIST_PLAYPAUSE
                           && !(get_action_statuscode(NULL) & ACTION_REMOTE)
                           && gui_synclist_get_sel_pos(&list) >= 0;
@@ -3347,7 +3353,8 @@ static int show_group(int g)
     return ret;
 }
 
-/* what the row opens: the screen to go to, or 0 for this one */
+/* Opens what the row opens; returns the screen to go to, or 0 for this
+   one. */
 static int open_row(int row)
 {
     int index;
@@ -3360,7 +3367,7 @@ static int open_row(int row)
 }
 
 /* Opened from Music, Search starts with nothing typed; come back to from what
-   it found, as from Now Playing, it's as it was left */
+   it found, as from Now Playing, it is as it was left. */
 void music_search_new(void)
 {
     query[0] = '\0';
@@ -3394,18 +3401,18 @@ int music_search_screen(void *param)
     list_pin_groups(&lists);
     lists.callback_draw_item = menu_draw_value_line;
     /* whether the names' file is there for this database, and all of it in
-       memory while Search is open */
+       RAM while Search is open */
     struct names_header h;
     const int names_fd = open_names(&h);
     if (names_fd >= 0)
         close(names_fd);
     names_hold();
-    /* the results kept for the query, if they're whole and of this database:
-       a search of the whole library otherwise */
+    /* the results kept for the query, if whole and of this database; else a
+       search of the whole library */
     run_search(false);
     if (row_count() == 0)
         in_results = false;
-    /* come back to from the results, it's as it was left: the letters off
+    /* come back to from the results, it is as it was left: the letters off
        the screen, the list in their room */
     letters_off = in_results;
     make_layout();
@@ -3429,19 +3436,20 @@ int music_search_screen(void *param)
         int timeout = list_do_action_timeout(&lists, HZ / 2);
         if (search_waits)
             timeout = MAX(0, MIN(timeout, search_due - current_tick));
-        /* the letters, where ⏮/⏭ type, don't take them with the screen dark */
+        /* the letters, where ⏮/⏭ type, do not take those with the screen
+           dark */
         wake_screen_set_typing(!in_results);
         int action = get_action(CONTEXT_TREE, timeout);
         wake_screen_set_typing(false);
-        /* the field and the letters with the list, as after a change of theme */
+        /* the field and the letters with the list, as after a theme change */
         if (action == ACTION_REDRAW)
         {
             strip.pitch_font = -1;
             redraw = true;
             continue;
         }
-        /* the list as it was, if a press stopped the search: what it had found
-           by then is drawn once it's done */
+        /* the list as it was, if a press stopped the search: what it had
+           found by then is drawn once it is done */
         if (search_waits && action == ACTION_NONE
             && TIME_AFTER(current_tick, search_due - 1))
         {
@@ -3449,9 +3457,9 @@ int music_search_screen(void *param)
             redraw = !search_waits;
             continue;
         }
-        /* a database made again meanwhile has other tracks under the numbers:
-           the press is of a row that may be another now; and Group by Album
-           Artist switched, other artists are found */
+        /* a database remade meanwhile has other tracks under the numbers, so
+           the press may be on another row now; and with Group by Album Artist
+           switched, other artists are found */
         if (have_results && !results_current())
         {
             searched[0] = '\0';
@@ -3464,8 +3472,8 @@ int music_search_screen(void *param)
 
         if (in_results)
         {
-            /* Play on a row that plays: through the list as Select. Not the
-               song playing, where it pauses and goes on, as in Music's lists,
+            /* Play on a row that plays: through the list as Select. Not on the
+               playing song, where it pauses and resumes as in Music's lists,
                nor a remote's Play, which only plays and pauses (tree.c) */
             int play_index;
             const int play_group = row_group(gui_synclist_get_sel_pos(&lists),
@@ -3564,8 +3572,8 @@ int music_search_screen(void *param)
                 break;
             case ACTION_LIST_PLAYPAUSE:
             {
-                /* a remote's Play only plays and pauses: the radio, if it's
-                   on, or what is loaded, as with nothing found (tree.c) */
+                /* a remote's Play only plays and pauses: the radio, if on, or
+                   what is loaded, as with nothing found (tree.c) */
                 const bool remote = get_action_statuscode(NULL) & ACTION_REMOTE;
                 if (remote && radio_play_pause())
                     break;
@@ -3593,8 +3601,8 @@ int music_search_screen(void *param)
             default:
             {
 #ifdef BUTTON_LEFT
-                /* holding Previous deletes all of it, a letter at a time
-                   being slow */
+                /* holding Previous deletes all of it, as a letter at a time
+                   is slow */
                 int button;
                 get_action_statuscode(&button);
                 if (action == ACTION_UNKNOWN && button == (BUTTON_LEFT | BUTTON_REPEAT))
@@ -3610,17 +3618,18 @@ int music_search_screen(void *param)
         }
         if (strcmp(before, query))
         {
-            /* A letter more, among the names found, is quick: at once, and the
-               letters that may follow with it. So is the whole library through
-               its names' file, if a press doesn't stop it. Without that, once
-               the typing pauses, with all the letters meanwhile. */
+            /* A letter more, among the names found, is quick: searched at
+               once, with the letters that may follow. So is the whole library
+               through its names' file, unless a press stops it. Without the
+               file, once the typing pauses, with all letters open
+               meanwhile. */
             if (narrows(searched) || !query[0])
                 run_search(false);
             else if (names_commit == tagcache_get_commitid())
             {
                 /* the letter in the field first, as the search takes a moment;
-                   all of it, as the letters that may follow are wanted as the
-                   wheel turns on, which stopped it */
+                   then all of it, as the letters that may follow are wanted
+                   while the wheel turns on, which stopped it */
                 draw_query();
                 run_search(false);
             }
@@ -3651,14 +3660,24 @@ int music_search_name(const char *title, char *buf, size_t size,
 {
     if (size < 2)
         return 0;
-    /* Search's, if this is opened from it, as from a song's menu there */
+    /* Search's place, if this is opened from it, as from a song's menu
+       there */
     const int search_pos = strip.pos;
     const bool search_in_results = in_results;
+    /* or another name's, as with a preset renamed in the Control Center over
+       a new playlist's */
+    const struct {
+        bool naming;
+        char *text;
+        size_t max;
+        int shift;
+        const char *title;
+    } under = { naming, name_text, name_max, name_shift, name_title };
     naming = true;
     name_text = buf;
     name_max = MIN(size - 1, max_bytes);
-    /* a name begun with that is longer, as one made by an older build with
-       more room, cut there before a character it would split */
+    /* a name longer than this, as an older build with more room made, is
+       cut before a character it would split */
     size_t cut = name_max;
     if (!memchr(name_text, '\0', name_max))
         while (cut > 0 && (name_text[cut] & 0xc0) == 0x80)
@@ -3667,9 +3686,9 @@ int music_search_name(const char *title, char *buf, size_t size,
     name_title = title;
     /* the title in the status line at once, as draw() sets it, and the
        caller's again as it draws once this is done: the status line's timed
-       update showed the screen before's for up to a second */
+       update would show the previous screen's for up to a second */
     sb_skin_force_next_update();
-    /* capitals for a name typed anew, as one starts; small for one renamed */
+    /* capitals for a new name, as one starts; small for one renamed */
     name_shift = buf[0] ? SHIFT_OFF : SHIFT_ONE;
     in_results = false;
     const bool was_wide = menu_wide();
@@ -3735,8 +3754,8 @@ int music_search_name(const char *title, char *buf, size_t size,
                 name_delete();
                 break;
             case ACTION_LIST_PLAYPAUSE:
-                /* a remote's Play only plays and pauses: the radio, if it's
-                   on, or what is loaded (tree.c) */
+                /* a remote's Play only plays and pauses: the radio, if on, or
+                   what is loaded (tree.c) */
                 if (!(get_action_statuscode(NULL) & ACTION_REMOTE))
                     done = name_ready();
                 else if (!radio_play_pause()
@@ -3761,7 +3780,7 @@ int music_search_name(const char *title, char *buf, size_t size,
                 }
 #endif
 #ifdef BUTTON_RIGHT
-                /* holding Next is ⇧, once a hold, as it's pressed on the ring */
+                /* holding Next is ⇧, once per hold, as pressed on the ring */
                 if (action == ACTION_UNKNOWN && button == (BUTTON_RIGHT | BUTTON_REPEAT))
                 {
                     name_shift = (name_shift + 1) % 3;
@@ -3776,8 +3795,9 @@ int music_search_name(const char *title, char *buf, size_t size,
         }
         if (done)
         {
-            /* without the spaces and dots at its end, which FAT drops, nor
-               at its start: a name from a dot is hidden, listed nowhere */
+            /* without the spaces and dots at its end, which FAT drops, nor at
+               its start: a name starting with a dot is hidden, listed
+               nowhere */
             size_t len = strlen(name_text);
             while (len > 0 && (name_text[len - 1] == ' ' || name_text[len - 1] == '.'))
                 name_text[--len] = '\0';
@@ -3785,7 +3805,7 @@ int music_search_name(const char *title, char *buf, size_t size,
             while (name_text[lead] == ' ' || name_text[lead] == '.')
                 lead++;
             memmove(name_text, name_text + lead, len - lead + 1);
-            /* nothing left: as a name of none, which Done doesn't take */
+            /* nothing left: a name of none, which Done does not take */
             if (!name_text[0])
                 redraw = true;
             else if (taken && taken(name_text))
@@ -3800,10 +3820,18 @@ int music_search_name(const char *title, char *buf, size_t size,
             redraw = true;
     }
 
-    naming = false;
+    naming = under.naming;
+    name_text = under.text;
+    name_max = under.max;
+    name_shift = under.shift;
+    name_title = under.title;
     sb_skin_force_next_update();
-    /* Search's ring again, for its screen under this one */
-    make_strip();
+    /* the ring of the screen under this one again, the other name's or
+       Search's */
+    if (naming)
+        make_name_strip();
+    else
+        make_strip();
     strip.pos = search_pos < strip.count ? search_pos : 0;
     in_results = search_in_results;
     if (!was_wide)

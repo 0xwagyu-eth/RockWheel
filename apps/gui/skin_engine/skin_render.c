@@ -298,7 +298,7 @@ static bool do_non_text_tags(struct gui_wps *gwps, struct skin_draw_info *info,
             struct progressbar *bar = (struct progressbar*)SKINOFFSETTOPTR(skin_buffer, token->value.data);
             if (do_refresh)
                 draw_progressbar(gwps, info->skin_vp, info->line_number, bar);
-            /* this update's or not, the clear of its line takes it */
+            /* drawn in this update or not, it goes when its line is cleared */
             if (info->bar_count < (int)ARRAYLEN(info->bars))
                 info->bars[info->bar_count++] = bar;
         }
@@ -1041,9 +1041,9 @@ void skin_render_viewport(struct skin_element* viewport, struct gui_wps *gwps,
             write_line(display, align, info.line_number,
                     info.line_scrolls, info.line_cut, &info.line_desc);
             /* A line of no text with a bar, as one in a conditional that has
-               changed: the line is cleared before its text, and the bar went
-               with it, the backdrop under it shown until the next update. The
-               bars of a line with text stay under it as they were. */
+               changed: the line is cleared before its text, taking the bar
+               with it, which would leave the backdrop until the next update.
+               The bars of a line with text stay under it as they were. */
             if (!*align->left && (!align->center || !*align->center)
                 && (!align->right || !*align->right))
             {
@@ -1191,7 +1191,7 @@ void skin_render(struct gui_wps *gwps, unsigned refresh_mode)
         /* should already be the default buffer */
         struct viewport * first_vp = display->set_viewport_ex(NULL, 0);
         if ((first_vp->flags & VP_FLAG_VP_SET_CLEAN) == VP_FLAG_VP_DIRTY &&
-            get_current_activity() == ACTIVITY_WPS) /* only clear if in WPS */
+            skin_now_playing_shown()) /* only clear if in WPS */
         {
             display->clear_viewport();
         }

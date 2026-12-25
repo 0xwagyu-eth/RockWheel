@@ -19,10 +19,8 @@
 #include <string.h>
 #include "sortkey.h"
 
-/* The rules are checked against the order Music on the Mac itself wrote into
-   an iTunesDB of 13,000 songs: they put all but 3 of its 844 artists, 6 of
-   its 1667 albums and 15 of its 12,047 song names where it does, and those
-   by its Sort fields. */
+/* Checked against Music on the Mac's own order in an iTunesDB of 13,000
+   songs: all but 3 of 844 artists, 6 of 1667 albums, 15 of 12,047 songs. */
 
 /* The menu languages of other alphabets than the Latin one, and the letters
    of Search's ring for those whose alphabet has more or fewer */
@@ -61,7 +59,7 @@ unsigned sortkey_language_first(const char *lang)
     return l ? l->first : 0;
 }
 
-/* those of the database's files */
+/* The alphabets first of the database's files. */
 static unsigned db_first;
 
 void sortkey_set_first(unsigned first)
@@ -332,7 +330,7 @@ enum sortkey_alphabet sortkey_alphabet_of(ucschar_t letter)
 
 /* An alphabet's place in a letter's key: those first, in their order, ahead
    of the Latin one, and the others after them in theirs; without any first,
-   the alphabet itself, as the keys were before there were */
+   the alphabet itself. */
 static inline uint32_t alphabet_place(uint32_t a, unsigned first)
 {
     if (!first)
@@ -344,7 +342,8 @@ static inline uint32_t alphabet_place(uint32_t a, unsigned first)
 
 static const unsigned char digit_chars[] = "0123456789";
 
-/* the unit at p into u, with those alphabets first; where the next starts */
+/* The unit at p into u, with those alphabets first; returns where the next
+   starts. */
 static const unsigned char *next_unit(const unsigned char *p, struct unit *u,
                                       unsigned first)
 {

@@ -103,6 +103,7 @@ struct sab
     struct filestr_base   stream;    /* scan directory stream */
     struct file_base_info info;      /* scanned entry info */
     bool volatile         quit;      /* halt all scanning */
+    int                   slow;      /* folders' reads that failed slowly */
     struct sab_component  *stackend; /* end of stack pointer */
     struct sab_component  *top;      /* current top of stack */
     struct sab_component
@@ -268,9 +269,12 @@ static struct dircache_runinfo
     } dcrivol[NUM_VOLUMES];
 } dircache_runinfo;
 
-/* entries that found no room since boot, which the cache goes without: for
-   health.log (dircache_get_info()) */
-static unsigned int full_count;
+/* entries left out for want of room, since the last full build began and since
+   boot (dircache_get_info()) */
+static unsigned int full_count, full_total;
+
+/* folders not read to their end (dircache_get_cut()) */
+static struct dircache_cut cut;
 
 #define BINDING_NEXT(bindp) \
     ((struct file_base_binding *)(bindp)->node.next)
@@ -765,10 +769,8 @@ static int alloc_name(size_t size)
 {
     int nameidx = 0;
 
-    /* A gap too short for a name was scanned for again by each name after it,
-       through all the names: a font rewritten while the cache was built left
-       one, and the 11000 names still to come took it 2.5 minutes, all of the
-       CPU. Not scanned for again until a name is freed. */
+    /* A gap too short for a name would be scanned for again by each name
+       after it, through all the names: not until a name is freed */
     if (dircache.namesfree >= size
         && (!dircache_runinfo.namesgap || size < dircache_runinfo.namesgap))
     {
@@ -1059,6 +1061,7 @@ static int create_entry(const char *basename,
     {
         logf("size limit reached");
         full_count++;
+        full_total++;
     }
 
     return idx;
@@ -1248,6 +1251,56 @@ static void process_events(void)
 }
 
 #if defined (DIRCACHE_NATIVE)
+/* A read that fails after this long is a slow one. The scan stops at the
+   SAB_SLOW_MAXth, as it could take minutes. */
+#define SAB_SLOW_READ HZ
+#define SAB_SLOW_MAX  4
+
+/**
+ * note the folder idx, whose scan ended at an error. Without get_path_sub(),
+ * which needs more stack than the scan's thread has
+ */
+static void note_cut(int idx, int error, unsigned int entry, bool stopped)
+{
+    size_t at = sizeof(cut.path) - 1;
+    cut.path[at] = '\0';
+
+    while (idx > 0 && at > 0)
+    {
+        struct dircache_entry *ce = get_entry(idx);
+        const unsigned char *name = ce->namebuf;
+        size_t len = 0;
+        if (!ce->tinyname)
+        {
+            name = get_name(ce->name);
+            len  = CE_NAMESIZE(ce->namelen);
+        }
+        else
+        {
+            while (len < MAX_TINYNAME && name[len])
+                len++;
+        }
+
+        size_t fit = MIN(len, at);
+        at -= fit;
+        memcpy(&cut.path[at], &name[len - fit], fit);
+        if (at > 0)
+            cut.path[--at] = PATH_SEPCH;
+        idx = ce->up;
+    }
+
+    if (at == sizeof(cut.path) - 1)
+        cut.path[--at] = PATH_SEPCH; /* the root */
+
+    memmove(cut.path, &cut.path[at], sizeof(cut.path) - at);
+    cut.count++;
+    cut.tick    = current_tick;
+    cut.error   = error;
+    cut.entry   = entry;
+    cut.stopped = stopped;
+    logf("SAB - %s: %d at %u", cut.path, error, entry);
+}
+
 /**
  * scan and build the contents of a subdirectory
  */
@@ -1282,6 +1335,8 @@ static void sab_process_sub(struct sab *sabp)
         const long dircluster = streamp->infop->fatfile.firstcluster;
         compp->dircluster = dircluster;
 
+        int error = 0; /* what the folder can't be read on past */
+
         /* first pass: read directory */
         while (1)
         {
@@ -1297,14 +1352,16 @@ static void sab_process_sub(struct sab *sabp)
             }
             /* else an immediate-contents directory scan */
 
+            const long start = current_tick;
             int rc = uncached_readdir_internal(streamp, infop, fatentp);
             if (rc <= 0)
             {
-                if (rc < 0)
+                error = rc;
+                if (rc < 0 && TIME_AFTER(current_tick, start + SAB_SLOW_READ)
+                    && ++sabp->slow >= SAB_SLOW_MAX)
                     sabp->quit = true;
-                else
-                    compp->prevp = downp; /* rewind list */
 
+                compp->prevp = downp; /* rewind list */
                 break;
             }
 
@@ -1367,12 +1424,29 @@ static void sab_process_sub(struct sab *sabp)
             binding_resolve(infop);
         } /* end while */
 
+        if (error < 0)
+            note_cut(compp->idx, error, infop->fatfile.e.entry + 1,
+                     sabp->quit);
+
         close_stream_internal(streamp);
 
         if (sabp->quit)
             return;
 
-        establish_frontier(compp->idx, FRONTIER_SETTLED);
+        if (error == FAT_DIR_GOES_ROUND)
+        {
+            /* its files were given twice, under two numbers, and a removal
+               would leave one of them: none are kept */
+            free_subentries(DCRIVOL(infop), downp);
+            establish_frontier(compp->idx, FRONTIER_NEW);
+        }
+        else
+        {
+            /* a folder not read to its end is never settled, so what isn't
+               cached is looked for on the disk */
+            establish_frontier(compp->idx, error < 0 ? FRONTIER_ZONED :
+                                                       FRONTIER_SETTLED);
+        }
 
         /* second pass: "recurse!" */
         struct dircache_entry *ce = NULL;
@@ -1428,6 +1502,7 @@ static void sab_process_dir(struct file_base_info *infop, bool issab)
                               sizeof(sabp->stack[0]) * stackdepth);
 
     sabp->quit     = false;
+    sabp->slow     = 0;
     sabp->stackend = &sabp->stack[stackdepth];
     sabp->top      = sabp->stackend;
     sabp->info     = *infop;
@@ -1852,6 +1927,7 @@ static void reset_cache(void)
     dircache.nextnamefree = 0;
     dircache_runinfo.namesgap = 0;
     *get_name(dircache.names - 1) = 0;
+    full_count = 0;
     /* dircache.last_serialnum stays */
     /* dircache.reserve_used stays */
     /* dircache.last_size stays */
@@ -1863,6 +1939,9 @@ static void reset_cache(void)
 static void build_volumes(void)
 {
     core_pin(dircache_runinfo.handle);
+
+    if (!dircache.numentries)
+        cut.count = 0;
 
     for (int i = 0; i < NUM_VOLUMES; i++)
     {
@@ -1902,9 +1981,9 @@ static void build_volumes(void)
         dircache.last_size = 0;             /* reset */
     else if (dircache.size > dircache.last_size)
         dircache.last_size = dircache.size; /* grow */
-    else if (!dircache_runinfo.suspended &&
+    else if (!dircache_runinfo.suspended && !cut.count &&
              dircache.last_size - dircache.size > DIRCACHE_RESERVE)
-        dircache.last_size = dircache.size; /* shrink if not suspended */
+        dircache.last_size = dircache.size; /* shrink if whole */
 
     logf("Done, %ld KiB used", dircache.size / 1024);
 
@@ -2782,9 +2861,8 @@ int dircache_search(unsigned int flags, struct dircache_fileref *dcfrefp,
         {
             if (ffcache == 0)
             {
-                /* checked storage too: absent for sure. ERRNO keeps errno
-                   only as a constant: chosen at run time, it set it to 0
-                   for a path whose folder was gone */
+                /* checked storage too: absent for sure. Two calls, as
+                   FILE_ERROR keeps errno only for a constant ERRNO */
                 if (rc2 == 0)
                     FILE_ERROR(ENOENT, -5);
                 FILE_ERROR(ERRNO, rc2 * 10 - 5);
@@ -2864,8 +2942,7 @@ void dircache_hint_init(struct dircache_hint *hintp)
 }
 
 /* The entries the hint looks over for one, the next usually the first: one
-   gone isn't found so, and the whole of a large folder went over twice for it,
-   with the lock held and nothing else let run */
+   gone isn't found so, and a large folder isn't gone over with the lock held */
 #define DIRCACHE_HINT_STEPS 64
 
 /* The entry of a folder named as the component, from after the one given round
@@ -3015,14 +3092,11 @@ static int search_hinted(const char *path, struct dircache_hint *hintp,
     }
 }
 
-/* As dircache_search() with a path and a reference updated, for a run of paths
-   from the database, which are in their folders' order: each looked for from
-   where the one before it was found, in the deepest folder they share, and in
-   the folders below it from their first. From the start of the path, each of a
-   song's folders was gone over from its first entry, 170 a song with Finder's
-   folders, at 8 us each; with 1000 artists' folders side by side, 500 and 54 s
-   for 13000 songs. Not found so, it's dircache_search() that looks, and that
-   says if the file is gone. */
+/* As dircache_search() with a path and a reference updated, for a run of
+   paths from the database, which are in their folders' order: each looked for
+   from where the one before it was found, in the deepest folder they share,
+   and in the folders below it from their first. Not found so,
+   dircache_search() looks, and says if the file is gone. */
 int dircache_search_next(unsigned int flags, struct dircache_fileref *dcfrefp,
                          const char *path, struct dircache_hint *hintp)
 {
@@ -3398,10 +3472,11 @@ int dircache_tree_enter(struct dircache_tree *treep)
         rc = -1;
     else if (treep->depth + 1 >= DIRCACHE_TREE_DEPTH)
         rc = -2;
-    else if (!folder_cached_whole(treep->at.idx))
+    else if (ce->frontier & FRONTIER_NEW)
         rc = -3;
     else
     {
+        rc = folder_cached_whole(treep->at.idx) ? 0 : 1;
         treep->dir[++treep->depth] = treep->at;
         dircache_dcfile_init(&treep->at);
     }
@@ -3465,6 +3540,7 @@ void dircache_get_info(struct dircache_info *info)
     info->status     = status;
     info->statusdesc = status_descriptions[status];
     info->full_count = full_count;
+    info->full_total = full_total;
     info->last_size  = dircache.last_size;
     info->size_limit = DIRCACHE_LIMIT;
     info->reserve    = DIRCACHE_RESERVE;
@@ -3486,6 +3562,11 @@ void dircache_get_info(struct dircache_info *info)
     }
 
     dircache_unlock();
+}
+
+const struct dircache_cut *dircache_get_cut(void)
+{
+    return &cut;
 }
 
 #ifdef DIRCACHE_DUMPSTER

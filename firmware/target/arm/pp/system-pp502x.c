@@ -88,6 +88,13 @@ void __attribute__((interrupt("IRQ"))) irq_handler(void)
             ipod_4g_button_int();
         }
 #if defined(IPOD_COLOR) || defined(IPOD_MINI2G) || defined(IPOD_4G)
+#ifdef HAVE_LCD_PANEL_INFO
+        /* apart from USB's and FireWire's below: one of those pending too
+           comes again on its own */
+        else if (GPIOA_INT_STAT & GPIOA_INT_EN & 0x01) {
+            lcd_refresh_int();
+        }
+#endif
         else if (CPU_HI_INT_STAT & GPIO0_MASK) {
             if (GPIOC_INT_STAT & 0x02)
                 firewire_insert_int();
@@ -500,7 +507,9 @@ void system_init(void)
         /* set minimum startup configuration */
         DEV_EN         = 0xc2000124;
         DEV_EN2        = 0x00002000;
+#ifndef IPOD_COLOR /* there it stays as the boot left it, as on the Video */
         CACHE_PRIORITY = 0x0000003f;
+#endif
         GPO32_VAL      = 0x20000000;
         DEV_INIT1      = 0xdc000000;
         DEV_INIT2      = 0x40000000;
@@ -514,7 +523,8 @@ void system_init(void)
         /* set minimum startup configuration */
         DEV_EN         = 0xc2000124;
         DEV_EN2        = 0x00000000;
-        CACHE_PRIORITY = 0x0000003f;
+        /* CACHE_PRIORITY's low bits stay as the boot left them, as in Apple's
+           firmware; init_cache() adds each core's */
         GPO32_VAL     &= 0x00004000;
         DEV_INIT1      = 0x00000000;
         DEV_INIT2      = 0x40000000;
@@ -564,7 +574,7 @@ void system_init(void)
         /* set minimum startup configuration */
         DEV_EN         = 0xc2020124;
         DEV_EN2        = 0x00000000;
-        CACHE_PRIORITY = 0x0000003f;
+        /* CACHE_PRIORITY the boot's, as on the Video above */
         GPO32_VAL      = 0x02000000;
         DEV_INIT1      = 0x00000000;
         DEV_INIT2      = 0x40000000;

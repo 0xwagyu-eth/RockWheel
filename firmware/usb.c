@@ -40,6 +40,9 @@
 #ifdef HAVE_USBSTACK
 #include "usb_core.h"
 #endif
+#if defined(USB_SILENT_RECONNECT) || defined(USB_DW_SUSPEND)
+#include "usb_drv.h"
+#endif
 #include "logf.h"
 #include "screendump.h"
 #include "powermgmt.h"
@@ -131,7 +134,7 @@ static int usb_audio = 0;
 #endif
 static bool usb_host_present = false;
 static int usb_num_acks_to_expect = 0;
-#if defined(HAVE_USB_ASK) && defined(HAVE_USBSTACK)
+#ifdef HAVE_USB_RECONNECT
 /* Why a host has the iPod in charge-only, for the UI's screens
    (usb_screen.c): set at each connection, the disk's soft reconnects
    included; Car's keeps it, as its host's (usb_reconnect()) */
@@ -140,7 +143,12 @@ static enum {
     CHARGE_FOR_SETTING, /* Charge Only, or Sync with a button held */
     CHARGE_FOR_ASK,     /* Ask Every Time, not answered */
     CHARGE_FOR_EJECT,   /* the disk given back after an eject */
+#ifdef USB_DISK_NEEDS_MEMORY
+    CHARGE_FOR_MEMORY,  /* no memory for the disk's buffers */
+#endif
 } usb_charge_reason = CHARGE_FOR_NONE;
+#endif
+#if defined(HAVE_USB_ASK) && defined(HAVE_USBSTACK)
 static bool usb_charge_told;          /* this connection's host counted */
 static unsigned int usb_charge_seq;   /* connections counted */
 #endif
@@ -455,12 +463,170 @@ static inline void usb_slave_mode(bool on)
 }
 #endif /* HAVE_USBSTACK */
 
+#ifdef USB_LOGS_PLUGS
+/* power there for this long holds: the contacts bounce at a plug and a pull */
+#ifdef USB_PIN_STEADY
+#define POWER_HOLDS USB_PIN_STEADY
+#else
+#define POWER_HOLDS (2*HZ/5)
+#endif
+#define DIP_ENDS    (2*HZ) /* gone for this long is an unplug, not a dip */
+
+/* USB's power, written by usb_dip_note(), on the PP502x in the interrupt. A
+   loss begins as power that held goes, and ends once power holds again. */
+static struct
+{
+    bool there;
+    bool lost;  /* a loss not counted yet */
+    bool fast;  /* 500 mA allowed as it began */
+    long tick;  /* the last change's */
+    long gone;  /* the longest in it without the power */
+    unsigned int losses; /* since boot */
+} power;
+
+static struct usb_dips usb_dips;
+
+/* the power holds again after a loss */
+static void usb_dip_count(void)
+{
+    if(!power.lost)
+        return;
+    power.lost = false;
+    if(power.gone >= DIP_ENDS)
+        return;
+    if(power.gone < HZ/5)
+        usb_dips.to_200ms++;
+    else if(power.gone < 2*HZ/5)
+        usb_dips.to_400ms++;
+    else
+        usb_dips.to_2s++;
+    if(power.fast)
+        usb_dips.fast++;
+}
+
+const struct usb_dips *usb_power_dips(void)
+{
+    const int oldlevel = disable_irq_save();
+    if(power.there && current_tick - power.tick >= POWER_HOLDS)
+        usb_dip_count();
+    restore_irq(oldlevel);
+    return &usb_dips;
+}
+
+void usb_dip_note(bool there)
+{
+    if(there == power.there)
+        return;
+    const long ticks = current_tick - power.tick;
+    power.there = there;
+    power.tick = current_tick;
+    if(there)
+        power.gone = MAX(power.gone, ticks);
+    else if(ticks >= POWER_HOLDS)
+    {
+        usb_dip_count();
+        power.lost = true;
+        power.losses++;
+        power.fast = usb_charging_maxcurrent() >= 500;
+        power.gone = 0;
+    }
+}
+
+#ifdef HAVE_SLEEP_32KHZ
+void usb_dip_slept(long ticks)
+{
+    const int oldlevel = disable_irq_save();
+    if(power.there) /* what woke it */
+        power.gone += ticks;
+    else
+        power.tick -= ticks;
+    restore_irq(oldlevel);
+}
+#endif
+
+static struct usb_plug usb_plug = { .lines = { -1, -1, -1 } };
+static struct usb_plug usb_plug_before, usb_plug_alone;
+static long usb_plug_tick;          /* it began */
+static unsigned int usb_plug_dips, usb_plug_losses; /* all before it */
+
+static unsigned int usb_dips_all(void)
+{
+    const struct usb_dips *const d = usb_power_dips();
+    return d->to_200ms + d->to_400ms + d->to_2s;
+}
+
+static bool usb_met_no_computer(void)
+{
+    return usb_plug.met == USB_MET_ADAPTER || usb_plug.met == USB_MET_NEITHER;
+}
+
+/* sooner, a computer may not have asked yet */
+#define ALONE_AFTER (5*HZ)
+
+static bool usb_plug_is_alone(void)
+{
+    return usb_met_no_computer() && usb_plug.ticks >= ALONE_AFTER;
+}
+
+/* its time and dips up to now */
+static void usb_note_time(void)
+{
+    usb_plug.ticks = current_tick - usb_plug_tick;
+    usb_plug.dips = usb_dips_all() - usb_plug_dips;
+}
+
+/* At a plug, before the lines are looked at. After a dip a plug that met no
+   computer goes on, but is kept too, as this one may meet a computer. */
+static void usb_note_plug(void)
+{
+    usb_plug_before = usb_plug;
+    usb_plug_losses = power.losses;
+    if(usb_plug_is_alone())
+        usb_plug_alone = usb_plug;
+    if(usb_met_no_computer() && power.gone < DIP_ENDS)
+        return;
+    usb_plug_dips = usb_dips_all();
+    usb_plug_tick = current_tick;
+}
+
+/* At an unplug. If the power never held since the plug, as when the classic's
+   contacts bounce for longer than its PMU hides, it wasn't a plug. */
+static void usb_note_unplug(void)
+{
+    if(usb_plug_losses == power.losses)
+        usb_plug = usb_plug_before;
+    else
+        usb_note_time();
+}
+
+/* what the plug met, with the lines last read */
+static void usb_note_met(enum usb_met met)
+{
+    usb_plug.met = met;
+    usb_plug.lines = *usb_last_lines();
+}
+
+void usb_last_plugs(struct usb_plug *last, struct usb_plug *alone)
+{
+    if(usb_inserted())
+        usb_note_time();
+    *last = usb_plug;
+    *alone = usb_plug_is_alone() ? usb_plug : usb_plug_alone;
+}
+#else
+#define usb_note_plug()   ((void)0)
+#define usb_note_unplug() ((void)0)
+#define usb_note_met(met) ((void)0)
+#endif
+
 static void usb_set_host_present(bool present)
 {
     if(usb_host_present == present)
         return;
 
     usb_host_present = present;
+    if(present)
+        usb_note_met(USB_MET_COMPUTER);
 
     if(!usb_host_present)
     {
@@ -486,16 +652,95 @@ static void usb_set_host_present(bool present)
        configuration, and the watch for one that takes iAP's
        (usb_fallback.h). By Car itself: iAP is offered there too */
     usb_fallback_host(usb_car_usb_drive());
+#ifdef USB_SILENT_RECONNECT
+    if(exclusive_storage_enabled) /* kept through a silent bus */
+        usb_fallback_disk();
+#endif
 #endif
 }
 
-#if defined(HAVE_USB_ASK) && defined(HAVE_USBSTACK)
+#ifdef USB_LOOKS_FOR_ADAPTER
+/* An adapter known by its data lines: usb_state stays USB_POWERED, as with any
+   charger, but the stack is off. The lines are read again each ADAPTER_LOOK, as
+   the port of a computer that is off may act as an adapter until it's on. */
+#define ADAPTER_LOOK (5*HZ)
+static bool usb_adapter;
+
+bool usb_adapter_there(void)
+{
+    return usb_adapter;
+}
+
+static void usb_adapter_set(bool there)
+{
+    usb_adapter = there;
+    if(there)
+        usb_note_met(USB_MET_ADAPTER);
+    usb_charging_maxcurrent_change(usb_charging_maxcurrent());
+}
+
+static void usb_start(void)
+{
+    usb_note_plug();
+    if(usb_sees_adapter())
+        usb_adapter_set(true);
+    else
+    {
+        usb_note_met(USB_MET_NEITHER);
+        usb_stack_enable(true);
+    }
+}
+
+static void usb_stop(void)
+{
+    usb_note_unplug();
+    if(usb_adapter)
+        usb_adapter_set(false);
+    else
+        usb_stack_enable(false);
+}
+
+static void usb_adapter_look(void)
+{
+    /* extracted: its event is to come, or the power only dips */
+    if(!usb_adapter || usb_sees_adapter() || usb_detect() == USB_EXTRACTED)
+        return;
+    usb_adapter_set(false);
+    usb_note_met(USB_MET_NEITHER);
+    usb_stack_enable(true);
+}
+#else
+static inline void usb_start(void) { usb_stack_enable(true); }
+static inline void usb_stop(void) { usb_stack_enable(false); }
+static inline void usb_adapter_look(void) { }
+#endif
+
+#if defined(HAVE_USB_RECONNECT) || defined(USB_SILENT_RECONNECT)
+/* The stack just turned off: long enough for any host and hub to see the iPod
+   gone, before it shows itself again */
+static void usb_stay_off_bus(void)
+{
+    usb_set_host_present(false);
+    /* what the bus left queued belongs to the connection just ended: the
+       filter is a range, the transfers through the class drivers' notices,
+       SET_ADDRESS's, SET_CONFIG's and bus resets' with them (usb.h) */
+    while(queue_peek_ex(&usb_queue, NULL, QPEEK_REMOVE_EVENTS,
+                        QPEEK_FILTER2(USB_TRANSFER_COMPLETION,
+                                      USB_NOTIFY_CLASS_DRIVER)));
+    restart_mark_usb_step(RESTART_STEP_OFF_BUS);
+    sleep(HZ/2);
+}
+#endif
+
+#ifdef HAVE_USB_RECONNECT
 /* A new connection, by the cable or a soft reconnect: its host not yet
    counted, its reason the one given */
 static void usb_charge_connection(int reason)
 {
     usb_charge_reason = reason;
+#ifdef HAVE_USB_ASK
     usb_charge_told = false;
+#endif
 }
 
 /* a host that proved itself an iPhone Mode car: never the disk
@@ -509,9 +754,10 @@ static inline bool usb_charge_host_is_car(void)
 #endif
 }
 
+#ifdef HAVE_USB_ASK
 void usb_host_configured(int config)
 {
-    /* Sync, as before: it returns at once */
+    /* Sync: nothing to tell */
     if(!usb_power_only)
         return;
     /* a computer, or a car reading a drive: configuration 1; a car on iAP
@@ -539,6 +785,7 @@ bool usb_charge_host_asks(void)
 {
     return usb_charge_reason == CHARGE_FOR_ASK;
 }
+#endif /* HAVE_USB_ASK */
 
 /* usb_reconnect()'s reasons, USB_RECONNECT's but the last */
 enum
@@ -549,8 +796,13 @@ enum
     RECONNECT_FALLBACK,   /* USB Drive's host took no configuration, or
                              iAP's: the plain drive (usb_fallback.h), by
                              the USB thread itself */
+#ifdef USB_DISK_NEEDS_MEMORY
+    RECONNECT_NO_MEMORY,  /* none for the disk's buffers */
+    RECONNECT_MEMORY_FREED,
+#endif
 };
 
+#ifdef HAVE_USB_ASK
 void usb_offer_disk(void)
 {
     queue_post(&usb_queue, USB_RECONNECT, RECONNECT_OFFER_DISK);
@@ -560,6 +812,7 @@ void usb_hand_back(void)
 {
     queue_post(&usb_queue, USB_RECONNECT, RECONNECT_HAND_BACK);
 }
+#endif
 
 #ifdef HAVE_USB_IAP2
 void usb_car_changed(void)
@@ -568,34 +821,80 @@ void usb_car_changed(void)
 }
 #endif
 
-/* The disk offered after Ask Every Time's Sync, or given back to the player
-   after the host ejected it, the cable still in: the bus let go as an unplug
-   lets it go, the disk given back by that same path if the host had it
-   (usb_core_exit(): its drivers' disconnect, usb_release_exclusive_storage(),
-   SYS_USB_DISCONNECTED), and taken again a moment later in the new mode, so
-   that the host enumerates the iPod anew: the disk then, or charge-only with
-   no disk at all, which no command of the host's can reach.
-   Or Car changed with a host that has the iPod, which only a new
-   enumeration shows it: the same way, the mode, the charge-only screen's
-   reason and its host counted kept, as for the same host, so that it is
-   neither asked again nor shown that screen again. A car's session ends as
-   at an unplug (usb_iap.c's disconnect: the music paused as an iPod taken
-   off its dock, the sink given back), and the next is as at a plug-in.
-   Or USB Drive's host has chosen no configuration in time, or iAP's: the
-   same way, the mode kept as for Car's, the iPod back with the plain
-   drive's IDs (usb_fallback.h), which the disk's two reconnects keep,
-   unless Car has left USB Drive meanwhile, and Car's gives up. Not with
-   the disk handed over or about to be, nor without a host; but Car's
-   change reaches a plain drive whose host is quiet. */
+#ifdef USB_DISK_NEEDS_MEMORY
+void usb_storage_no_memory(void)
+{
+    queue_post(&usb_queue, USB_RECONNECT, RECONNECT_NO_MEMORY);
+}
+
+void usb_memory_freed(void)
+{
+    if(usb_inserted())
+        queue_post(&usb_queue, USB_RECONNECT, RECONNECT_MEMORY_FREED);
+}
+
+bool usb_handover_refused(void)
+{
+    /* until the caller's own acknowledgement is the only one missing, but not
+       for ever: a plugin's own thread may never answer */
+    const long end = current_tick + 20*HZ;
+    while(usb_num_acks_to_expect > 1 && TIME_BEFORE(current_tick, end))
+        sleep(HZ/50);
+    if(!exclusive_storage_requested || usb_storage_memory())
+        return false;
+    usb_storage_no_memory();
+    return true;
+}
+#endif
+
+/* the connection after it: charge-only, and why */
+static inline bool usb_reconnect_charges(int why)
+{
+#ifdef USB_DISK_NEEDS_MEMORY
+    if(why == RECONNECT_NO_MEMORY)
+        return true;
+#endif
+    return why == RECONNECT_HAND_BACK;
+}
+
+static inline int usb_reconnect_reason(int why)
+{
+    switch(why)
+    {
+    case RECONNECT_OFFER_DISK:
+#ifdef USB_DISK_NEEDS_MEMORY
+    case RECONNECT_MEMORY_FREED:
+#endif
+        return CHARGE_FOR_NONE;
+#ifdef USB_DISK_NEEDS_MEMORY
+    case RECONNECT_NO_MEMORY:
+        return CHARGE_FOR_MEMORY;
+#endif
+    default:
+        return CHARGE_FOR_EJECT;
+    }
+}
+
+/* Leaves the bus as at an unplug, giving the disk back if the host had it
+   (usb_core_exit()), and comes back a moment later, so that the host
+   enumerates the iPod anew:
+   - as the disk, for Ask Every Time's Sync and once memory for the disk's
+     buffers is free again;
+   - charge-only, after an eject and without that memory;
+   - in the same mode, for a change of Car and USB Drive's fallback
+     (usb_fallback.h): the host isn't asked again. Not while the disk is handed
+     over, nor without a host, unless Car changes on the plain drive. */
 static void usb_reconnect(int why)
 {
     if(why == RECONNECT_HAND_BACK)
         restart_mark_usb_phase(RESTART_USB_HAND_BACK);
     /* the cable out meanwhile, or the state not what was asked for by now */
-    if(usb_state != USB_INSERTED && usb_state != USB_POWERED)
+    if((usb_state != USB_INSERTED && usb_state != USB_POWERED)
+       || usb_adapter_there())
         return;
     switch(why)
     {
+#ifdef HAVE_USB_ASK
     case RECONNECT_OFFER_DISK:
         /* or after an eject, a job of the computer's done
            (usb_screen.c's usb_job_run()) */
@@ -608,6 +907,19 @@ static void usb_reconnect(int why)
         if(!exclusive_storage_enabled || !usb_storage_ejected())
             return;
         break;
+#endif
+#ifdef USB_DISK_NEEDS_MEMORY
+    case RECONNECT_NO_MEMORY:
+        if(!exclusive_storage_requested)
+            return;
+        break;
+    case RECONNECT_MEMORY_FREED:
+        /* not with Charge Only set since, nor for a car that plays it */
+        if(!usb_power_only || usb_charge_reason != CHARGE_FOR_MEMORY
+           || usb_mode == USB_MODE_CHARGE || usb_charge_host_is_car())
+            return;
+        break;
+#endif
     default:
         /* a host's first request sets usb_host_present (ARC detects by
            request): a charger's is never. The plain drive's host may be
@@ -627,32 +939,153 @@ static void usb_reconnect(int why)
     else
         usb_fallback_ended(why == RECONNECT_CAR ? USB_FALLBACK_CAR
                            : why == RECONNECT_HAND_BACK ? USB_FALLBACK_EJECTED
+#ifdef USB_DISK_NEEDS_MEMORY
+                           : why != RECONNECT_OFFER_DISK ? USB_FALLBACK_MEMORY
+#endif
                            : USB_FALLBACK_SYNC);
 #endif
     usb_stack_enable(false);
-    usb_set_host_present(false);
-    /* what the bus left queued belongs to the connection just ended: the
-       filter is a range, the transfers through the class drivers' notices,
-       SET_ADDRESS's, SET_CONFIG's and bus resets' with them (usb.h) */
-    while(queue_peek_ex(&usb_queue, NULL, QPEEK_REMOVE_EVENTS,
-                        QPEEK_FILTER2(USB_TRANSFER_COMPLETION,
-                                      USB_NOTIFY_CLASS_DRIVER)));
-    /* off the bus long enough for any host and hub to see the iPod gone,
-       before it shows itself again */
-    restart_mark_usb_step(RESTART_STEP_OFF_BUS);
-    sleep(HZ/2);
+    usb_stay_off_bus();
 
     if(why != RECONNECT_CAR && why != RECONNECT_FALLBACK)
     {
-        usb_power_only = why == RECONNECT_HAND_BACK;
-        usb_charge_connection(why == RECONNECT_OFFER_DISK ? CHARGE_FOR_NONE
-                                                          : CHARGE_FOR_EJECT);
+        usb_power_only = usb_reconnect_charges(why);
+        usb_charge_connection(usb_reconnect_reason(why));
     }
     usb_state = USB_POWERED;
     usb_stack_enable(true);
     restart_mark_usb_step(RESTART_STEP_DONE);
 }
-#endif /* HAVE_USB_ASK && HAVE_USBSTACK */
+#endif /* HAVE_USB_RECONNECT */
+
+#ifdef USB_SILENT_RECONNECT
+/* A computer that shuts the iPod's port neither resets it nor cuts its power:
+   the bus just goes silent, as while the computer sleeps. As no computer
+   sleeps amid a disk command, after SILENT_AFTER of silence in one the iPod
+   leaves the bus and comes back for the computer to find it. The disk stays the
+   computer's, as through a bus reset. A controller given up by its driver
+   (usb_drv_gave_up()) is restarted the same way, in any connection.
+   Polled each SILENT_LOOK, as a post from the interrupt could be lost. */
+#define SILENT_AFTER     HZ
+#define SILENT_LOOK      (HZ/2)
+#define SILENT_TRIES     3
+#define SILENT_HOST_WAIT (5*HZ)  /* after a try, for a configuration */
+#define SILENT_FORGET    (60*HZ) /* tries this old don't count */
+
+static struct
+{
+    int tries;
+    bool waiting;   /* since the last try, for the disk's configuration */
+    long tick;      /* the last try's */
+} silence;
+
+static void usb_silence_reconnect(void)
+{
+    restart_mark_usb_phase(RESTART_USB_BUS_RESET);
+    usb_fallback_ended(USB_FALLBACK_SILENT);
+    if(exclusive_storage_enabled)
+        usb_leave_bus();
+    else
+        usb_stack_enable(false);
+    usb_stay_off_bus();
+    usb_state = USB_POWERED;
+    usb_stack_enable(true);
+    restart_mark_usb_step(RESTART_STEP_DONE);
+}
+
+static bool usb_silence_watched(void)
+{
+    return (usb_state == USB_POWERED || usb_state == USB_INSERTED)
+           && !usb_adapter_there();
+}
+
+static void usb_silence_look(void)
+{
+    const bool gave_up = usb_drv_gave_up();
+
+    if(!usb_silence_watched())
+    {
+        silence.tries = 0;
+        silence.waiting = false;
+        return;
+    }
+    if(!exclusive_storage_enabled)
+        silence.waiting = false; /* none to wait for */
+    if(silence.waiting)
+    {
+        if(usb_storage_configured())
+            silence.waiting = false;
+        else if(TIME_BEFORE(current_tick, silence.tick + SILENT_HOST_WAIT)
+                || (usb_host_present && !gave_up
+                    && !usb_drv_silent_for(SILENT_AFTER)))
+            return; /* a computer still at it isn't cut short */
+    }
+    if(!silence.waiting && !gave_up
+       && !(exclusive_storage_enabled && usb_storage_command_open()
+            && usb_drv_silent_for(SILENT_AFTER)))
+    {
+        if(silence.tries
+           && TIME_AFTER(current_tick, silence.tick + SILENT_FORGET))
+            silence.tries = 0;
+        return;
+    }
+    if(silence.tries >= SILENT_TRIES)
+    {
+        silence.waiting = false; /* left so until the unplug */
+        return;
+    }
+    if(usb_detect() == USB_EXTRACTED)
+        return; /* the cable out: its event is queued */
+    if(!silence.waiting && !gave_up)
+        usb_drv_note_silence();
+    silence.tries++;
+    silence.waiting = true;
+    usb_silence_reconnect();
+    silence.tick = current_tick;
+}
+#endif /* USB_SILENT_RECONNECT */
+
+#ifdef USB_DW_SUSPEND
+/* After a second of a suspended bus all the computer wrote goes to the disk, as
+   in Apple's firmware for the iPod classic. That one also gives the disk back
+   to the iPod; here it stays the computer's, which still has it mounted. Polled
+   each SUSPEND_LOOK, as a post from the interrupt could be lost. */
+#define SUSPEND_AFTER    HZ
+#define SUSPEND_LOOK     (HZ/2)
+
+static void usb_suspend_look(void)
+{
+    if(exclusive_storage_enabled && usb_drv_suspended_for(SUSPEND_AFTER))
+        usb_storage_flush();
+}
+#endif /* USB_DW_SUSPEND */
+
+#if defined(HAVE_USB_FALLBACK) || defined(USB_SILENT_RECONNECT) \
+    || defined(USB_DW_SUSPEND) || defined(USB_LOOKS_FOR_ADAPTER)
+#define USB_THREAD_CLOCKS
+/* ticks the USB thread waits for its next event at most */
+static int usb_thread_wait(void)
+{
+    int wait = TIMEOUT_BLOCK;
+#ifdef HAVE_USB_FALLBACK
+    wait = usb_fallback_wait();
+#endif
+#ifdef USB_SILENT_RECONNECT
+    if(usb_silence_watched() && (wait == TIMEOUT_BLOCK || wait > SILENT_LOOK))
+        wait = SILENT_LOOK;
+#endif
+#ifdef USB_DW_SUSPEND
+    if(exclusive_storage_enabled
+       && (wait == TIMEOUT_BLOCK || wait > SUSPEND_LOOK))
+        wait = SUSPEND_LOOK;
+#endif
+#ifdef USB_LOOKS_FOR_ADAPTER
+    if(usb_adapter && (wait == TIMEOUT_BLOCK || wait > ADAPTER_LOOK))
+        wait = ADAPTER_LOOK;
+#endif
+    return wait;
+}
+#endif
 
 /*--- General driver code ---*/
 static void NORETURN_ATTR usb_thread(void)
@@ -661,10 +1094,12 @@ static void NORETURN_ATTR usb_thread(void)
 
     while(1)
     {
-#ifdef HAVE_USB_FALLBACK
-        /* woken too as USB Drive's clock runs out (usb_fallback.h) */
-        queue_wait_w_tmo(&usb_queue, &ev, usb_fallback_wait());
-        if(ev.id != SYS_TIMEOUT)
+#ifdef USB_THREAD_CLOCKS
+        /* a timeout for what is polled (usb_thread_wait()) */
+        queue_wait_w_tmo(&usb_queue, &ev, usb_thread_wait());
+        if(ev.id == SYS_TIMEOUT)
+            usb_adapter_look();
+        else
 #else
         queue_wait(&usb_queue, &ev);
 #endif
@@ -720,6 +1155,11 @@ static void NORETURN_ATTR usb_thread(void)
                sleep: the first press after it acts (button.c) */
             button_wake_silence(false);
 #endif
+#ifdef HAVE_ACCESSORY_SUPPLY_SLEEP
+            /* the dock's supply on before the stack, as on Apple's 5.5G: the
+               power thread wakes from a sleep only at its next step */
+            accessory_supply_set_state(ACCESSORY_SUPPLY_AWAKE);
+#endif
 
             if(usb_do_screendump())
             {
@@ -729,7 +1169,7 @@ static void NORETURN_ATTR usb_thread(void)
 
             usb_state = USB_POWERED;
 
-            usb_stack_enable(true);
+            usb_start();
 #ifndef BOOTLOADER
 #ifndef HAVE_USB_POWER
             int usb_mode = -1;
@@ -742,7 +1182,7 @@ static void NORETURN_ATTR usb_thread(void)
             if(button_status() & ~USBPOWER_BTN_IGNORE) {
                 usb_power_only = !usb_power_only;
             }
-#if defined(HAVE_USB_ASK) && defined(HAVE_USBSTACK)
+#ifdef HAVE_USB_RECONNECT
             /* Ask Every Time charges until answered; a button held turns it,
                as Charge Only, to Sync at once */
             usb_charge_connection(!usb_power_only ? CHARGE_FOR_NONE
@@ -819,7 +1259,7 @@ static void NORETURN_ATTR usb_thread(void)
             /* noted if the plain drive's, whose IDs go with the cable */
             usb_fallback_ended(USB_FALLBACK_UNPLUGGED);
             if(usb_state == USB_POWERED || usb_state == USB_INSERTED)
-                usb_stack_enable(false);
+                usb_stop();
 
 #ifdef IPOD_ACCESSORY_PROTOCOL
             iap_reset_state(IF_IAP_MP(0));
@@ -827,7 +1267,7 @@ static void NORETURN_ATTR usb_thread(void)
 
             usb_state = USB_EXTRACTED;
             restart_mark_usb_step(RESTART_STEP_DONE);
-#if defined(HAVE_USB_ASK) && defined(HAVE_USBSTACK)
+#ifdef HAVE_USB_RECONNECT
             usb_charge_connection(CHARGE_FOR_NONE);
 #endif
 #ifndef BOOTLOADER
@@ -840,7 +1280,7 @@ static void NORETURN_ATTR usb_thread(void)
             break;
             /* USB_EXTRACTED: */
 
-#if defined(HAVE_USB_ASK) && defined(HAVE_USBSTACK)
+#ifdef HAVE_USB_RECONNECT
         case USB_RECONNECT:
             usb_reconnect(ev.data);
             break;
@@ -889,6 +1329,12 @@ static void NORETURN_ATTR usb_thread(void)
            connection: then the plain drive's IDs. */
         if(usb_fallback_due())
             usb_reconnect(RECONNECT_FALLBACK);
+#endif
+#ifdef USB_SILENT_RECONNECT
+        usb_silence_look();
+#endif
+#ifdef USB_DW_SUSPEND
+        usb_suspend_look();
 #endif
     } /* while */
 }

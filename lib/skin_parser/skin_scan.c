@@ -126,7 +126,7 @@ char* scan_string(const char** document)
         if(*cursor == TAGSYM)
         {
             cursor++;
-            /* a '%' that ends the text escapes nothing: past it was past the
+            /* a '%' that ends the text escapes nothing: past it is past the
                end */
             if(*cursor == '\0')
                 break;
@@ -144,8 +144,8 @@ char* scan_string(const char** document)
     const char* end = cursor;
 
     /* Copying the string as it was counted: an escaped '#' is a character,
-       not a comment to the end of the line, which took the copy past what
-       was counted */
+       not a comment to the end of the line, which would take the copy past
+       what was counted */
     cursor = *document;
     buffer = skin_alloc_string(length);
     if (!buffer)

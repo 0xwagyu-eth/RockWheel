@@ -16,10 +16,10 @@
  *
  ****************************************************************************/
 
-/* apps/gui/skin_engine/skin_ratio.h: a bar's slider's place and the skins'
- * percentages, against the expressions they replaced as the iPod worked them
- * out, its unsigned long of 32 bits (uint32_t here): the same wherever those
- * didn't wrap, and right where they did */
+/* Tests apps/gui/skin_engine/skin_ratio.h, a bar's slider's place and the
+ * skins' percentages, against the old expressions as the iPod works them out,
+ * its unsigned long of 32 bits (uint32_t here): the same wherever those don't
+ * wrap, and right where they do */
 
 #include <stdint.h>
 #include <stdio.h>

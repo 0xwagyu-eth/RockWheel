@@ -17,7 +17,7 @@
  * KIND, either express or implied.
  *
  ****************************************************************************/
-/* The base's driver beside today's in one program: its names, apart */
+/* BASE's driver beside the tree's in one program: its names, kept apart */
 #define ipod_4g_button_int           ref_ipod_4g_button_int
 #define button_init_device           ref_button_init_device
 #define button_hold                  ref_button_hold

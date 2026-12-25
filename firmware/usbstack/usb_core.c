@@ -89,11 +89,10 @@
 
 #ifdef USB_ENABLE_IAP
 #define NUM_CONFIGS 2
-/* Configuration 2, iAP's, offered only with its driver: in every Car
-   value, but not on USB Drive's plain drive, which a host is told has
-   configuration 1 alone (usb.c, usb_iap_offered()). With the driver, as
-   always before, both. Never a configuration of no interface, which
-   Windows can't take (PodBox d8baebfba4) */
+/* Configuration 2, iAP's, offered only with its driver: in every Car value,
+   but not on USB Drive's plain drive, which a host is told has configuration
+   1 alone (usb.c, usb_iap_offered()). Never a configuration of no interface,
+   which Windows can't take (PodBox d8baebfba4) */
 #define num_configs() (usb_cdrv_iap.enabled ? NUM_CONFIGS : 1)
 #else
 #define NUM_CONFIGS 1
@@ -561,7 +560,7 @@ void usb_core_init(void)
     logf("usb_core_init() finished");
 }
 
-void usb_core_exit(void)
+static void host_leaves(void)
 {
     /* the connection's requests, counted, in the accessory log */
     usb_acclog_ended();
@@ -570,11 +569,10 @@ void usb_core_exit(void)
     usb_iap2_host_new();
 #endif
     restart_mark_usb_step(RESTART_STEP_DRIVERS);
-    usb_core_do_set_config(0);
-    /* Leaving USB: give the disk back even with a bus reset pending,
-     * which made the SET_CONFIG(0) above keep it for the host. */
-    restart_mark_usb_step(RESTART_STEP_RELEASE);
-    usb_release_exclusive_storage();
+}
+
+static void driver_exit(void)
+{
     restart_mark_usb_step(RESTART_STEP_DRV_EXIT);
     if(initialized) {
         usb_drv_exit();
@@ -593,6 +591,28 @@ void usb_core_exit(void)
 #endif
     logf("usb_core_exit() finished");
 }
+
+void usb_core_exit(void)
+{
+    host_leaves();
+    usb_core_do_set_config(0);
+    /* Leaving USB: give the disk back even with a bus reset pending,
+     * which made the SET_CONFIG(0) above keep it for the host. */
+    restart_mark_usb_step(RESTART_STEP_RELEASE);
+    usb_release_exclusive_storage();
+    driver_exit();
+}
+
+#ifdef USB_SILENT_RECONNECT
+void usb_core_exit_keeping_disk(void)
+{
+    host_leaves();
+    /* as a bus reset's teardown, which keeps the disk for the host */
+    bus_reset_pending = true;
+    usb_core_do_set_config(0);
+    driver_exit();
+}
+#endif
 
 /* for sending/receiving control data */
 static uint8_t usb_control_data[256] USB_DEVBSS_ATTR;
@@ -767,6 +787,32 @@ static bool usb_drv_ep_allocate(struct usb_drv_ep_alloc_ctx* ctx, int ep, int ty
 }
 #endif
 
+/* Whether req's endpoint is taken from the last one down: the disk's IN with
+ * USB_DISK_IN_FROM_TOP, unless another driver of its configuration takes an
+ * endpoint, which the PP's type match (FORCE_IO_TYPE_MATCH) could leave with
+ * none. */
+static bool ep_from_top(const struct usb_class_driver* driver,
+                        const struct usb_class_driver_ep_allocation* req)
+{
+#ifdef USB_DISK_IN_FROM_TOP
+    if(driver != &usb_cdrv_storage || req->dir != DIR_IN) {
+        return false;
+    }
+    for(int i = 0; i < USB_NUM_DRIVERS; i++) {
+        const struct usb_class_driver* other = drivers[i];
+        if(other != driver && other->config == driver->config &&
+           other->enabled && !other->error && other->ep_allocs_size > 0) {
+            return false;
+        }
+    }
+    return true;
+#else
+    (void)driver;
+    (void)req;
+    return false;
+#endif
+}
+
 static void allocate_interfaces_and_endpoints(void)
 {
     if(usb_config != 0) {
@@ -795,7 +841,9 @@ retry:
             /* find matching ep */
             struct usb_class_driver_ep_allocation* req = &driver->ep_allocs[reqnum];
             req->ep = 0;
-            for(int epnum = 1; epnum < USB_NUM_ENDPOINTS; epnum += 1) {
+            const bool from_top = ep_from_top(driver, req);
+            for(int n = 1; n < USB_NUM_ENDPOINTS; n += 1) {
+                const int epnum = from_top ? USB_NUM_ENDPOINTS - n : n;
                 /* free check */
                 struct ep_alloc_state* alloc = &cstate->ep_alloc_states[epnum];
                 if(alloc->owner[req->dir] != NULL) {
@@ -1402,11 +1450,13 @@ static void usb_core_control_request_handler(struct usb_ctrlrequest* req, uint8_
 static void do_bus_reset(void) {
     usb_address = 0;
     usb_state = DEFAULT;
-    bus_reset_pending = false;
-    set_ep0_state(EP0_READY);
-    have_pending_request = false;
     /* an answer to suppress belonged to a request this reset ended */
     control_cancelled = false;
+#ifndef USB_KEEP_SETUP_AT_RESET
+    have_pending_request = false;
+#endif
+    set_ep0_state(EP0_READY);
+    bus_reset_pending = false; /* last: SETUPs are taken from here on */
 }
 
 /* Bus resets, while no configuration is set, that found a request held for
@@ -1422,23 +1472,24 @@ unsigned int usb_core_resets_with_request(void)
 void usb_core_bus_reset(void)
 {
     logf("usb_core: bus reset");
+#ifdef USB_KEEP_SETUP_AT_RESET
+    have_pending_request = false; /* one from before it */
+#endif
     if(bus_reset_pending) {
         return;
     }
     usb_fallback_bus_reset();
     bus_reset_pending = true;
     /* A request held for the USB thread, queued or being handled, is still
-     * answered there after the reset. EP0_READY forced under it would make
-     * that answer panic, and a SETUP taken after the reset would share its
-     * buffer and its queued completion. So the reset goes to the thread
-     * behind it, as a configured device's always does: the answer finds
-     * bus_reset_pending and is dropped, nothing primed; SETUPs until then
-     * are passed over and the host asks again; and usb_core_do_set_config(0)
-     * there takes back a configuration the request chose, as after any
-     * reset. EP0 is HANDLING from the moment a request is queued for the
-     * thread (at its SETUP, or at the end of a control write's data stage)
-     * until its answer; a data stage still running holds nothing, and the
-     * driver's reset flushes it. */
+     * answered there after the reset; EP0_READY forced under it would make
+     * that answer panic, and a later SETUP would share its buffer. So the
+     * reset goes to the thread behind it: the answer finds bus_reset_pending
+     * and is dropped, SETUPs until then are passed over for the host to ask
+     * again (with USB_KEEP_SETUP_AT_RESET the last of them is handled after
+     * it), and usb_core_do_set_config(0) takes back the request's
+     * configuration. EP0 is HANDLING from a request's queueing (its SETUP, or
+     * a control write's data stage end) to its answer; the driver's reset
+     * flushes a data stage still running. */
     if(usb_config == 0 && ep0_state != EP0_HANDLING_TX_CONTROL
        && ep0_state != EP0_HANDLING_RX_CONTROL) {
         do_bus_reset();
@@ -1574,6 +1625,9 @@ void usb_core_handle_notify(long id, intptr_t data)
             restart_mark_usb_phase(RESTART_USB_BUS_RESET);
             usb_core_do_set_config(0);
             do_bus_reset();
+#ifdef USB_KEEP_SETUP_AT_RESET
+            check_for_new_setup();
+#endif
             restart_mark_usb_step(RESTART_STEP_DONE);
 #ifdef HAVE_USB_CHARGING_ENABLE
             usb_charging_maxcurrent_change(usb_charging_maxcurrent());
@@ -1613,6 +1667,10 @@ void usb_core_control_cancelled(void)
 void usb_core_setup_received(struct usb_ctrlrequest* req) {
     if(bus_reset_pending) {
         logf("usb_core: bus resetting tick=%lu", current_tick);
+#ifdef USB_KEEP_SETUP_AT_RESET
+        pending_request = *req;
+        have_pending_request = true;
+#endif
         return;
     }
     /* Drivers cancel abandoned EP0 transfers before delivering replacement
@@ -1716,6 +1774,8 @@ void usb_charging_enable(int state)
 
 int usb_charging_maxcurrent(void)
 {
+    if (usb_adapter_there() && usb_charging_mode != USB_CHARGING_DISABLE)
+        return 500;
     if (!initialized || usb_charging_mode == USB_CHARGING_DISABLE)
         return 100;
     if (usb_state == CONFIGURED)

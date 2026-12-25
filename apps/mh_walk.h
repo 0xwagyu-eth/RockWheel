@@ -28,14 +28,14 @@
    can lead back to an earlier record, which a walk would go round as often as
    a count from the file lets it, and a crafted one could lead each walk on
    through the rest of the file. A record that doesn't isn't read, and its
-   walk ends there. Not Finder's mhaf, in an mhod of type 6, which has no
-   total at 8 and isn't walked. Included where off_t is as the file reading
-   it has it. */
+   walk ends there. Finder's mhaf, in an mhod of type 6, has no total at 8
+   and isn't walked. Include this where off_t is as in the file that reads
+   it. */
 
 #include <stdint.h>
 #include <sys/types.h>
 
-/* the first record's parent is the file */
+/* The end of the first record's parent, the file. */
 #define MH_FILE_END 0x7fffffff
 
 /* Where the record or header at pos ends, len bytes on: -1 unless that is
@@ -48,8 +48,8 @@ static inline off_t next_record(off_t pos, uint32_t len, off_t end)
                                                           : -1;
 }
 
-/* the end of the record at pos, p its first 12 bytes: by its total length,
-   within end, with its header within that; -1 if not */
+/* Returns the end of the record at pos, p its first 12 bytes, by its total
+   length: -1 unless it lies within end and its header within it. */
 static inline off_t record_end(off_t pos, const unsigned char *p, off_t end)
 {
     const uint32_t header = p[4] | p[5] << 8 | p[6] << 16 | (uint32_t)p[7] << 24;

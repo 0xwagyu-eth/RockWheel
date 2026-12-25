@@ -39,6 +39,17 @@
 #define DRAM_START       0x10000000
 #define NOCACHE_BASE     0x10000000
 
+/* The internal RAM: the core's (app-pp.lds), then the codecs' and plugins'
+   (plugin.lds), which a USB session uses too (USB_READ_IN_IRAM) */
+#define CORE_IRAM_START   0x40000000
+#define CORE_IRAM_SIZE    0xc000
+#define PLUGIN_IRAM_START (CORE_IRAM_START + CORE_IRAM_SIZE)
+#if CONFIG_CPU == PP5022 || CONFIG_CPU == PP5024
+#define PLUGIN_IRAM_SIZE  0x14000   /* of 128 KB */
+#else
+#define PLUGIN_IRAM_SIZE  0xc000    /* of 96 KB */
+#endif
+
 /* Processor ID */
 #define PROCESSOR_ID     (*(volatile unsigned long *)(0x60000000))
 
@@ -540,6 +551,9 @@
 /* Second ("color") LCD bridge */
 #define LCD2_BASE           0x70008a00
 
+/* LCD2_BASE itself: the bus's timing, in fields of 4 bits; not documented */
+#define LCD2_TIMING         (*(volatile unsigned long*)(0x70008a00))
+#define LCD2_CONFIG         (*(volatile unsigned long*)(0x70008a04))
 #define LCD2_PORT           (*(volatile unsigned long*)(0x70008a0c))
 #define LCD2_BLOCK_CTRL     (*(volatile unsigned long*)(0x70008a20))
 #define LCD2_BLOCK_CONFIG   (*(volatile unsigned long*)(0x70008a24))

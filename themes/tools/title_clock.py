@@ -1,6 +1,6 @@
 # Settings > Appearance > Time in Title for Modern's, Neo's and Dieter's status bars (make_modern_theme.py,
 # make_neo_theme.py, make_dieter_theme.py): Off, the main menu (its title's icon, 33) has "iPod" in its clock's
-# place, as a stock iPod's title with the setting off; On, its clock as before. Every other screen keeps its clock.
+# place, as a stock iPod's title with the setting off; On, its clock. Every other screen keeps its clock.
 # GPL v2 or later, as the rest of themes/tools.
 
 CLOCK = '%?cf<%cH:%cM|%cl:%cM>'

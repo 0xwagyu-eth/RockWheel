@@ -27,23 +27,14 @@
 struct viewport;
 struct screen;
 
-/* The Music pane of a theme that has it (ui_theme_slideshow()), Classic
-   (7G)'s first, as a stock iPod classic's: the albums' pictures one after
-   another behind the pane, in a random order. Each moves in legs of 49.5 px
-   in half-pixel steps, each leg one of eight ways the picture has room for
-   (the classic's 320 px pictures every way, the Video's 240 px and the iPod
-   photo's 176 px across only), a picture's first never the way of the one
-   before it, nor after a still one the way of the last seen moving, then a
-   cross-fade to the next. Its index of the pictures is made at Updating
-   Library; its two pictures' memory is taken with the theme, only without
-   music. Where Photos is, the Photos row's pane the same way with the
-   photos' full-screen frames (HAVE_PHOTOS_SLIDES, photos_panel.h), across
-   only and within the photo's picture, never moving over its black bars
-   (one narrower than the pane stands with them at its sides), in the same
-   two pictures' memory: black while one is to come, else the theme's own pane
-   with its icon and count. So is the pane beside Photos' own menu, where
-   it has one (HAVE_PHOTOS_MENU_SLIDES): each row's photos, an album's its
-   own in its order. */
+/* The Music pane of a theme that has it (ui_theme_slideshow()): the albums'
+   pictures one after another behind the pane, in a random order, each moving
+   and then cross-fading to the next (menu_slideshow.c). Its index of the
+   pictures is made at Updating Library; its two pictures' memory is taken
+   with the theme, only without music. Where Photos is, the Photos row's pane
+   the same way with the photos' full-screen frames (HAVE_PHOTOS_SLIDES,
+   photos_panel.h), in the same memory; so is the pane beside Photos' own
+   menu, where it has one (HAVE_PHOTOS_MENU_SLIDES). */
 enum {
     MENU_SLIDESHOW_SHOWN = 1,
     MENU_SLIDESHOW_OWN,
@@ -94,13 +85,12 @@ void menu_slideshow_draw(struct screen *display, const struct viewport *vp,
 /* For menu_cover.c, whose scroll thread's hook, COP and reader it goes by:
    its pictures' memory as the theme and Album Art have it (and on the iPod
    photo Cover Beside Menu), taken only without music (the UI's thread);
-   whether it's held; the hook's look, a
-   step when one's due, the ticks until the next look; the step due as a
-   list's frame is drawn, as menu_cover_frame_step(); no step until drawn
-   again, as the skin's render begins or the pane hides (whether it was
-   drawn till then is kept: the other row's picture is held on a row
-   change only so); whether vp is its viewport, which is hidden, and its
-   place; and the reader's part */
+   whether it's held; the hook's look, a step when one's due, the ticks until
+   the next look; the step due as a list's frame is drawn, as
+   menu_cover_frame_step(); no step until drawn again, as the skin's render
+   begins or the pane hides (whether it was drawn till then is kept: the
+   other row's picture is held on a row change only so); whether vp is its
+   viewport, which is hidden, and its place; and the reader's part */
 void menu_slideshow_memory(void);
 bool menu_slideshow_held(void);
 long menu_slideshow_tick(void);

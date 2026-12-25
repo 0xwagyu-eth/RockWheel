@@ -52,15 +52,14 @@
 #include "menus/eq_menu.h"
 #include "eq_editor.h"
 
-/* The editor's layout, in the screen's pixels. The plot spans 20 Hz to
-   20 kHz across its columns and +-12 dB down its rows: half a dB, a step of
-   the wheel, is 3 rows on the Video and 2 on the iPod photo, so that every
-   step moves the curve as far */
+/* The layout in screen pixels. The plot spans 20 Hz to 20 kHz across its
+   columns and +-RANGE_DB down its rows. PX_DB is even, so each wheel step of
+   half a dB moves the curve by the same whole number of rows. */
 #ifdef UI_220X176
 #define PLOT_X0  7
 #define PLOT_X1  212
 #define PX_DB    4
-#define PLOT_DY  3      /* from the top of the list's place */
+#define PLOT_DY  3      /* rows below the list viewport's top */
 #define CHIP_PAD 3
 #else
 #define PLOT_X0  10
@@ -82,10 +81,9 @@
 enum { FIELD_FREQ, FIELD_GAIN, FIELD_Q, FIELD_TYPE, FIELDS };
 
 #ifdef HAVE_LCD_COLOR
-/* Steps of the wheel, a click each, as even as the DSP lets them be. A value off
-   these, as a file may have, stays until it's changed, and then goes to the next
-   one of them that way. Frequency: a tenth of an octave from 1 kHz, 3 columns on
-   the Video's plot, 21 Hz to 19.7 kHz */
+/* The wheel's steps, one per click. A value between steps, as a file may hold,
+   stays until it is changed and then moves to the next step that way.
+   Frequencies are a tenth of an octave apart from 1 kHz, 21 Hz to 19.7 kHz. */
 static const short freq_steps[] = {
        21,    22,    24,    25,    27,    29,    31,    33,    36,    38,
        41,    44,    47,    51,    54,    58,    62,    67,    72,    77,
@@ -98,43 +96,41 @@ static const short freq_steps[] = {
      5278,  5657,  6063,  6498,  6964,  7464,  8000,  8574,  9190,  9849,
     10556, 11314, 12126, 12996, 13929, 14929, 16000, 17148, 18379, 19698,
 };
-/* Q, in the tenths the DSP keeps it in: x1.19, a quarter of a doubling, down
-   from 6.4, each step at least a tenth, so that the lowest are 0.1 apart; 0.7
-   and 1.0, the default bands', among them */
+/* Q in tenths, as the DSP keeps it: steps of x2^(1/4) down from 6.4, at least
+   0.1 apart, with the default bands' 0.7 and 1.0 among them. */
 static const unsigned char q_steps[] = {
     1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 13, 16, 19, 23, 27, 32, 38, 45, 54, 64,
 };
 
-/* the ten bands' own frequencies, the Simple view's grid and labels */
+/* The bands' default frequencies, where the all-bands view has its grid and
+   labels. */
 static const short band_freq[EQ_NUM_BANDS] = {
     32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000,
 };
 static const char *const band_label[EQ_NUM_BANDS] = {
     "32", "64", "125", "250", "500", "1k", "2k", "4k", "8k", "16k",
 };
-/* a band's view's grid by decades, labelled at 100, 1k and 10k */
+/* The band view's grid, labelled at 100, 1k and 10k (draw_axis()). */
 static const short decade_freq[] = { 50, 100, 200, 500, 1000, 2000, 5000, 10000 };
 #endif
 
 static struct eq_curve curve;
 #ifdef HAVE_LCD_COLOR
-static int sel;            /* the band chosen, as it was left */
+static int sel;            /* the chosen band, kept between openings */
 static bool band_view;
 static int field = FIELD_GAIN;
 static bool comparing;
 static bool boosted;
 static struct viewport ui_vp;
 
-/** colours: the mockups' rule, of the theme's as they are now **/
-
-/* x / 255 for 0 <= x < 65535, without a division */
+/* Returns x / 255 without a division, for 0 <= x < 65535. */
 static int div255(int x)
 {
     return (x + 1 + (x >> 8)) >> 8;
 }
 
-/* The screen's colour nearest to one of 8 bits a part: LCD_RGBPACK drops the
-   low bits, which made the plot's pale steps a shade off the mockups' */
+/* The screen colour nearest to one of 8 bits per part: LCD_RGBPACK drops the
+   low bits, which puts pale tints a shade off. */
 static unsigned rgb_near(int r, int g, int b)
 {
     const int r5 = div255(r * 31 + 127), g6 = div255(g * 63 + 127),
@@ -143,14 +139,14 @@ static unsigned rgb_near(int r, int g, int b)
                        (b5 << 3) | (b5 >> 2));
 }
 
-/* a part moved pct percent of the way from x to y, to the nearest */
+/* Returns x moved pct percent of the way to y, rounded to the nearest. */
 static int mix_part(int x, int y, int pct)
 {
     const int d = (y - x) * pct;
     return x + (d >= 0 ? (d + 50) / 100 : -((50 - d) / 100));
 }
 
-/* a moved pct percent of the way to b */
+/* Returns colour a moved pct percent of the way to b. */
 static unsigned mix(unsigned a, unsigned b, int pct)
 {
     return rgb_near(mix_part(RGB_UNPACK_RED(a), RGB_UNPACK_RED(b), pct),
@@ -162,12 +158,12 @@ static struct {
     unsigned ground, text, dim, accent, line, grid, zero, column, fill, band, off;
 } col;
 
-/* The accent is the theme's colour for what is chosen: its selection's, at the
-   gradient's darker end in Classic (the user's Classic Colour, or its blue), the
-   tone's in Neo, Modern's red; Dieter's signal colour, which its selected row's
-   name has on a grey bar. The plot's surfaces are steps from the ground to it,
-   its lines steps from the ground to black, or white in a dark look; the curve
-   in the dark is the gradient's lighter end, or the accent nearer white */
+/* The accent is the theme's colour for what is chosen: the selector
+   gradient's end, or the signal colour where the theme marks the selection
+   with it. Surfaces are tints from the ground towards the accent, and grid
+   lines tints towards black, or white in a dark theme. A dark theme draws the
+   curve in the gradient's start colour, or in the accent lightened when the
+   gradient has one colour or the signal colour is used. */
 static void make_colours(void)
 {
     const bool dark = ui_theme_dark();
@@ -198,16 +194,15 @@ static void make_colours(void)
     }
 }
 
-/** pixels, in the screen's coordinates **/
-
 static int plot_top, plot_zero;
 
+/* The pixel functions take screen coordinates and write the frame buffer. */
 static void put(int x, int y, unsigned c)
 {
     *FBADDR(x, y) = FB_SCALARPACK(c);
 }
 
-/* c over the pixel, a of 256 of it */
+/* Blends c over the pixel with an alpha of a / 256. */
 static void blend(int x, int y, unsigned c, int a)
 {
     if (a <= 0)
@@ -233,8 +228,8 @@ static void fill(int x, int y, int w, int h, unsigned c)
             put(xx, yy, c);
 }
 
-/* The rows y16a to y16b, in sixteenths, of a column: each pixel by how much of
-   it they cover */
+/* Fills column x from a16 to b16, in sixteenths of a row, blending each pixel
+   by how much of it is covered. */
 static void column_span(int x, int a16, int b16, unsigned c)
 {
     if (a16 > b16)
@@ -250,8 +245,9 @@ static void column_span(int x, int a16, int b16, unsigned c)
     }
 }
 
-/* A disc (or a ring of width w16) round (cx16, cy16), radius r16, all in
-   sixteenths: each pixel by how many of 4x4 points in it are inside */
+/* Draws a disc, or a ring w16 wide, round (cx16, cy16) with radius r16, all in
+   sixteenths of a pixel. Each pixel is blended by how many of its 4x4 sample
+   points fall inside. */
 static void disc(int cx16, int cy16, int r16, int w16, unsigned c)
 {
     const int r2 = r16 * r16, in = r16 - w16, in2 = w16 ? in * in : -1;
@@ -272,33 +268,31 @@ static void disc(int cx16, int cy16, int r16, int w16, unsigned c)
     }
 }
 
-/** the plot **/
-
-/* where a frequency is across the plot, in sixteenths of a column */
+/* The x of a frequency on the plot, in sixteenths of a column. */
 static int freq_x16(int hz)
 {
     return PLOT_X0 * 16 + (int)((int64_t)(PLOT_X1 - PLOT_X0) * 16
                                 * eq_curve_position(hz) >> 16);
 }
 
-/* the point of the curve a column shows: the Video's are the points; the
-   photo's, fewer, the nearest */
+/* The curve point that column x shows. The curve has a point per column of
+   the wider plot; a narrower plot takes the nearest. */
 static int column_point(int x)
 {
     return ((x - PLOT_X0) * (EQ_CURVE_POINTS - 1) + (PLOT_X1 - PLOT_X0) / 2)
            / (PLOT_X1 - PLOT_X0);
 }
 
-/* a response in hundredths of a dB as a row in sixteenths, within the plot */
+/* A response in hundredths of a dB as a row in sixteenths, kept within the
+   plot. */
 static int db_y16(int cdb)
 {
     const int y16 = plot_zero * 16 - cdb * PX_DB * 16 / 100;
     return MAX(plot_top * 16, MIN(y16, (plot_top + PLOT_H - 1) * 16));
 }
 
-/* A line through one row a column, its pixels as much of them as a pen of
-   w16 sixteenths' height covers sweeping from each column's half-way points to
-   its neighbours' */
+/* Draws the curve through y16[], a row per column, as a pen w16 sixteenths
+   tall that sweeps from each column's midpoints with its neighbours. */
 static void curve_line(const short *y16, int w16, unsigned c)
 {
     const int n = PLOT_X1 - PLOT_X0 + 1;
@@ -327,20 +321,19 @@ static void draw_plot(void)
 {
     const struct eq_band_setting *bands = global_settings.eq_custom;
     const int n = PLOT_X1 - PLOT_X0 + 1;
-    /* the chosen band's column, an octave less 2 px each side */
+    /* The chosen band's column is an octave wide, less 2 px each side. */
     if (!band_view && !comparing)
     {
         const int octave16 = (PLOT_X1 - PLOT_X0) * 16 * 6576 >> 16;
         const int half16 = octave16 / 2 - 32;
         const int cx16 = freq_x16(bands[sel].cutoff);
-        /* within the plot, as a band at its ends would have it past them */
+        /* Clipped, as a band near either end would reach past the plot. */
         const int start = (cx16 - half16 + 8) >> 4;
         const int left = MAX(start, PLOT_X0);
         const int right = MIN(start + ((2 * half16 + 8) >> 4), PLOT_X1);
         if (right >= left)
             fill(left, plot_top, right - left + 1, PLOT_H, col.column);
     }
-    /* the grid */
     if (band_view)
     {
         for (int i = 0; i < (int)ARRAYLEN(decade_freq); i++)
@@ -360,7 +353,8 @@ static void draw_plot(void)
         ys[i] = db_y16(eq_curve_total(&curve, column_point(PLOT_X0 + i)));
     if (!comparing)
     {
-        /* between the curve and 0 dB, and the band's own share darker */
+        /* The area between the curve and 0 dB is filled, and in the band
+           view the chosen band's own share darker. */
         for (int i = 0; i < n; i++)
             column_span(PLOT_X0 + i, ys[i], plot_zero * 16, col.fill);
         if (band_view)
@@ -374,7 +368,8 @@ static void draw_plot(void)
     fill(PLOT_X0, plot_zero, n, 1, col.zero);
     if (comparing)
     {
-        /* what is heard now, flat, over the EQ's curve gone grey */
+        /* The flat response heard while comparing, over the EQ's curve in
+           grey. */
         curve_line(ys, 26, col.off);
         for (int i = 0; i < n; i++)
             ys[i] = plot_zero * 16;
@@ -382,8 +377,8 @@ static void draw_plot(void)
     }
     else
         curve_line(ys, 32, col.line);
-    /* each band at its own frequency and gain, the chosen one larger; in a
-       band's view those at 0 dB rings */
+    /* A dot per band, the chosen one larger; the band view draws bands at
+       0 dB as rings. */
     for (int i = 0; i < EQ_NUM_BANDS; i++)
     {
         const int cx16 = freq_x16(bands[i].cutoff);
@@ -410,8 +405,6 @@ static void draw_plot(void)
     }
 }
 
-/** texts **/
-
 static struct {
     int axis, label, value, field_label, field_value;
 } fonts;
@@ -431,9 +424,8 @@ static void make_layout(void)
     fonts.label = font_of(UI_FONT_LEAD);
     fonts.value = font_of(UI_FONT_LIST);
 #ifdef UI_220X176
-    /* the frequencies 2 px apart on 206 columns: in 12 px where a skin has
-       loaded it, as Classic's Now Playing does; else the theme's own, every
-       other one where they'd touch (draw_axis()) */
+    /* The band labels fit 2 px apart only in the 12 px font, used where a
+       skin has loaded it; otherwise draw_axis() may drop every other one. */
     const int small = font_find(FONT_DIR "/12-Inter-SemiBold.fnt");
     fonts.axis = small >= 0 ? small : font_of(UI_FONT_SUBLINE);
     fonts.field_label = fonts.label;
@@ -442,9 +434,9 @@ static void make_layout(void)
     axis_y = bottom + 4;
     label_y = axis_y + axis_h + 3;
     value_y = label_y + 14;
-    /* the names in the lists' small font, which keeps their letters, rather
-       than the 12 px one, whose 32 glyphs a skin's text shares: on the same
-       line as the mockups' 12 px names */
+    /* Field names keep the lead font rather than the 12 px one, which a skin
+       may load with a 32-glyph cache; their baseline is where 12 px names
+       would have it. */
     field_value_y = axis_y + axis_h + 20;
     field_label_y = field_value_y - 5 - font_get(fonts.field_label)->ascent;
 #else
@@ -456,11 +448,9 @@ static void make_layout(void)
     label_y = axis_y + font_get(fonts.axis)->height + (classic ? 3 : 4);
     value_y = label_y + 17;
     field_value_y = value_y;
-    /* a band's fields: Classic's fonts end each name's line on the second
-       row of the chip of the one chosen (draw_fields(), from 2 px over its
-       value), the descenders of q, y and p on its first row; a taller name,
-       Classic (5G)'s, goes up to end there too rather than reach into the
-       chip, its value where it was */
+    /* A name's line ends no lower than field_value_y, 2 px into the chosen
+       field's chip (draw_fields()), where only descenders reach. A taller
+       font moves the name up and leaves the value in place. */
     const int name_h = font_get(fonts.field_label)->height;
     field_label_y = MIN(label_y, field_value_y - name_h);
 #endif
@@ -473,7 +463,7 @@ static int text_width(int font, const char *text)
     return w;
 }
 
-/* in the screen's coordinates, the text's cell from x, y */
+/* Draws s with its cell's top left at screen coordinates x, y. */
 static void text(int font, int x, int y, const char *s, unsigned c)
 {
     struct screen *display = &screens[SCREEN_MAIN];
@@ -488,8 +478,8 @@ static void text_centred(int font, int cx, int y, const char *s, unsigned c)
     text(font, cx - text_width(font, s) / 2, y, s, c);
 }
 
-/* "64 Hz", "2.3 kHz", "10.5 kHz": three digits at most, the noughts at the
-   end of their fraction left out */
+/* Formats "64 Hz", "2.3 kHz" or "10.5 kHz": three digits at most, without
+   trailing zeros in the fraction. */
 static const char *format_freq(char *buf, size_t len, int hz)
 {
     if (hz < 1000)
@@ -497,7 +487,7 @@ static const char *format_freq(char *buf, size_t len, int hz)
         snprintf(buf, len, "%d Hz", hz);
         return buf;
     }
-    const int div = hz < 10000 ? 100 : 10;  /* the kHz as a whole number of these */
+    const int div = hz < 10000 ? 100 : 10;  /* units per kHz */
     int n = (hz * div + 500) / 1000;
     int whole = n / div, frac = n % div;
     int digits = div == 100 ? 2 : 1;
@@ -514,7 +504,8 @@ static const char *format_freq(char *buf, size_t len, int hz)
     return buf;
 }
 
-/* "+3.5 dB", "−12.0 dB", with the minus sign rather than a hyphen */
+/* Formats "+3.5 dB" or "−12.0 dB", with the minus sign rather than a
+   hyphen. */
 static const char *format_gain(char *buf, size_t len, int tenths)
 {
     const int a = tenths < 0 ? -tenths : tenths;
@@ -546,8 +537,8 @@ static void draw_axis(void)
                          col.dim);
         return;
     }
-    /* every other one where neighbours would touch, from the first: the
-       chosen one's column shows where it is */
+    /* Every other label from the first where neighbours would touch; the
+       chosen band's column still shows where it is. */
     const int chosen = comparing ? -1 : sel;
     bool thin = false;
     for (int i = 1; i < EQ_NUM_BANDS && !thin; i++)
@@ -561,9 +552,8 @@ static void draw_axis(void)
                      band_label[i], i == chosen ? col.text : col.dim);
 }
 
-/* the field the wheel changes, under the theme's selected row's bar: Classic's
-   gradient, a rounded one where the theme's selection is rounded; the colour
-   of the text on it */
+/* Draws the chip under the field the wheel changes in the theme's selection
+   style, rounded where the selection is; returns the colour for its text. */
 static unsigned draw_chip(int x, int y, int w, int h)
 {
     struct screen *display = &screens[SCREEN_MAIN];
@@ -590,15 +580,14 @@ static void draw_fields(void)
         str(LANG_EQ_FREQUENCY), str(LANG_EQ_GAIN), str(LANG_EQ_Q),
         str(LANG_EQ_TYPE),
     };
-    /* the type's name as the language has it, whatever its length */
     const char *vals[FIELDS] = {
         format_freq(text_vals[FIELD_FREQ], sizeof(text_vals[0]), b->cutoff),
         format_gain(text_vals[FIELD_GAIN], sizeof(text_vals[0]), b->gain),
         format_q(text_vals[FIELD_Q], sizeof(text_vals[0]), b->q),
         str(type_lang(b->type)),
     };
-    /* four columns at fixed places, each as wide as its name or its widest
-       value, so that none moves as a value changes; the room left between them */
+    /* Four columns at fixed places, each as wide as its name or its widest
+       value, so none moves as a value changes; the room left goes between. */
     int widths[FIELDS], sum = 0;
     for (int i = 0; i < FIELDS; i++)
         widths[i] = text_width(fonts.field_label, names[i]);
@@ -669,9 +658,8 @@ static void draw(void)
     display->set_viewport(last);
 }
 
-/** changes **/
-
-/* the next step of a value from v, up or down, on steps[] */
+/* Returns the next value of steps[] above v for dir > 0, or below it;
+   v itself past the ends. */
 static int next_step(int v, int dir, const short *steps, int n)
 {
     if (dir > 0)
@@ -697,7 +685,8 @@ static int next_q(int q, int dir)
     return next_step(q, dir, steps, ARRAYLEN(steps));
 }
 
-/* the next half dB, into the range: one past it, from a file, steps in to it */
+/* Returns the next half dB that way within +-GAIN_MAX. A gain past the range,
+   as a file may hold, stays until a step goes back into it. */
 static int next_gain(int g, int dir)
 {
     int to = dir > 0 ? (g >= 0 ? g / GAIN_STEP + 1 : -((-g - 1) / GAIN_STEP)) * GAIN_STEP
@@ -711,23 +700,14 @@ static int next_gain(int g, int dir)
 
 #endif /* HAVE_LCD_COLOR */
 
-/* A precut changed is in what's decoded from now on, which is heard after what's
-   decoded already, and its makeup changes the volume as soon as it's set: so
-   that the music doesn't step a dB up or down for as long as that plays, each
-   makeup waits here for it, in order, put on the volume once what was decoded
-   before it has been heard (pcmbuf_until_heard()), paused or not. More than
-   there's room for, as while seconds decoded before the editor opened still
-   play, take the last one's place: the level is then off only between those
-   two changes. They go on waiting after the editor closes: then a timeout
-   wakes whatever screen is shown (BUTTON_NONE, as do_sbs_update_callback()
-   does: get_action() gives ACTION_NONE, nothing redrawn nor taken as a press),
-   whose next get_action() puts them on (GUI_EVENT_ACTIONUPDATE), in its
-   thread, as the codec's register can't be written from the tick. A makeup set
-   directly (eq_makeup_now()) drops them. Each carries Crossfeed Delay's too,
-   whose precut takes what the EQ's leaves (crossfeed_delay_precut()): Surround's,
-   Analog Effect's and the delay's makeup then (dsp_makeup_value()), or -1 once
-   one set directly
-   (dsp_makeup_apply()) is newer. */
+/* A precut change reaches only audio decoded from now on, but its makeup moves
+   the volume at once. So each makeup waits, in order, until the audio decoded
+   before it has been heard (pcmbuf_until_heard()); when full, the newest takes
+   the last one's place, the level then off only between those two changes.
+   After the editor closes, a timeout posts BUTTON_NONE (ACTION_NONE to
+   get_action()), and the shown screen's next get_action() applies them in its
+   thread (GUI_EVENT_ACTIONUPDATE): the tick can't write the codec. dsp is
+   dsp_makeup_value() then, -1 once a newer one is set. */
 #define MAKEUPS 16
 static struct { int value; int dsp; unsigned long mark; } makeups[MAKEUPS];
 static int makeups_waiting;
@@ -750,8 +730,9 @@ static int makeups_wake(struct timeout *tmo)
     return 0;
 }
 
-/* those heard put on the volume; the ticks until the next is, or -1 when none
-   waits or it waits for the music to play on */
+/* Puts the makeups already heard on the volume. Returns the ticks until the
+   next is due, or -1 when none waits or the next waits for the music to play
+   (pcmbuf_until_heard()). */
 static long makeups_due(void)
 {
     int done = 0;
@@ -811,8 +792,8 @@ void eq_makeups_dsp_drop(void)
         makeups[i].dsp = -1;
 }
 
-/* the precut and its makeup as Custom's bands now have it, and Crossfeed
-   Delay's, which takes what the EQ's leaves */
+/* Sets the precut and its makeup for Custom's bands, and Crossfeed Delay's
+   precut, which takes the headroom the EQ's leaves. */
 static void apply_precut(void)
 {
     const int precut = eq_curve_precut(eq_curve_peak(&curve, global_settings.eq_custom));
@@ -829,8 +810,9 @@ static void apply_precut(void)
 }
 
 #ifdef HAVE_LCD_COLOR
-/* The chosen band so many steps on in the field the wheel changes, step by step
-   as long as the DSP plays what the curve shows; each step to the DSP at once */
+/* Moves the chosen band's field by steps, up to the first step the DSP couldn't
+   play as the curve shows it, and applies the band at once. Returns whether it
+   changed. */
 static bool step(int steps)
 {
     struct eq_band_setting b = global_settings.eq_custom[sel];
@@ -854,8 +836,8 @@ static bool step(int steps)
                 next.type = (b.type + dir + 3) % 3;
                 break;
         }
-        /* a frequency, a Q or a type the band couldn't then be raised to its
-           top with is no step either */
+        /* A frequency, Q or type that wouldn't fit at the top gain is no step
+           either. */
         struct eq_band_setting top = next;
         if (f != FIELD_GAIN)
             top.gain = GAIN_MAX;
@@ -870,15 +852,14 @@ static bool step(int steps)
     dsp_set_eq_coefs(sel, &b);
     eq_curve_set_band(&curve, sel, &b);
     apply_precut();
-    /* kept at once, as a power-off from the sleep writes only what's waiting */
+    /* Saved now: a power-off from the sleep writes only what is waiting. */
     settings_save();
     return true;
 }
 
-/* While Play is held: what's decoded goes without the bands, the precut and
-   its makeup kept, so that what the EQ leaves as it is stays as loud and the
-   volume never moves; into that and out of it a crossfade with the filters
-   warmed from the music, as while the UI animates (eq.c's light mode) */
+/* While Play is held the bands are bypassed but the precut and its makeup stay,
+   so what the EQ leaves unchanged stays as loud. The bypass crossfades both
+   ways with filters warmed on the music, as eq.c's light mode does. */
 static void compare(bool on)
 {
     comparing = on;
@@ -909,19 +890,15 @@ int eq_editor(bool sought)
     field = FIELD_GAIN;
     comparing = false;
     editing = true;
-    /* a click heard within a quarter of a second */
+    /* A click is heard within a quarter of a second. */
     const bool low_latency = pcmbuf_low_latency();
     pcmbuf_set_low_latency(true);
-    /* and what was decoded before that: seconds of it when the editor opens
-       on Custom that already was the EQ, so that no seek was made, playing or
-       paused (a pause refills the buffer after its fade). Decoded again, as a
-       choice in the list is, so that the first steps are heard at once too;
-       paused, the seek empties it without playing on, and the refill stops at
-       a quarter second. Not after the caller's own seek (sought): that leaves
-       START_DATA, half a second, which this would take for seconds */
+    /* Seconds decoded earlier are still unheard when Custom already was the
+       EQ; they are decoded again so the first steps are heard at once. The
+       caller's seek (sought) left only START_DATA, half a second. */
     if (!sought && pcmbuf_unheard_ticks() > HZ / 2)
         dsp_change_heard_now(NULL);
-    /* a held Play compares here, rather than sleeping and turning off */
+    /* A held Play compares here rather than powering off. */
 #ifdef HAVE_SW_POWEROFF
     const bool poweroff = button_get_sw_poweroff_state();
     button_set_sw_poweroff_state(false);
@@ -931,9 +908,9 @@ int eq_editor(bool sought)
         menu_set_wide(true);
     sb_set_persistent_title(str(LANG_EQ_CUSTOM), Icon_NOICON, SCREEN_MAIN);
     viewportmanager_theme_enable(SCREEN_MAIN, true, &ui_vp);
-    /* Left to right in every language, as the frequencies go: in a language
-       written from the right the texts would take mirrored places (putsxy()),
-       not the plot drawn by pixels under them, and ⏭ would go to the left */
+    /* Left to right in every language, as the frequencies go: in a
+       right-to-left language putsxy() would mirror the texts but not the
+       plot. rtl undoes the buttons' flip (button_flip_horizontally()). */
     ui_vp.flags &= ~VP_FLAG_ALIGNMENT_MASK;
     const bool rtl = lang_is_rtl();
 
@@ -941,9 +918,8 @@ int eq_editor(bool sought)
     bool redraw = true;
     while (ret > 0)
     {
-        /* ten bands at once take more of the CPU than the presets' few, and the
-           screen is drawn whole at every step: boosted while it's lit, which
-           the next press does again, and not through the sleep */
+        /* Ten bands and a whole redraw per step need the boost, held only
+           while the light is on, so not through the sleep. */
         boost(is_backlight_on(true));
         if (redraw)
             draw();
@@ -956,7 +932,7 @@ int eq_editor(bool sought)
         makeups_due();
         if (comparing)
         {
-            /* nothing else while it's held, but what the system asks */
+            /* While Play is held only system events are handled. */
             if (!(button_status() & BUTTON_PLAY) || IS_SYSEVENT(action))
             {
                 compare(false);
@@ -1012,9 +988,9 @@ int eq_editor(bool sought)
                 break;
             case ACTION_STD_CONTEXT:
             {
-                /* the menu may give Custom other bands: Start From, Reset to
-                   Flat. Not boosted there, as the loop here isn't to drop it
-                   when the light goes off; it boosts again after */
+                /* The menu may change Custom's bands. It runs unboosted, as
+                   this loop can't drop the boost there when the light goes
+                   off. */
                 boost(false);
                 const int menu_ret = eq_editor_menu();
                 make_curve();
@@ -1025,8 +1001,8 @@ int eq_editor(bool sought)
                 break;
             }
             case ACTION_LIST_PLAYPAUSE:
-                /* a remote's Play with the radio on: the radio paused or
-                   played on in place, as in the lists (list.c) */
+                /* A remote's Play with the radio on pauses or resumes the
+                   radio, as in the lists (list.c). */
                 if ((get_action_statuscode(NULL) & ACTION_REMOTE)
                     && radio_play_pause())
                     do_sbs_update_callback(0, NULL);
@@ -1052,7 +1028,7 @@ int eq_editor(bool sought)
 
     if (comparing)
         compare(false);
-    /* those still waiting, on their own from now */
+    /* Makeups still waiting go on by timeout from now (makeups_due()). */
     editing = false;
     makeups_due();
     if (ret == 0)
@@ -1068,10 +1044,9 @@ int eq_editor(bool sought)
     return ret;
 }
 #else
-/* The plot and its fields are drawn in colour, pixel by pixel, at the
-   Video's places: a greyscale screen, the iPod 4G's, edits Custom's bands
-   in Rockbox's own Graphical EQ (eq_menu.c), heard as they change; they're
-   Custom's after it, with the precut that keeps them from clipping */
+/* Without a colour screen Custom's bands are edited in Rockbox's Graphical EQ
+   (eq_menu.c), heard as they change, and kept as Custom's after it with a
+   precut against clipping. */
 int eq_editor(bool sought)
 {
     (void)sought;

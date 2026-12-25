@@ -18,9 +18,9 @@
  *
  ****************************************************************************/
 
-/* The Songs orders' sort from the order made before (the hint), with what
-   make_src.py takes out of apps/tagtree.c: an order from a hint is either
-   the full sort's own, or none, whatever the hint. */
+/* Tests the Songs orders' sort from the order made before (the hint), with
+   the code make_src.py takes out of apps/tagtree.c: an order from a hint is
+   the full sort's own or none, whatever the hint. */
 
 #include <stdlib.h>
 #include <string.h>
@@ -78,7 +78,7 @@ static void check_hint(int n_old, int removed, int added, int changed, int damag
     const uint32_t *s = full_sort(old_keys, n_old);
     for (int k = 0; k < n_old; k++)
         old_rows[k] = (struct song_place){ s[k], 0 };
-    /* the list now: the old one's rows in their order but those taken out,
+    /* the new list: the old one's rows in their order but those taken out,
        with new entries put in among them anywhere; a song keeps its key,
        unless it's changed */
     int n = 0, put_in = 0, rekeyed = 0;

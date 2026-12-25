@@ -1,4 +1,4 @@
-# Part of Classic (7G)'s generator (make_classic7g_theme.py): designed by Sergei Sarkisian;
+# Part of Classic's generator (make_classic7g_theme.py): designed by Sergei Sarkisian;
 # GPL v2 or later, as the rest of themes/tools. Not edited by hand: its pictures are made by it.
 # Shared drawing for the pane icons in stock 2.0.5's glass style: white ink laid over the pane at a strength
 # (alpha) that is a model of position (a bright gloss region, a dimmer body, a light inner rim), on shapes drawn

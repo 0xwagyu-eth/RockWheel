@@ -143,10 +143,10 @@ static bool rolo_cop_ready(void)
    reset */
 static void rolo_cop_reset(void)
 {
-    restart_mark_ui(RESTART_UI_ROLO_COP_RESET);
 #ifdef HAVE_STORAGE_FLUSH
     storage_flush();
 #endif
+    restart_mark_ui(RESTART_UI_ROLO_COP_RESET);
     system_reboot();
 }
 #endif /* NUM_CORES > 1 */

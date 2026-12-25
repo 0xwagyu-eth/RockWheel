@@ -16,18 +16,13 @@
  *
  ****************************************************************************/
 /* Settings > Overclock's clock on the PP5022 (turbo.h), #included by
- * system-pp502x.c after scale_suspend_core(), for set_cpu_frequency().
- *
- * 100 MHz is the PLL at (24 MHz x 25 / 3) / 2, DEV_TIMING1 0x0a0a by Apple's
- * 90 ns rule, as Debug > Turbo stress ran it on the owner's Video for 30
- * minutes without an error, with 116 MHz the first to fail. The switch to it
- * and back, and from it to 30 MHz, goes through 24 MHz as CPUFREQ_MAX's
- * does, but its lock is bounded: the lock bit is counted only from 250 us
- * after the word's write, as it may still be set from the last lock
- * (c6437185b7), and waited for 2 ms at most. A lock that doesn't come leaves
- * the clock at 80 MHz, or at 24 without the PLL if 80 doesn't lock either,
- * and system.c then panics, the fault marked (turbo_pll_fault()). The other
- * switches of set_cpu_frequency() are as they were. */
+ * system-pp502x.c after scale_suspend_core(), for set_cpu_frequency(). The
+ * switch to 100 MHz and back, and from it to 30 MHz, goes through 24 MHz as
+ * CPUFREQ_MAX's does, but its lock is bounded (TURBO_LOCK_*). A lock that
+ * doesn't come leaves the clock at 80 MHz, or at 24 without the PLL if 80
+ * doesn't lock either, and system.c then panics, the fault marked
+ * (turbo_pll_fault()). 100 MHz ran a stress test of both cores 30 minutes
+ * without an error on a Video; 116 MHz was the first to fail. */
 
 #include "turbo.h"
 #include "panic.h"
@@ -209,10 +204,9 @@ bool turbo_fault(unsigned int fault)
     if (!raised)
         return true; /* at 80 MHz or less: the clock and the PLL as they are */
 
-    /* As Debug > Turbo stress's drop (stage A): the clock at 24 MHz without
-       the PLL, as set_cpu_frequency()'s default branch, with no lock to
-       wait for. The other core stays asleep: it isn't woken at the end
-       either. */
+    /* The clock to 24 MHz without the PLL, as set_cpu_frequency()'s
+       default branch, with no lock to wait for. The other core stays
+       asleep: it isn't woken at the end either. */
     cpu_frequency = CPUFREQ_DEFAULT;
     PLL_CONTROL  |=  0x08000000;
     scale_suspend_core(true);    /* the other core asleep, this paused */

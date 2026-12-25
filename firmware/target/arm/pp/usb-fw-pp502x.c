@@ -24,6 +24,7 @@
  ****************************************************************************/
 #include "config.h"
 #include "system.h"
+#include "kernel.h"
 #include "usb.h"
 #include "button.h"
 #include "ata.h"
@@ -32,6 +33,14 @@
 #include "usb_drv.h"
 #include "restart_mark.h"
 #include "bounded_wait.h"
+#ifdef USB_RAISES_DCDC1
+#include "pcf5060x.h"
+#include "pcf50605.h"
+#endif
+#ifdef USB_LOOKS_FOR_ADAPTER
+#include "adc.h"
+#include "hwcompat.h"
+#endif
 
 #if defined(IPOD_4G) || defined(IPOD_COLOR) \
  || defined(IPOD_MINI) || defined(IPOD_MINI2G)
@@ -100,10 +109,40 @@
 #define USB_GPIO_INT_CLR     GPIO_INT_CLR(USB_GPIO)
 #define USB_GPIO_HI_INT_MASK GPIO_HI_INT_MASK(USB_GPIO)
 
+/* PP_VER1 starts with "22" on a PP5022, "21" on the 5G's PP5021 and "20" on a
+   PP5020; of the last two Apple's firmware pulses only the 4G's PHY */
+static inline bool is_pp5022(void)
+{
+    return ((PP_VER1 >> 16) & 0xff) == '2';
+}
+
+#ifdef USB_RAISES_DCDC1
+/* On any chip but a PP5022 Apple's firmware has the PMU's DCDC1 at 2.1 V while
+   USB's clocks are on, else at 1.8 V (PCF50606's data sheet, table 21: codes
+   above 24 are 0.3 V apart). Any other value in the register is another
+   board's, and is left. It lasts through a restart. */
+#define DCDC1_1V8       0xf9 /* ON */
+#define DCDC1_2V1       0xfa
+#define DCDC4_AS_APPLES 0x30 /* DCDC1's current limit, 1.25 A */
+
+static void usb_supply(bool on)
+{
+    if (is_pp5022())
+        return;
+    const int now = pcf50605_read(PCF5060X_DCDC1);
+    if (now != DCDC1_1V8 && now != DCDC1_2V1)
+        return;
+    pcf50605_write(PCF5060X_DCDC1, on ? DCDC1_2V1 : DCDC1_1V8);
+    pcf50605_write(PCF5060X_DCDC4, DCDC4_AS_APPLES);
+}
+#endif
+
 static void usb_reset_controller(void)
 {
+#ifndef USB_KEEP_7000002C
     /* enable usb module */
     outl(inl(0x7000002C) | 0x3000000, 0x7000002C);
+#endif
 
     DEV_EN |= DEV_USB0;
     DEV_EN |= DEV_USB1;
@@ -119,10 +158,12 @@ static void usb_reset_controller(void)
     /* the PHY's ready bit, as in usb_drv_reset(): given up after 500 ms, the
        block still reset and switched off below */
     if (!BOUNDED_WAIT(inl(0x70000028) & 0x80, 500000))
-        usb_drv_wait_given_up();
+        usb_drv_wait_given_up("the PHY after a block reset");
     outl(inl(0x70000028) | 0x2, 0x70000028);
     udelay(100000);
+#ifndef USB_KEEP_XMB_RAM_CFG
     XMB_RAM_CFG |= 0x47A;
+#endif
 
     /* disable USB-devices until USB is detected via GPIO */
 #ifndef BOOTLOADER
@@ -134,6 +175,181 @@ static void usb_reset_controller(void)
     DEV_INIT2 &= ~INIT_USB;
 #endif
 }
+
+#ifdef USB_APPLE_POWER_ORDER
+/* the USB driver's waits given up before this connection */
+static unsigned int waits_given_up;
+
+static bool pulses_phy(void)
+{
+#ifdef USB_PHY_TRIM_ALWAYS
+    return true;
+#else
+    return is_pp5022();
+#endif
+}
+
+static void phy_pulse(unsigned long bit)
+{
+    outl(inl(0x70000028) | bit, 0x70000028);
+    outl(inl(0x70000028) & ~bit, 0x70000028);
+}
+
+/* DEV_USB0 too, as Apple's firmware doesn't start without it
+   (usb_reset_controller()). Locked, as the other core changes DEV_INIT2
+   (set_cpu_frequency()) and the tick DEV_EN. */
+static void usb_clock_bits(bool on)
+{
+    const int level = disable_irq_save();
+    cpu_boost_lock();
+    if (on)
+    {
+        DEV_INIT2 |= INIT_USB;
+        DEV_EN |= DEV_USB0 | DEV_USB1;
+    }
+    else
+    {
+        DEV_EN &= ~(DEV_USB0 | DEV_USB1);
+        DEV_INIT2 &= ~INIT_USB;
+    }
+    cpu_boost_unlock();
+    restore_irq(level);
+}
+
+/* false if the PHY didn't get ready */
+static bool usb_clocks_on(void)
+{
+    usb_clock_bits(true);
+    if (pulses_phy())
+        phy_pulse(0x800);
+    return BOUNDED_WAIT(inl(0x70000028) & 0x80, 500000);
+}
+
+static void usb_clocks_off(void)
+{
+    if (pulses_phy())
+    {
+        phy_pulse(0x10000);
+        udelay(10);
+    }
+    usb_clock_bits(false);
+}
+
+static void usb_power_up(void)
+{
+    waits_given_up = usb_drv_get_counters()->waits_given_up;
+#ifdef USB_RAISES_DCDC1
+    usb_supply(true);
+#endif
+    if (!usb_clocks_on())
+        usb_drv_wait_given_up("the PHY at the start");
+    outl(inl(0x70000028) | 0x2, 0x70000028);
+    /* Apple's time for the PHY to settle, before usb_drv_reset() */
+    sleep(HZ/10);
+}
+
+static void usb_power_down(bool reset)
+{
+    /* the block too if the driver gave a wait up or stopped amid a send */
+    if (reset || usb_drv_get_counters()->waits_given_up != waits_given_up
+        || usb_drv_stopped_sending())
+    {
+        DEV_RS |= DEV_USB0 | DEV_USB1;
+        DEV_RS &= ~(DEV_USB0 | DEV_USB1);
+    }
+    /* usb_drv_exit() has cleared it, but there is none at the boot */
+    outl(inl(0x70000028) & ~0x2, 0x70000028);
+    usb_clocks_off();
+#ifdef USB_RAISES_DCDC1
+    usb_supply(false);
+#endif
+}
+
+#ifdef USB_LOOKS_FOR_ADAPTER
+/* the data lines' switches to the PMU's ADC, in the order read */
+#ifdef IPOD_VIDEO
+#define LINE_FIRST  0x10 /* GPIOJ */
+#define LINE_SECOND 0x08
+#else
+#define LINE_FIRST  0x800 /* GPO32 */
+#define LINE_SECOND 0x400
+#endif
+
+/* on: the switch to close, or 0 */
+static void switch_line(unsigned long on)
+{
+    const unsigned long both = LINE_FIRST | LINE_SECOND;
+#ifdef IPOD_VIDEO
+    GPIO_WRITE_BITWISE(GPIOJ_OUTPUT_VAL, on, both);
+    GPIO_SET_BITWISE(GPIOJ_OUTPUT_EN, both);
+    GPIO_SET_BITWISE(GPIOJ_ENABLE, both);
+#else
+    const int level = disable_irq_save();
+    GPO32_VAL = (GPO32_VAL & ~both) | on;
+    outl(inl(0x7000008C) & ~both, 0x7000008C); /* its inputs */
+    GPO32_ENABLE |= both;
+    restore_irq(level);
+#endif
+}
+
+/* the boards on which Apple's firmware uses the switches */
+static bool lines_measured(void)
+{
+    const unsigned long board = IPOD_HW_REVISION >> 16;
+#if defined(IPOD_VIDEO)
+    return board == 11;
+#elif defined(IPOD_COLOR)
+    return board == 6;
+#else
+    return board == 5 && (IPOD_HW_REVISION & 0xffff) >= 19;
+#endif
+}
+
+static void read_lines(struct usb_lines *l)
+{
+    if (usb_clocks_on())
+    {
+        if (inl(0x70000028) & 0x4)
+            phy_pulse(0x800);
+        sleep(1); /* Apple's firmware waits 5 ms */
+        l->state = usb_drv_lines();
+    }
+    usb_clocks_off();
+    if (l->state != 3)
+        return;
+    switch_line(LINE_FIRST);
+    l->first = adc_scan(ADC_USB_LINE) >> 2;
+    switch_line(LINE_SECOND);
+    l->second = adc_scan(ADC_USB_LINE) >> 2;
+    switch_line(0);
+}
+
+#ifdef USB_LOGS_PLUGS
+static struct usb_lines last_lines = { -1, -1, -1 };
+
+const struct usb_lines *usb_last_lines(void)
+{
+    return &last_lines;
+}
+#endif
+
+/* An adapter of Apple's holds both data lines high, their levels telling its
+   current; a computer pulls both low, even asleep. Apple's firmware too looks
+   once a plug counts, before USB's supply is raised (1.3's 0x2655f4, 1.2.1's
+   0x147270, 3.1.1's 0x10ed10). Unlike it, only the levels of 500 mA and 1 A are
+   taken: high lines without them, as on the 4G's first boards, may be loose. */
+bool usb_sees_adapter(void)
+{
+    struct usb_lines l = { -1, -1, -1 };
+    if (lines_measured() && usb_plugged())
+        read_lines(&l);
+#ifdef USB_LOGS_PLUGS
+    last_lines = l;
+#endif
+    return l.state == 3 && l.first <= 108 && l.second > 72 && l.second <= 144;
+}
+#endif /* USB_LOOKS_FOR_ADAPTER */
+#endif /* USB_APPLE_POWER_ORDER */
 
 /* Enable raw status pin read only - not interrupt */
 void usb_pin_init(void)
@@ -150,6 +366,9 @@ void usb_pin_init(void)
 void usb_init_device(void)
 {
     usb_reset_controller();
+#ifdef USB_RAISES_DCDC1
+    usb_supply(false); /* a restart may have left it raised */
+#endif
 
     /* Do one-time inits (no dependency on controller) */
     usb_drv_startup();
@@ -177,23 +396,48 @@ void usb_init_device(void)
 #endif /* USB_STATUS_BY_EVENT */
 }
 
+/* After the core's exit. reset: resets the controller's block whatever its
+   state */
+static void controller_off(bool reset)
+{
+    restart_mark_usb_step(RESTART_STEP_CONTROLLER);
+    /* Disable USB devices */
+#ifdef USB_APPLE_POWER_ORDER
+    usb_power_down(reset);
+#else
+    (void)reset; /* usb_reset_controller() always resets it */
+    usb_reset_controller();
+#endif
+    restart_mark_usb_step(RESTART_STEP_OFF);
+}
+
+#ifdef USB_SILENT_RECONNECT
+void usb_leave_bus(void)
+{
+    restart_mark_usb_step(RESTART_STEP_CORE_EXIT);
+    usb_core_exit_keeping_disk();
+    controller_off(true);
+}
+#endif
+
 void usb_enable(bool on)
 {
     if (on) {
         restart_mark_usb_step(RESTART_STEP_ON);
         /* if USB is detected, re-enable the USB-devices, otherwise make sure it's disabled */
+#ifdef USB_APPLE_POWER_ORDER
+        usb_power_up();
+#else
         DEV_EN |= DEV_USB0;
         DEV_EN |= DEV_USB1;
         DEV_INIT2 |= INIT_USB;
+#endif
         usb_core_init();
     }
     else {
         restart_mark_usb_step(RESTART_STEP_CORE_EXIT);
         usb_core_exit();
-        restart_mark_usb_step(RESTART_STEP_CONTROLLER);
-        /* Disable USB devices */
-        usb_reset_controller();
-        restart_mark_usb_step(RESTART_STEP_OFF);
+        controller_off(false);
     }
 }
 
@@ -210,6 +454,10 @@ bool usb_plugged(void)
 /* Cannot always tell power pin from USB pin */
 static int usb_status = USB_EXTRACTED;
 
+#ifndef USB_PIN_STEADY
+#define USB_PIN_STEADY (HZ/5)
+#endif
+
 static int usb_timeout_event(struct timeout *tmo)
 {
     usb_status_event(tmo->data == USB_GPIO_VAL ? USB_INSERTED : USB_EXTRACTED);
@@ -225,7 +473,10 @@ void usb_insert_int(void)
                                           : RESTART_F_EDGE_OUT, true);
     GPIO_WRITE_BITWISE(USB_GPIO_INT_LEV, val ^ USB_GPIO_MASK, USB_GPIO_MASK);
     USB_GPIO_INT_CLR = USB_GPIO_MASK;
-    timeout_register(&usb_oneshot, usb_timeout_event, HZ/5, val);
+#ifdef USB_LOGS_PLUGS
+    usb_dip_note(val == USB_GPIO_VAL);
+#endif
+    timeout_register(&usb_oneshot, usb_timeout_event, USB_PIN_STEADY, val);
 }
 #endif /* USB_STATUS_BY_EVENT */
 

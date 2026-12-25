@@ -277,6 +277,19 @@ static struct {
     int8_t   alt;
 } stream;
 
+/* The stream's requests, for the accessory log, all on the USB thread. As a car
+ * may repeat them without end, STREAM_NOTES are noted at once, then one per
+ * STREAM_NOTE_EVERY; the session's last note has the count of all. */
+#define STREAM_NOTES      16
+#define STREAM_NOTE_EVERY (10 * HZ)
+static struct {
+    unsigned int  opened;
+    unsigned int  closed;
+    unsigned int  set;
+    unsigned int  left;  /* the notes it may take now */
+    unsigned long since; /* the tick left is counted from */
+} stream_log;
+
 static struct {
     int interface;
 } hid;
@@ -301,20 +314,15 @@ void _iap_release_ctx() {
  * thread; the playback threads' notifications look at it */
 bool iap_initialized;
 
-/* ---- the worker ------------------------------------------------------
- *
- * libiap runs on a thread of its own, not on the USB thread: an
- * accessory's request may read the disk (a playlist, a file's tags) or wait
- * for the database, and meanwhile the USB thread goes on answering the
- * host's control requests and bus resets. The USB thread only copies each
- * HID report into a ring and sets flags; the worker, woken, takes them in
- * order under the context's lock. The thread is made at the first
- * SET_CONFIG(2), never for a computer, and stays.
- *
- * A session is counted by session_gen, odd while it is open: the USB thread
- * counts it on at init_connection() and at disconnect(), and the worker
- * closes the one it had and opens the new one as it sees the count change.
- * Each report carries the session it came in, so none goes to another. */
+/* libiap runs on a worker of its own, not on the USB thread: an accessory's
+ * request may read the disk or wait for the database, while the USB thread
+ * goes on answering the host's control requests and bus resets. The USB
+ * thread only copies each HID report into a ring and sets flags; the worker,
+ * woken, takes them in order under the context's lock. It is made at the
+ * first SET_CONFIG(2), never for a computer, and stays. session_gen is odd
+ * while a session is open: the USB thread counts it on at init_connection()
+ * and disconnect(), the worker closes and opens as it sees it change, and
+ * each report carries its session, so that none goes to another. */
 
 #define WORKER_STACK_SIZE (DEFAULT_STACK_SIZE * 8)
 static long               worker_stack[WORKER_STACK_SIZE / sizeof(long)];
@@ -551,17 +559,13 @@ static void NORETURN_ATTR iap_worker(void) {
     while(1) {
         queue_wait(&worker_queue, &ev);
         if(ev.id == SYS_USB_CONNECTED) {
-            /* A computer takes the disk, the iAP session already closed, as
-             * another configuration was chosen first: told only between the
-             * worker's steps, so none of its writes, the playlist's control
-             * file's, goes on under the handover, and none is made until the
-             * disk is back. The wakes meanwhile are of no session.
-             * The handover waits for this, with no time limit
-             * (usb_request_exclusive_storage()): a step waiting on the
-             * playlist's lock, held by a load or an insert on the UI's
-             * thread, holds it until that ends, as the UI answers USB only
-             * then too (action_userabort_busy()); a write under the handover
-             * would be worse. */
+            /* A computer takes the disk, the iAP session already closed as
+             * another configuration was chosen: told only between the
+             * worker's steps, so none of its writes (the playlist's control
+             * file) goes on under the handover. The handover waits for this
+             * without a limit, as a write under it would be worse: a step
+             * held by the playlist's lock waits for the UI's load or insert,
+             * as the UI answers USB only then too. */
             usb_acknowledge(SYS_USB_CONNECTED_ACK, ev.data);
             usb_wait_for_disconnect(&worker_queue);
         }
@@ -642,18 +646,18 @@ static int usb_iap_get_config_descriptor(unsigned char* dest, int max_packet_siz
 }
 
 static int usb_iap_init_connection(void) {
-    /* Car's USB Drive, as this connection began (usb_iap_answers()): a
-       host that chose this configuration is a car that plays iPods, which
-       is shown the plain drive at once (usb.c's RECONNECT_FALLBACK,
-       usb_fallback.h). Refused here, the driver is in
-       error for the moment until then: its interface's requests STALLed,
+    /* Car's USB Drive, as this connection began (usb_iap_answers()): a host
+       that chose this configuration is a car, shown the plain drive at once
+       (RECONNECT_FALLBACK). Refused here: the interface's requests STALLed,
        its endpoints never armed, no session, sink or artwork, so that the
-       car neither identifies the iPod nor gets its audio, and nothing of
-       the player is taken for a connection about to go. */
+       car neither identifies the iPod nor gets its audio. */
     if(!usb_iap_answers())
         return -1;
     stream.sample_rate = 48000;
     stream.alt         = 0;
+    memset(&stream_log, 0, sizeof(stream_log));
+    stream_log.left  = STREAM_NOTES;
+    stream_log.since = current_tick;
 
     /* init audio sink */
     check_act(iap_audio_init(), return -1);
@@ -683,6 +687,41 @@ static int usb_iap_init_connection(void) {
     return 0;
 }
 
+static bool stream_may_note(void) {
+    const unsigned long more = ((unsigned long)current_tick - stream_log.since) / STREAM_NOTE_EVERY;
+    stream_log.since += more * STREAM_NOTE_EVERY;
+    stream_log.left = MIN(stream_log.left + MIN(more, STREAM_NOTES), STREAM_NOTES);
+    if(stream_log.left == 0) {
+        return false;
+    }
+    stream_log.left -= 1;
+    return true;
+}
+
+static void stream_note_alt(int alt) {
+    if(alt) {
+        stream_log.opened += 1;
+    } else {
+        stream_log.closed += 1;
+    }
+    if(stream_may_note()) {
+        acclog_note("iap stream: %s (alt %d)", alt ? "opened" : "closed", alt);
+    }
+}
+
+static void stream_note_rate(uint32_t rate) {
+    stream_log.set += 1;
+    if(!stream_may_note()) {
+        return;
+    }
+    const unsigned int ours = pcm_current_sink() == PCM_SINK_IAP ? mixer_get_frequency() : 0;
+    if(ours == 0 || ours == rate) {
+        acclog_note("iap stream: set to %lu Hz", (unsigned long)rate);
+    } else {
+        acclog_note("iap stream: set to %lu Hz, the iPod at %u", (unsigned long)rate, ours);
+    }
+}
+
 static int usb_iap_set_interface(int intf, int alt) {
     LOG("set interface interface=%d alt=%d", intf, alt);
     iap_trace_logf("iap set_if %d alt=%d", intf, alt);
@@ -697,6 +736,7 @@ static int usb_iap_set_interface(int intf, int alt) {
         ERROR("invalid alt %d", alt);
         return -1;
     }
+    stream_note_alt(alt);
     stream.alt = alt;
     return 0;
 }
@@ -733,6 +773,8 @@ static void usb_iap_disconnect(void) {
     }
     check_act(iap_audio_deinit(), );
     iap_worker_wake();
+    acclog_note("iap stream: opened %u times, closed %u, set %u; at the end alt %d, %lu Hz", stream_log.opened,
+                stream_log.closed, stream_log.set, stream.alt, (unsigned long)stream.sample_rate);
     acclog_note("iap usb: disconnected");
     LOG("disconnected");
 }
@@ -861,6 +903,7 @@ static bool control_request_if_endpoint(struct usb_ctrlrequest* req, uint8_t* re
             case USB_AS_EP_CS_SAMPLING_FREQ_CTL:
                 check_act(req->wLength == 3, goto stall);
                 uint32_t sample_rate = reqdata[0] | (reqdata[1] << 8) | (reqdata[2] << 16);
+                stream_note_rate(sample_rate);
                 check_act(iap_audio_set_sampr(sample_rate), goto stall);
                 stream.sample_rate = sample_rate;
                 LOG("audio stream sampling rate %lu", stream.sample_rate);

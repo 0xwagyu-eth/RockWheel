@@ -80,6 +80,7 @@ IAPBool iap_periodic_tick(struct IAPContext* ctx) {
         }
         warn("no ack for the audio attributes");
         ctx->waiting_for_audio_attrs_ack = iap_false;
+        iap_platform_on_audio_attrs_ack(ctx, -1);
     }
 
     ctx->flushing_notifications = iap_true;

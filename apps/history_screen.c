@@ -18,20 +18,14 @@
  *
  ****************************************************************************/
 
-/* Music > Listening History (plan: ipod-data research/year-stats/report.md,
-   section 4, and its mockups): All Time and the years, each a page with its
-   minutes in Quick Scroll's large font over its rows (Highlights, the tops,
-   Genres, the charts, Mixes), drawn in the theme's list and colours.
-
-   What it reads, from the caches the build made (history_cache.h): a page
-   at a time, into the plugins' buffer, which no plugin has while the screen
-   is open, as Search keeps its names there while music plays. The entry's
-   rows and their collages stay there while the screen is open; any other
-   page is read again as it is gone back to. Nothing is allocated; a
-   borrower of that buffer meanwhile (plugin_buffer_gen()) has the page read
-   again. The build, asked for as the screen opens anew (history_request()),
-   takes its own memory on the database's thread, after this screen has
-   taken the buffer. */
+/* Music > Listening History, drawn from the caches the build made
+   (history_cache.h). A page at a time is read into the plugins' buffer,
+   which no plugin has while the screen is open, as Search keeps its names
+   there while music plays. The entry's rows and collages stay there while
+   the screen is open; other pages are read again when gone back to. Nothing
+   is allocated: a borrower of the buffer (plugin_buffer_gen()) has the page
+   read again. The build (history_request()) takes its own memory on the
+   database's thread, after this screen has taken the buffer. */
 
 #include "config.h"
 #include <stdio.h>
@@ -75,7 +69,7 @@
 
 #ifdef HAVE_LISTENING_HISTORY
 
-/* the mockups' places on the Video; the iPod photo's in its proportions */
+/* Places in pixels at 320x240 (#else), in its proportions at UI_220X176. */
 #ifdef UI_220X176
 #define COLLAGE_MAX 60  /* a page's head: its covers, beside its number */
 #define HEAD_EDGE   4
@@ -110,14 +104,14 @@
 #define SLIDE       ITUNESDB_SLIDE_SIZE
 #define SMALL       HISTORY_ART_SMALL
 
-/* a page's title, an artist's or a genre's name too */
+/* Size of a page's title, an artist's or a genre's name. */
 #define NAME_SIZE   64
-/* pages over one another at most: Select on a row deeper does nothing */
+/* Most pages over one another; deeper, Select on a row does nothing. */
 #define STACK_MAX   10
-/* rows of a page of rows that open the others */
+/* Most rows of a page whose rows open others. */
 #define MENU_ROWS   12
 #define VALUE_SIZE  48
-/* Mixes' rows at most */
+/* Most rows of Mixes. */
 #define MIXES_MAX   64
 
 enum page_kind {
@@ -140,7 +134,7 @@ enum chart_kind {
     CH_YEARS, CH_MONTHS, CH_HOURS, CH_DECADES, CH_GENRE_YEARS, CH_ARTIST_YEARS,
 };
 
-/* What a page of rows that open others has, in its order */
+/* The rows a page of rows that open others has, in their order. */
 enum menu_row {
     MR_HIGHLIGHTS, MR_YEARS, MR_TOP_SONGS, MR_TOP_ARTISTS, MR_TOP_ALBUMS,
     MR_GENRES, MR_MONTHS, MR_CLOCK, MR_DISCOVERIES, MR_DECADES, MR_MILESTONES,
@@ -166,13 +160,13 @@ struct page {
 static struct page stack[STACK_MAX];
 static int depth;           /* 0: opened anew */
 
-/* what a page function returns: a GO_TO_ screen, or one of these */
+/* A page function returns a GO_TO_ screen, or one of these. */
 #define P_BACK      (-100)  /* to the page under it */
 #define P_OPENED    (-101)  /* a page opened over it */
-#define P_AGAIN     (-102)  /* a cache found damaged, and removed: the
+#define P_AGAIN     (-102)  /* a cache found damaged and removed: the
                                report asked for again */
-#define P_RELOAD    (-103)  /* the plugins' buffer lent meanwhile: the entry
-                               read again, the same page drawn again */
+#define P_RELOAD    (-103)  /* the plugins' buffer lent meanwhile: the
+                               entry and the same page read again */
 
 /** the plugins' buffer **/
 
@@ -191,7 +185,7 @@ static bool mem_take(void)
     unsigned char *buf = plugin_get_buffer(&size);
     if (!buf || size < 64 * 1024)
         return false;
-    /* on a word */
+    /* Word-aligned. */
     const size_t skip = (4 - ((uintptr_t)buf & 3)) & 3;
     mem.buf = buf + skip;
     mem.size = size - skip;
@@ -210,7 +204,7 @@ static void *take(size_t n)
     return p;
 }
 
-/* a page's own memory again, from the entry's end */
+/* Gives a page's memory back, down to the entry's end. */
 static void page_memory(void)
 {
     mem.used = mem.kept;
@@ -230,7 +224,7 @@ static uint16_t le16(const uint8_t *p)
 
 /** sections **/
 
-/* a section read: its entries, so many of row bytes, then its strings */
+/* A section read: its entries, n of row bytes each, then its strings. */
 struct sec {
     uint8_t *e;
     uint32_t n;
@@ -249,10 +243,10 @@ static bool sec_read(int year, int type, int key, size_t row, struct sec *s)
     uint8_t *at = mem.buf + mem.used;
     const ssize_t got = history_cache_section(year, type, key, at,
                                               mem.size - mem.used - 4, &n);
-    /* n is the file's: n * row may wrap */
+    /* n is the file's, so n * row may wrap. */
     if (got < 0 || (row && n > (size_t)got / row))
         return false;
-    at[got] = '\0'; /* a string cut short ends */
+    at[got] = '\0'; /* ends a string cut short */
     mem.used += ((size_t)got + 4) & ~(size_t)3;
     s->e = at;
     s->n = n;
@@ -285,15 +279,15 @@ static int list_font(void)
     return screens[SCREEN_MAIN].getuifont();
 }
 
-/* Quick Scroll's letters, which have the digits and the marks between their
-   groups; the list's font while it's away */
+/* Quick Scroll's letters, which have the digits and the marks between
+   their groups; the list's font without them. */
 static int big_font(void)
 {
     return font_of(UI_FONT_INITIAL, list_font());
 }
 
-/* the word under a large number (minutes), small and bold, as an album's
-   counts under its name */
+/* The word under a large number (minutes), small and bold, as an album's
+   counts under its name. */
 static int unit_font(void)
 {
     return font_of(UI_FONT_HEADER_COUNTS, list_font());
@@ -306,14 +300,14 @@ static int text_w(int font, const char *s)
     return w;
 }
 
-/* the top of a font's digits under its cell's top, about: a quarter of its
-   ascent, as Quick Scroll's letters have them (10 of 42) */
+/* The top of a font's digits below its cell's top, about a quarter of its
+   ascent, as Quick Scroll's letters have them (10 of 42). */
 static int digits_dy(int font)
 {
     return font_get(font)->ascent / 4;
 }
 
-/* their height, to the baseline; a comma's tail goes a quarter of it under */
+/* Their height to the baseline; a comma's tail goes a quarter of it under. */
 static int digits_h(int font)
 {
     const struct font *pf = font_get(font);
@@ -321,7 +315,7 @@ static int digits_h(int font)
 }
 
 /* n in the language's groups, in a phrase of one, few and many ("%s
-   minutes") */
+   minutes"). */
 static void counted(char *buf, size_t size, unsigned long n, int one,
                     int few, int many)
 {
@@ -345,7 +339,7 @@ static void unit_of(char *buf, size_t size, unsigned long n, int one,
 #define PLAY_UNIT(n) (n), LANG_HISTORY_PLAYS_UNIT_ONE, \
                      LANG_HISTORY_PLAYS_UNIT_FEW, LANG_HISTORY_PLAYS_UNIT_MANY
 
-/* the minutes of so many seconds; an estimated year's to a hundred */
+/* The minutes of so many seconds; an estimated year's to a hundred. */
 static unsigned long minutes_of(uint32_t seconds, bool about)
 {
     unsigned long m = (seconds + 30) / 60;
@@ -366,7 +360,7 @@ static void minutes_text(char *buf, size_t size, uint32_t seconds, bool about)
     snprintf(buf, size, str(LANG_HISTORY_ABOUT), t);
 }
 
-/* "+13% on 2026": the change on the year before; false for none to tell */
+/* "+13% on 2026": the change on the year before; false with none to tell. */
 static bool change_text(char *buf, size_t size, uint32_t now, uint32_t before,
                         int year_before)
 {
@@ -378,8 +372,8 @@ static bool change_text(char *buf, size_t size, uint32_t now, uint32_t before,
     return true;
 }
 
-/* An hour as the clock is set: "9 PM" or "21:00"; the large font has the
-   capitals but not the colon, so 24 hours there is the hour alone */
+/* An hour as the clock is set, "9 PM" or "21:00". The large font has the
+   capitals but not the colon, so 24 hours there is the hour alone. */
 static void hour_text(char *buf, size_t size, int h, bool large)
 {
     if (global_settings.timeformat)
@@ -390,16 +384,16 @@ static void hour_text(char *buf, size_t size, int h, bool large)
         snprintf(buf, size, "%d:00", h);
 }
 
-/* a month's name standing alone, abbreviated as a date's: 0 January */
+/* A month's name standing alone, as a date's: 0 is January. */
 static const char *month_name(int m)
 {
     return str(LANG_DATE_STANDALONE_JANUARY + m);
 }
 
-/* the date of a time of the history's, local seconds since 2000 */
+/* The date of a history time, local seconds since 2000. */
 static void date_of(uint32_t t, int *y, int *m, int *d)
 {
-    /* days since 0000-03-01, as Howard Hinnant's civil_from_days */
+    /* Days since 0000-03-01, as Howard Hinnant's civil_from_days(). */
     const long z = t / 86400 + 730425;
     const long era = z / 146097;
     const long doe = z - era * 146097;
@@ -411,7 +405,7 @@ static void date_of(uint32_t t, int *y, int *m, int *d)
     *y = yoe + era * 400 + (*m <= 2);
 }
 
-/* a text fitted to width in font, cut with "…" */
+/* A text fitted to width in font, cut with "…". */
 static const char *fitted(const char *s, int font, int width, char *buf,
                           size_t size)
 {
@@ -430,8 +424,7 @@ static unsigned mix(unsigned a, unsigned b, int pct)
                        bl + ((int)RGB_UNPACK_BLUE(b) - bl) * pct / 100);
 }
 
-/* a value of the theme's that stands out, as a setting's: Classic's blue,
-   Neo's tone, Modern's red, Dieter's signal colour */
+/* The theme's colour that stands out, as a setting's value has it. */
 static unsigned accent(void)
 {
     return ui_theme_settings_value();
@@ -444,8 +437,8 @@ static unsigned quiet(void)
 
 /** pictures **/
 
-/* src, sw by sh pixels (column after column if columns), into dst, dw by
-   dh, each pixel the mean of those it covers */
+/* Scales src, sw by sh pixels (column after column if columns), into dst,
+   dw by dh, each pixel the mean of those it covers. */
 static void scale(const fb_data *src, int sw, int sh, bool columns,
                   fb_data *dst, int dw, int dh)
 {
@@ -475,7 +468,7 @@ static void scale(const fb_data *src, int sw, int sh, bool columns,
 
 /* The album cover of a song of songs.dat, its Cover Flow slide, side pixels
    a side into dst (scaled, row after row), through tmp (SLIDE squared and
-   ITUNESDB_SLIDE_ROOM): false if it has none */
+   ITUNESDB_SLIDE_ROOM). False if it has none. */
 static bool song_slide(uint32_t song, fb_data *dst, int side, void *tmp)
 {
 #ifdef ITUNESDB_HAVE_ART
@@ -495,8 +488,8 @@ static bool song_slide(uint32_t song, fb_data *dst, int side, void *tmp)
 #endif
 }
 
-/* A year's art as read: false for one of no cover, black, as a library
-   without covers makes it */
+/* Whether a year's art has a cover: one of none is black, as a library
+   without covers makes it. */
 static bool art_drawn(const uint16_t *pixels, int n)
 {
     for (int i = 0; i < n; i++)
@@ -508,8 +501,8 @@ static bool art_drawn(const uint16_t *pixels, int n)
 /** songs in the database **/
 
 /* A song of songs.dat as the database has it now: its number there, and
-   its album's in the table of years (-1 for none); false if it's not on the
-   iPod */
+   its album's in the table of years (-1 for none). False if it is not on
+   the iPod. */
 static bool song_in_library(uint32_t song, int32_t *idx, int *album)
 {
     char path[MAX_PATH];
@@ -528,15 +521,15 @@ static bool song_in_library(uint32_t song, int32_t *idx, int *album)
 
 /** playing **/
 
-/* songs of songs.dat from start's on (or the next on the iPod), as a list
-   of Music plays them; all of them shuffled with shuffle. False if none
-   played */
+/* Plays songs of songs.dat from start's on (or the next on the iPod), as a
+   list of Music plays them; all of them shuffled with shuffle. False if
+   none played. */
 static bool play_songs(const uint32_t *songs, int n, int start, bool shuffle)
 {
     char path[MAX_PATH];
     if (n <= 0 || global_settings.party_mode || !warn_on_pl_erase())
         return false;
-    /* Now Playing comes later than the slide's usual wait, as from Music */
+    /* Now Playing comes later than the slide's usual wait, as from Music. */
     transition_wait(HZ);
     audio_stop_for_other_music();
     if (playlist_create(NULL, NULL) < 0)
@@ -575,7 +568,7 @@ static bool play_songs(const uint32_t *songs, int n, int start, bool shuffle)
     return true;
 }
 
-/* a section of songs (S rows) played, those not on the iPod left out */
+/* Plays a section of songs (S rows), those not on the iPod left out. */
 static bool play_section(const struct sec *s, int start, bool shuffle)
 {
     uint32_t *songs = take(s->n * sizeof(uint32_t));
@@ -625,7 +618,7 @@ static struct scope_row *scopes;
 static int n_scopes;
 static int oldest;          /* the first year of the report */
 
-/* a scope's row, -1 if the report hasn't it */
+/* A scope's row, -1 if the report hasn't it. */
 static int scope_of(int year)
 {
     for (int i = 0; i < n_scopes; i++)
@@ -653,8 +646,7 @@ static bool load_scope(struct scope_row *r, int year, uint16_t *small)
     if (!history_cache_head_string(year, le32(head + HISTORY_YH_TOP_ARTIST),
                                    r->top, sizeof(r->top)))
         r->top[0] = '\0';
-    /* its collage of four, the middle of it on the iPod photo's smaller
-       rows */
+    /* Its collage of four; the rows show its middle LINE_COVER_SIZE square. */
     r->art = history_art_get(year, NULL, small, NULL)
              && art_drawn(small, SMALL * SMALL);
     if (r->art)
@@ -668,7 +660,7 @@ static bool load_scope(struct scope_row *r, int year, uint16_t *small)
     return true;
 }
 
-/* All Time and the years, newest first, kept while the screen is open */
+/* Loads All Time and the years, newest first, kept while the screen is open. */
 static bool load_entry(void)
 {
     uint16_t years[64];
@@ -690,8 +682,8 @@ static bool load_entry(void)
     return true;
 }
 
-/* the year's cache whole, once a time it's opened: false, and the file
-   gone for the next request to make, if it's damaged */
+/* Whether a year's cache is whole, checked once each time the screen
+   opens; a damaged one is removed for the next request to make. */
 static uint32_t checked[3];
 static bool scope_whole(int year)
 {
@@ -708,7 +700,7 @@ static bool scope_whole(int year)
 
 /** a page of rows: what it shows **/
 
-/* the page open and what it read */
+/* The page open and what it read. */
 static struct page *pg;
 static struct sec sec;          /* its section */
 static int n_rows;              /* its rows under the head */
@@ -720,11 +712,11 @@ static int16_t *row_album;      /* and their albums; PG_ARTISTS: their
                                    covers' */
 static bool covers;             /* the list shows covers */
 
-/* The buffer's generation the list's page was read in (list_page()). Lent
-   since, as to Night Mode loading a theme, whose skin's update draws the
-   list within get_action() (list.c) before the page can be read again: the
-   rows and the head are then drawn empty, the covers as the note, and
-   nothing of the buffer is read or written */
+/* The buffer's generation the list's page was read in (list_page()). When
+   it is lent since, as to Night Mode loading a theme, whose skin's update
+   draws the list within get_action() (list.c) before the page can be read
+   again, the rows and the head draw empty, the covers as the note, and
+   nothing of the buffer is read or written. */
 static unsigned page_gen;
 
 static bool lent(void)
@@ -732,12 +724,12 @@ static bool lent(void)
     return plugin_buffer_gen() != page_gen;
 }
 
-/* its menu rows, and their values */
+/* Its menu rows, and their values. */
 static uint8_t menu_rows[MENU_ROWS];
 static char menu_values[MENU_ROWS][VALUE_SIZE];
 
-/* PG_GENRES: the genres' rows' widest minutes, for their value's column;
-   the first row's, which the bars go by; All Time's By Year after them */
+/* PG_GENRES: the genres' rows' widest minutes, for their values' column,
+   and the first row's, which the bars go by; All Time's By Year after them. */
 static uint32_t genre_top;
 static bool by_year_row;
 
@@ -752,10 +744,10 @@ struct mix {
 };
 static struct mix *mixes;
 
-/* PG_BY_YEAR's rows: the years' rows of scopes, and their lines */
+/* PG_BY_YEAR's rows: the scopes' rows of the years, and their lines. */
 static char (*by_year_line)[96];
 
-/* the head over a page's rows */
+/* The head over a page's rows. */
 static struct {
     int rows, slack;
     fb_data *collage;       /* collage squared, or NULL */
@@ -772,8 +764,8 @@ static int entry_of(int row)
     return row_entry ? row_entry[row] : row;
 }
 
-/* the song of a row of a list of songs and of a milestone; an album's and
-   an artist's song for their cover */
+/* The song of a row of a list of songs or of a milestone; for an album's
+   and an artist's row, the song of their cover. */
 static uint32_t row_song(int row)
 {
     switch (pg->kind)
@@ -813,10 +805,10 @@ static void head_clear(void)
 }
 
 /* The side of a head's collage: as high as its texts' rows, at most
-   COLLAGE_MAX, in its column at the left */
+   COLLAGE_MAX, in its column at the left. */
 static int collage_side;
 
-/* the bottom of a head's texts: the number, its unit, a line */
+/* The bottom of a head's texts: the number, its unit, a line. */
 static int head_text_bottom(void)
 {
     const int big = big_font();
@@ -825,22 +817,23 @@ static int head_text_bottom(void)
            + font_get(list_subline_font(list_font()))->height;
 }
 
-/* the collage's side in rows line_h high, before a page with a head is read */
+/* Sets the collage's side for rows line_h high, before a page with a head
+   is read. */
 static void head_geometry(int line_h)
 {
     const int rows = (head_text_bottom() + HEAD_FOOT + line_h - 1) / line_h;
     collage_side = MIN(COLLAGE_MAX, rows * line_h - HEAD_TOP - HEAD_FOOT);
 }
 
-/* The head's rows in a list of rows line_h high, width wide: its texts from
-   its top, the rows' slack under them */
+/* Lays out the head's rows in a list of rows line_h high, width wide: its
+   texts from its top, the rows' slack under them. */
 static void head_layout(int width, int line_h)
 {
     const int big = big_font(), unit = unit_font();
     const int x = HEAD_EDGE + COLLAGE_MAX + HEAD_GAP;
     head.beside = head.collage && x + text_w(big, head.number) + EDGE <= width;
     head.num_top = HEAD_TOP + 3 - digits_dy(big);
-    /* the unit under the number, below a comma's tail */
+    /* The unit goes under the number, below a comma's tail. */
     head.unit_top = HEAD_TOP + 3 + digits_h(big) + digits_h(big) / 4 + 2;
     head.line_top = head.unit_top + font_get(unit)->height + 3;
     int bottom = head.line_top;
@@ -904,7 +897,7 @@ static void draw_head(struct screen *display, int y, void *data)
 }
 
 /* A head's collage of the covers of up to four songs of songs.dat: one
-   whole, more a quarter each, a tile for one without; NULL if none has one */
+   whole, more a quarter each, a tile for one without. NULL if none has one. */
 static fb_data *songs_collage(const uint32_t *songs, int n)
 {
     const int whole = collage_side;
@@ -930,15 +923,15 @@ static fb_data *songs_collage(const uint32_t *songs, int n)
                        side * sizeof(fb_data));
         }
     }
-    /* the slide's room and the cell back */
+    /* The slide's room and the cell are given back. */
     if (pixels)
         mem.used = (size_t)((unsigned char *)pixels - mem.buf)
                    + ((whole * whole * sizeof(fb_data) + 3) & ~(size_t)3);
     return any ? pixels : NULL;
 }
 
-/* a scope's head: its minutes, and the change on the year before and its
-   plays, or All Time's years, plays and artists; its four top albums */
+/* A scope's head: its minutes, and the change on the year before and its
+   plays, or All Time's years, plays and artists; its four top albums. */
 static void scope_head(int year)
 {
     head_clear();
@@ -981,7 +974,7 @@ static void scope_head(int year)
             strlcat(head.line2, t, sizeof(head.line2));
         }
     }
-    /* the art's big collage, scaled to the head's */
+    /* The art's big collage, scaled to the head's. */
 #ifdef ITUNESDB_HAVE_ART
     uint16_t *big = take(SLIDE * SLIDE * sizeof(uint16_t));
     fb_data *pixels = take(collage_side * collage_side * sizeof(fb_data));
@@ -1014,8 +1007,8 @@ static const char *menu_row_name(int what)
     return str(langs[what]);
 }
 
-/* a genre row's name: Other Rock for a family's small genres, where the
-   family's own word is a row too; Other */
+/* A genre row's name: Other Rock for a family's small genres where the
+   family's own word is a row too; else Other. */
 static const char *genre_row_name(const uint8_t *e, const struct sec *s,
                                   char *buf, size_t size)
 {
@@ -1129,7 +1122,7 @@ static const char *row_subline(int item, void *data, char *buf, size_t size)
             return buf;
         }
         case PG_GENRES:
-            /* its bar's line, drawn by draw_genre_row() */
+            /* Its bar's line, which draw_genre_row() draws. */
             return row < (int)sec.n ? "" : NULL;
         case PG_BY_YEAR:
             return by_year_line[row];
@@ -1233,7 +1226,7 @@ static int row_cover(int item, void *data, const fb_data **pixels)
             struct mix *m = &mixes[row];
             if (m->n_albums < 0)
             {
-                /* its first four songs' albums */
+                /* Its first four songs' albums. */
                 const size_t mark = mem.used;
                 struct sec s;
                 m->n_albums = 0;
@@ -1264,8 +1257,8 @@ static int row_cover(int item, void *data, const fb_data **pixels)
             return list_covers_collage(albums, n, pixels);
         }
         case PG_ARTISTS:
-            /* their row's in Artists, found by their name in memory the
-               first time the row is drawn, then kept */
+            /* Their row's in Artists, found by name in memory the first
+               time the row is drawn, then kept. */
             if (!row_idx || row < 0 || row >= n_rows)
                 return LIST_COVER_NOTE;
             if (row_idx[row] == -2)
@@ -1285,7 +1278,7 @@ static int row_cover(int item, void *data, const fb_data **pixels)
 
 /* A row of a page that opens others, "name\tvalue": the value at its end in
    the colour a setting's has, the name cut short before it, as Settings'
-   rows (menu_draw_value_line()) */
+   rows (menu_draw_value_line()). */
 struct row_end {
     int x, dy, font;
     unsigned colour;
@@ -1333,7 +1326,7 @@ static void draw_value_row(struct list_putlineinfo_t *info)
         - ui_metric(chevron ? UI_METRIC_VALUE_MARGIN_CHEVRON : UI_METRIC_VALUE_MARGIN);
     const int name_x = info->x + info->item_indent;
     const int gap = ui_metric(UI_METRIC_VALUE_GAP);
-    /* a name as an artist's cut short, not the row's own */
+    /* A name is cut short as an artist's, not as the row's own. */
     const int room = right - (name_x + name_w + gap);
     strlcpy(end.text, tab + 1, sizeof(end.text));
     if (width > room && room >= 4 * text_w(end.font, "\xe2\x80\xa6"))
@@ -1359,7 +1352,7 @@ static void draw_value_row(struct list_putlineinfo_t *info)
     linedes.draw_end = draw_end;
     if (info->is_selected && linedes.scroll)
     {
-        /* the scroller draws it again later */
+        /* The scroller draws it again later. */
         selected_end = end;
         linedes.end_data = &selected_end;
     }
@@ -1372,11 +1365,9 @@ static void draw_value_row(struct list_putlineinfo_t *info)
                       info->item_offset, name);
 }
 
-/* a share's bar in the theme's accent, its values' colour (accent()); in
-   Classic (5G) the user's colour (Settings > Theme > Colour) as its
-   selection has it, its darker end on the light ground and its lighter on
-   the dark one, while its values are black, as a stock 5G's. Classic's
-   values are in the user's colour themselves (accent_own) */
+/* A share's bar, in its values' colour (accent()); in Classic (5G), whose
+   values are black, in the selection's colour, its darker end on a light
+   ground and its lighter on a dark one. */
 static unsigned share_colour(void)
 {
     if (ui_theme_classic_colour() && !ui_theme_current()->accent_own)
@@ -1385,9 +1376,9 @@ static unsigned share_colour(void)
     return accent();
 }
 
-/* A row of Genres: its name and minutes, and a bar under them as long as
-   its share of the first row's, in the second line's place: in the accent,
-   and on the selected row in its text's colour */
+/* A row of Genres: its name and minutes, and under them in the second
+   line's place a bar as long as its share of the first row's, in the
+   accent, and on the selected row in its text's colour. */
 static void draw_genre_row(struct list_putlineinfo_t *info)
 {
     struct screen *display = info->display;
@@ -1439,7 +1430,7 @@ static void menu_add(int what, const char *value)
     n_rows++;
 }
 
-/* the bar of a section of bars with the most minutes, -1 for none */
+/* The bar of a section of bars with the most minutes, -1 for none. */
 static int peak_bar(int year, int key)
 {
     struct sec s;
@@ -1487,7 +1478,7 @@ static void load_scope_page(void)
     const int flags = le16(h + HISTORY_YH_FLAGS);
     if (flags & HISTORY_YF_ALL_ESTIMATED)
     {
-        /* plays not dated: the tops and Genres alone */
+        /* Plays not dated: the tops and Genres alone. */
         menu_add(MR_TOP_ARTISTS, top_artist);
         menu_add(MR_TOP_SONGS, NULL);
         menu_add(MR_GENRES, top_genre);
@@ -1529,7 +1520,7 @@ static void load_scope_page(void)
     menu_add(MR_MIXES, NULL);
 }
 
-/* the genre row or small genre's head and rows */
+/* Reads the genre row's or small genre's head and rows. */
 static void load_genre_page(void)
 {
     const int year = pg->year;
@@ -1539,7 +1530,7 @@ static void load_genre_page(void)
     const uint8_t *e = NULL;
     if (pg->small)
     {
-        /* the small genres go on from one family row to the next */
+        /* The small genres go on from one family row to the next. */
         struct sec rows;
         int first = 0;
         if (sec_read(year, HISTORY_SEC_GENRES, 0, 20, &rows))
@@ -1584,7 +1575,7 @@ static void load_genre_page(void)
                      share, scope);
     }
     const int songs = pg->small ? 1000 + pg->key : 300 + pg->key;
-    /* its top albums' covers */
+    /* Its top albums' covers. */
     struct sec albums;
     if (!pg->small
         && sec_read(year, HISTORY_SEC_ALBUMS, 300 + pg->key, 20, &albums))
@@ -1608,7 +1599,7 @@ static void load_genre_page(void)
     }
 }
 
-/* the artist's head and rows: of the scope's top artists, by name */
+/* Reads the artist's head and rows, of the scope's top artists, by name. */
 static void load_artist_page(void)
 {
     const int year = pg->year;
@@ -1625,7 +1616,7 @@ static void load_artist_page(void)
             const unsigned long minutes = minutes_of(le32(e + 4), estimated(year));
             format_count_grouped(head.number, sizeof(head.number), minutes);
             unit_of(head.unit, sizeof(head.unit), MIN_UNIT(minutes));
-            /* All Time's: the years it was among the top ten */
+            /* All Time's: the years it was among the top ten. */
             const int top_years = le16(e + 10);
             if (year == 0 && top_years > 1)
                 snprintf(head.line1, sizeof(head.line1),
@@ -1646,8 +1637,8 @@ static void load_artist_page(void)
     menu_add(MR_ALBUMS, NULL);
 }
 
-/* the scope's top songs of the artist named: Top Songs into s, the
-   numbers of the artist's in *entries; how many */
+/* The scope's top songs of the artist named: Top Songs into s, the numbers
+   of the artist's in *entries. Returns how many. */
 static int artist_songs(const char *artist, struct sec *s, uint16_t **entries)
 {
     *entries = NULL;
@@ -1692,7 +1683,7 @@ static void load_mixes(void)
     {
         mix_add(0, 510, str(LANG_HISTORY_ON_REPEAT));
         mix_add(0, 511, str(LANG_HISTORY_FORGOTTEN));
-        /* the newest year's discoveries, then each year's favourites */
+        /* The newest year's discoveries, then each year's favourites. */
         for (int i = 1; i < n_scopes; i++)
         {
             snprintf(name, sizeof(name), str(LANG_HISTORY_DISCOVERIES_YEAR),
@@ -1733,7 +1724,7 @@ static void load_mixes(void)
     }
 }
 
-/* each year's top genres with their shares, as many as fit whole */
+/* Reads each year's top genres with their shares, as many as fit whole. */
 static void load_by_year(int width)
 {
     n_rows = n_scopes - 1;
@@ -1772,7 +1763,7 @@ static void load_by_year(int width)
     }
 }
 
-/* the page's rows, read; false if its section isn't there */
+/* Reads the page's rows; false if its section isn't there. */
 static bool load_page(int width)
 {
     page_memory();
@@ -1890,7 +1881,7 @@ static int open_chart(int chart, const char *name)
 }
 
 /* What Select opens, or Play plays (play), on a row: a page opened, a
-   screen to go to, or 0 for nothing */
+   screen to go to, or 0 for nothing. */
 static int open_menu_row(int row, bool play)
 {
     const int year = pg->year;
@@ -1994,7 +1985,7 @@ static int open_menu_row(int row, bool play)
         case MR_SHUFFLE:
             return open_menu_row(row, true);
         case MR_ALBUMS:
-            /* the artist in Music's lists, which leave for it */
+            /* The artist in Music's lists, which slide forward to it. */
             transition_begin(TRANSITION_FORWARD);
             root_menu_ask_go_to_name(tag_virt_canonicalartist, pg->name);
             return GO_TO_WPS;
@@ -2038,7 +2029,7 @@ static int open_row(int row, bool play)
             }
             else if (row_entry)
             {
-                /* given back after: the page stays */
+                /* Given back after, so the page stays. */
                 const size_t used = mem.used;
                 uint32_t *songs = take(n_rows * sizeof(uint32_t));
                 int n = 0, from = 0;
@@ -2103,7 +2094,8 @@ static int open_row(int row, bool play)
             bool small = false;
             if (pg->small)
             {
-                /* the small genre's number: those of the family rows before */
+                /* The small genre's number follows those of the family rows
+                   before. */
                 struct sec rows, s;
                 const size_t mark = mem.used;
                 key = row;
@@ -2117,7 +2109,7 @@ static int open_row(int row, bool play)
             }
             else if (e[17] != 0)
             {
-                /* a family row: its small genres */
+                /* A family row: its small genres. */
                 if (play)
                     return 0;
                 page_init(&p, PG_GENRES, pg->year, name);
@@ -2156,8 +2148,8 @@ static int open_row(int row, bool play)
     return 0;
 }
 
-/* Whether Play on the row plays: songs, artists, albums, mixes, a genre;
-   on the song playing it pauses, as in any list */
+/* Whether Play on the row plays: songs, artists, albums, mixes, a genre.
+   On the song playing it pauses, as in any list. */
 static bool row_plays(int row)
 {
     if (row < 0 || row >= n_rows)
@@ -2195,8 +2187,8 @@ static bool row_plays(int row)
     }
 }
 
-/* Before each frame: covers counted anew and read for the rows drawn, those
-   next to them asked for, as Songs' (tree.c) */
+/* Before each frame, the covers are counted anew and read for the rows
+   drawn, those next to them asked for, as in Songs (tree.c). */
 static void before_draw(struct gui_synclist *list)
 {
     if (!covers || lent())
@@ -2214,7 +2206,7 @@ static int list_page(void)
                                   : pg->name, Icon_NOICON);
     gui_synclist_set_icon_callback(&list, NULL);
     const int width = list.parent[SCREEN_MAIN]->width;
-    /* the rows' second line's room, beside a cover and before a chevron */
+    /* The rows' second line's room, beside a cover and before a chevron. */
     const int line_room = width - LINE_COVER_SIZE - 3 * ui_metric(UI_METRIC_TEXT_INSET)
                           - ui_metric(UI_METRIC_VALUE_MARGIN_CHEVRON);
     head_geometry(list.line_height[SCREEN_MAIN]);
@@ -2242,7 +2234,7 @@ static int list_page(void)
             break;
         case PG_ARTISTS:
             gui_synclist_set_subline_callback(&list, row_subline);
-            /* with their covers as Artists has them now */
+            /* Covers as Artists shows them. */
             covers = tagtree_artist_covers();
             if (covers)
             {
@@ -2295,10 +2287,8 @@ static int list_page(void)
             timeout = list_covers_timeout(timeout);
         keyclick_set_callback(gui_synclist_keyclick_callback, &list);
         int action = get_action(CONTEXT_TREE | ALLOW_SOFTLOCK, timeout);
-        /* the list's row, a scroll's too, kept for the page. The buffer lent
-           within get_action(): the page read again before the list draws
-           it, as for an ACTION_REDRAW; the list's buttons handled for none
-           first, which unhooks the list from the skin's redraws (list.c) */
+        /* A buffer lent in get_action() has the page read again (P_RELOAD);
+           the list first takes no button, unhooking it from skin redraws. */
         pg->sel = gui_synclist_get_sel_pos(&list) - head.rows;
         if (lent())
         {
@@ -2313,7 +2303,7 @@ static int list_page(void)
             redraw = true;
         const bool remote = get_action_statuscode(NULL) & ACTION_REMOTE;
         int row = gui_synclist_get_sel_pos(&list) - head.rows;
-        /* Play on a row that plays: as Select there, a stock iPod's */
+        /* Play on a row that plays acts as Select there, as a stock iPod's. */
         const bool play = action == ACTION_LIST_PLAYPAUSE && !remote
                           && row_plays(row);
         if (play)
@@ -2334,8 +2324,8 @@ static int list_page(void)
                 ret = P_BACK;
                 break;
             case ACTION_TREE_WPS:
-                /* Play with nothing playing: the music stopped resumes, as
-                   from Music's lists */
+                /* Play with nothing playing resumes the music stopped, as
+                   from Music's lists. */
                 ret = GO_TO_PREVIOUS_MUSIC;
                 break;
             case ACTION_TREE_STOP:
@@ -2384,8 +2374,8 @@ static void put(int font, int x, int y, const char *s, unsigned colour)
     display->set_drawmode(DRMODE_SOLID);
 }
 
-/* lines of a text in font in the middle of the screen, broken between
-   words */
+/* Lines of a text in font in the middle of the screen, broken between
+   words. */
 static void put_middle(const char *text, int font, int y, unsigned colour)
 {
     const int width = vp.width - 2 * EDGE;
@@ -2405,7 +2395,7 @@ static void put_middle(const char *text, int font, int y, unsigned colour)
     }
 }
 
-/* A message alone on the screen, until any button but the wheel's */
+/* A message alone on the screen, until any button but the wheel's. */
 static int message(int lang)
 {
     struct screen *display = &screens[SCREEN_MAIN];
@@ -2452,9 +2442,9 @@ static int message(int lang)
     return ret;
 }
 
-/* "Preparing your report" and a bar of its progress, the theme's
-   (theme_bar_draw()), while the build runs: 0 once it's done; Menu cancels
-   it, which leaves every file whole */
+/* "Preparing your report" and the theme's bar of its progress
+   (theme_bar_draw()) while the build runs: 0 once it's done. Menu cancels
+   it, which leaves every file whole. */
 static int preparing(void)
 {
     struct screen *display = &screens[SCREEN_MAIN];
@@ -2508,7 +2498,7 @@ static int preparing(void)
                 redraw = true;
                 break;
             default:
-                /* USB: the database's thread lets the build go */
+                /* USB: the database's thread lets the build go. */
                 if (default_event_handler(action) == SYS_USB_CONNECTED)
                 {
                     history_build_cancel();
@@ -2611,7 +2601,7 @@ static bool load_chart(void)
             if (!sec_read(0, genre ? HISTORY_SEC_GENRE_YEARS : HISTORY_SEC_ARTIST_YEARS,
                           0, 0, &s) || !s.n)
                 return false;
-            /* rows of the same size: a name, its first year and how many */
+            /* Rows of the same size: a name, its first year and how many. */
             const int lead = genre ? 8 : 4;
             if (s.pool_size < (size_t)lead + 4)
                 return false;
@@ -2654,8 +2644,8 @@ static void draw_chart(int sel)
     const unsigned text = ui_colour(UI_COLOUR_TEXT);
     const struct bar *b = &bars[sel];
     char buf[96], t[64];
-    /* the head: what the bar is, its minutes, its plays and change, the
-       year's top artist */
+    /* The head: what the bar is, its minutes, its plays and change, the
+       year's top artist. */
     int y = HEAD_TOP + 2;
     char fit[MAX_PATH];
     const int room = vp.width - 2 * EDGE;
@@ -2666,7 +2656,7 @@ static void draw_chart(int sel)
     minutes_text(t, sizeof(t), b->sec, about && pg->chart != CH_MONTHS);
     int mx = vp.width - EDGE - text_w(lf, t);
     if (EDGE + text_w(lf, what) + 8 > mx)
-    {   /* not beside it (the photo's width, a long language): under it */
+    {   /* The minutes go under the label when they don't fit beside it. */
         y += font_get(lf)->height + 2;
         mx = EDGE;
     }
@@ -2693,7 +2683,7 @@ static void draw_chart(int sel)
         put(sub, EDGE, y, fitted(buf, sub, room, fit, sizeof(fit)), quiet());
     }
     y += font_get(sub)->height;
-    /* the bars, the highest the area's height, one click apart */
+    /* The bars: the highest is the area's height, one click apart. */
     const int axis = vp.height - AXIS_H;
     const int top = y + 10;
     const int area = axis - top;
@@ -2715,8 +2705,8 @@ static void draw_chart(int sel)
         line_fill_rounded(display, x0 + i * pitch, axis - h, bw, h + BAR_ROUND,
                           MIN(BAR_ROUND, bw / 2), c);
     }
-    /* the axis over the rounding's foot, and the labels: the first, the
-       last and the chosen bar's, where they don't meet */
+    /* The axis over the rounding's foot, and the labels of the first, the
+       last and the chosen bar, where they don't meet. */
     display->set_drawmode(DRMODE_SOLID);
     display->set_foreground(ground);
     display->fillrect(0, axis + 1, vp.width, vp.height - axis - 1);
@@ -2739,7 +2729,7 @@ static void draw_chart(int sel)
     display->set_viewport(NULL);
 }
 
-/* Select on a bar: its songs, or its year */
+/* Select on a bar: its songs, or its year. */
 static int chart_open(int sel, bool play)
 {
     const struct bar *b = &bars[sel];
@@ -2809,7 +2799,7 @@ static int chart_page(void)
     int sel = pg->sel;
     if (sel < 0 || sel >= n_bars)
     {
-        /* the newest year, or the bar with most */
+        /* The newest year, or the bar with most. */
         sel = n_bars - 1;
         if (pg->chart == CH_MONTHS || pg->chart == CH_HOURS)
             for (int i = 0; i < n_bars; i++)
@@ -2942,8 +2932,8 @@ static bool load_stories(void)
     return n_stories > 0;
 }
 
-/* hue in degrees, saturation and lightness out of 1000, of a cover's
-   0xRRGGBB */
+/* Hue in degrees, saturation and lightness out of 1000, of a cover's
+   0xRRGGBB. */
 static void hsl_of(uint32_t c, int *h, int *s, int *l)
 {
     const int r = (c >> 16) & 0xff, g = (c >> 8) & 0xff, b = c & 0xff;
@@ -2961,9 +2951,9 @@ static void hsl_of(uint32_t c, int *h, int *s, int *l)
     *h = (hue + 360) % 360;
 }
 
-/* A story's colours from its cover's: Neo's and the others' a deep tone of
-   it under white text, as Cover Colours' Fill; Classic's its light screen
-   tone under the theme's text */
+/* A story's colours from its cover's: a deep tone of it under white text,
+   as Cover Colours' Fill; in the Classic family, its light screen tone
+   under the theme's text. */
 struct story_look {
     unsigned ground, band, ink, soft, mark;
 };
@@ -3024,8 +3014,8 @@ static const char *story_title(int kind, char *buf, size_t size)
     }
 }
 
-/* what a story says beside its cover: a name and a second line, a number
-   and its unit, and up to three lines under them */
+/* What a story says beside its cover: a name and a second line, a number
+   and its unit, and up to three lines under them. */
 struct story_text {
     const char *name, *by;
     char number[24], unit[64];
@@ -3046,7 +3036,7 @@ static void story_text(const uint8_t *e, struct story_text *t)
     {
         case HISTORY_HL_YEAR:
             t->name = t->by = "";
-            /* as the scope's head has them */
+            /* As the scope's head has them. */
             n = i >= 0 ? minutes_of(scopes[i].seconds,
                                     scopes[i].flags & HISTORY_YF_ALL_ESTIMATED)
                        : v1;
@@ -3124,15 +3114,15 @@ static void story_text(const uint8_t *e, struct story_text *t)
         unit_of(t->unit, sizeof(t->unit), MIN_UNIT(n));
 }
 
-/* text from x, y in font: on rows as wide as width, broken between words
-   (list_line_end()), those that end by foot; the last of them cut with "…"
-   where more is left. The y under them */
+/* Puts text from x, y in font on rows width wide, broken between words
+   (list_line_end()), those that end by foot; the last is cut with "…" where
+   more is left. Returns the y under them. */
 static int put_rows(const char *text, int font, int x, int y, int width,
                     int foot, unsigned colour)
 {
     const int h = font_get(font)->height;
     char row[MAX_PATH], buf[MAX_PATH];
-    /* the rows in the form of the whole, as a text cut short is */
+    /* The rows in the form of the whole, as a text cut short is. */
     font_set_text_form(font_text_form((const unsigned char *)text, -1));
     for (const char *p = text; *p && y + h <= foot; y += h)
     {
@@ -3166,12 +3156,12 @@ static void draw_story(int story)
     story_look(stories[story].colour, &k);
     display->set_viewport(&vp);
     display->set_background(k.ground);
-    /* filled, not cleared: a clear shows a theme's backdrop (Dieter's
-       paper) in place of the story's own ground */
+    /* Filled, not cleared: a clear shows a theme's backdrop (Dieter's paper)
+       in place of the story's own ground. */
     display->set_drawmode(DRMODE_SOLID);
     display->set_foreground(k.ground);
     display->fillrect(0, 0, vp.width, vp.height);
-    /* the band and its title */
+    /* The band and its title. */
     display->set_foreground(k.band);
     display->fillrect(0, 0, vp.width, BAND_H);
     if (ui_theme_classic_family())
@@ -3187,13 +3177,13 @@ static void draw_story(int story)
         s, k.ink);
     struct story_text t;
     story_text(e, &t);
-    /* the cover, smaller where its number in the large font would not fit
-       beside it whole (six figures), down to three quarters */
+    /* The cover is smaller, down to three quarters, where its number in the
+       large font would not fit beside it whole (six figures). */
     const int beside = vp.width - EDGE - STORY_GAP - EDGE / 2;
     const int need = t.number[0] ? text_w(big, t.number) : 0;
     const int side = need > beside - SLIDE ? MAX(SLIDE * 3 / 4, beside - need) : SLIDE;
-    /* the scope's four top albums for its year's story, else the album of
-       the story's own */
+    /* The scope's four top albums for its year's story, else the album of
+       the story's own. */
     const int cy = BAND_H + STORY_TOP;
     bool shown = false;
     if (e[0] == HISTORY_HL_YEAR)
@@ -3207,7 +3197,7 @@ static void draw_story(int story)
         }
         else if (year_art_ok)
         {
-            /* scaled through the stories' cover */
+            /* Scaled through the stories' cover. */
             scale((const fb_data *)year_art, SLIDE, SLIDE, false, story_cover,
                   side, side);
             story_cover_of = -1;
@@ -3239,7 +3229,11 @@ static void draw_story(int story)
     display->set_background(k.ground);
     line_round_corners(display, EDGE, cy, side, side,
                        ui_metric(UI_METRIC_HEADER_COVER_RADIUS));
-    /* the texts beside it */
+    /* the texts beside it, ending a dot's size above the dots */
+    const int foot = vp.height - DOTS_UP - DOT, h = font_get(sub)->height;
+    int after = 0;
+    for (int i = 0; i < 3; i++)
+        after += t.line[i][0] != 0;
     const int x = EDGE + side + STORY_GAP, room = vp.width - x - EDGE / 2;
     int y = cy;
     if (t.name[0])
@@ -3254,21 +3248,16 @@ static void draw_story(int story)
     }
     if (t.number[0])
     {
-        /* in the large font where it fits beside the cover */
+        /* In the large font where it fits beside the cover. */
         const int nf = text_w(big, t.number) <= room ? big : lf;
         y += y > cy ? STORY_TOP * 2 / 3 : STORY_TOP * 2 / 3 - 1;
         put(nf, x, y - digits_dy(nf), t.number, k.ink);
         y += digits_h(nf) + (nf == big ? digits_h(nf) / 4 + 2 : 4);
-        const int uf = unit_font();
-        put(uf, x, y, fitted(t.unit, uf, room, buf, sizeof(buf)), k.ink);
-        y += font_get(uf)->height + STORY_TOP * 2 / 3 - 1;
+        const int uf = unit_font(), uh = font_get(uf)->height;
+        const int under = STORY_TOP * 2 / 3 - 1;
+        y = put_rows(t.unit, uf, x, y, room,
+                     MAX(foot - after * h - under, y + uh), k.ink) + under;
     }
-    /* the lines a dot's size above the dots, a row kept for each line
-       after */
-    const int foot = vp.height - DOTS_UP - DOT, h = font_get(sub)->height;
-    int after = 0;
-    for (int i = 0; i < 3; i++)
-        after += t.line[i][0] != 0;
     for (int i = 0; i < 3; i++)
     {
         if (!t.line[i][0])
@@ -3281,9 +3270,9 @@ static void draw_story(int story)
     draw_dots(story, &k);
     display->set_background(ui_colour(UI_COLOUR_GROUND));
     display->set_viewport(NULL);
-    /* the status line on the story's ground, its hairline in the band's
-       colour, but in the Classic family: drawn after the page, before the
-       page's update */
+    /* The status line on the story's ground, its hairline in the band's
+       colour, except in the Classic family: after the page, before its
+       update. */
     if (cover_palette_status_fill(k.ground, k.band, k.ink, k.soft))
         viewportmanager_theme_changed(THEME_STATUSBAR);
     display->set_viewport(&vp);
@@ -3291,7 +3280,7 @@ static void draw_story(int story)
     display->set_viewport(NULL);
 }
 
-/* Play on a story: what it tells of */
+/* Play on a story plays what it tells of. */
 static int story_play(int story)
 {
     const uint8_t *e = stories[story].e;
@@ -3374,10 +3363,8 @@ static int highlights_page(void)
                     redraw = true;
                 }
                 break;
-            /* Select and the iPod's own Next show the next story, round
-               from the last, its Previous the one before, round from the
-               first, as About's cards do: unlike in a list, here they skip
-               no track (a remote's still do, above) */
+            /* Select and Next show the next story, Previous the one before,
+               round; they skip no track here (a remote's still do, above). */
             case ACTION_STD_OK:
             case ACTION_LIST_SKIPNEXT:
                 story = (story + 1) % n_stories;
@@ -3423,8 +3410,8 @@ static int highlights_page(void)
 #ifdef ITUNESDB_HAVE_ART
     itunesdb_slides_done();
 #endif
-    /* the status line in the theme's colours again, what's round the next
-       screen cleared in them and the line drawn whole */
+    /* The status line in the theme's colours again, what's round the next
+       screen cleared in them and the line drawn whole. */
     const bool tinted = cover_palette_status_filled();
     if (tinted)
         cover_palette_leave();
@@ -3434,17 +3421,15 @@ static int highlights_page(void)
 
 /** the screen **/
 
-/* the report asked for as the screen opens anew: made first if it must
-   be, with music stopped; 0 to show it */
+/* Asks for the report as the screen opens anew, made first if it must be,
+   with music stopped; 0 to show it. */
 static int prepare(void)
 {
     bool stopped;
     const int request = history_request(&stopped);
-    /* The check that the report is up to date reads every plays file, on
-       an iPod after the disk has spun up if it slept, and making it stops
-       the music first: longer than the slide into the screen waits for it
-       (transition.c), past which the screen would show without one. It
-       waits as long again from here, for the screen drawn next */
+    /* Checking reads every plays file, after a spin-up if the disk slept,
+       and making stops the music first: longer than the slide's own wait
+       (transition.c), so this waits as long again for the next screen. */
     transition_wait(HZ / 2);
     switch (request)
     {
@@ -3453,26 +3438,25 @@ static int prepare(void)
         case HISTORY_REQUEST_BUILDING:
             return preparing();
         case HISTORY_REQUEST_OFF:
-            /* the report made before the setting was turned off, if any */
+            /* The report made before the setting was turned off, if any. */
             if (history_report_built())
                 return 0;
             return message(LANG_HISTORY_OFF);
         default:
-            /* BUSY; and FAILED, a source of a later format (a newer
-               firmware's, gone back from): not LANG_HISTORY_FAILED's
-               memory or disk space */
+            /* BUSY, or FAILED by a source of a later format (from a newer
+               firmware), not LANG_HISTORY_FAILED's lack of memory or space. */
             return message(LANG_HISTORY_NOT_NOW);
     }
 }
 
-/* the pages from the one at depth on: a GO_TO_ screen, or P_AGAIN for the
-   report asked for again from the entry */
+/* Runs the pages from the one at depth on: a GO_TO_ screen, or P_AGAIN for
+   the report asked for again from the entry. */
 static int pages(void)
 {
     for (;;)
     {
         pg = &stack[depth - 1];
-        /* the plugins' buffer taken meanwhile: the entry read again */
+        /* The plugins' buffer was taken meanwhile: the entry is read again. */
         if (plugin_buffer_gen() != mem.gen)
         {
             if (!mem_take() || !load_entry())
@@ -3505,8 +3489,8 @@ static int pages(void)
             continue;
         if (r == P_RELOAD)
         {
-            /* as a theme loaded by Night Mode: the same page and row, the
-               music as it was; anew only if the entry can't be read */
+            /* As for a theme loaded by Night Mode: the same page and row, the
+               music as it was; anew only if the entry can't be read. */
             if (mem_take() && load_entry())
                 continue;
             return P_AGAIN;
@@ -3541,8 +3525,8 @@ static int run(void)
         }
         if (!load_entry())
             return GO_TO_PREVIOUS;
-        /* and for the entry's rows, read from each year's files, as coming
-           back from Now Playing too */
+        /* And for the entry's rows, read from each year's files, as when
+           coming back from Now Playing. */
         transition_wait(HZ / 2);
         if (n_scopes == 0)
         {
@@ -3554,6 +3538,13 @@ static int run(void)
             return r;
         depth = 0;
     }
+}
+
+static bool screen_open;
+
+bool history_screen_open(void)
+{
+    return screen_open;
 }
 
 void history_screen_new(void)
@@ -3569,7 +3560,9 @@ int history_screen(void)
     if (!was_wide)
         menu_set_wide(true);
     push_current_activity(ACTIVITY_DATABASEBROWSER);
+    screen_open = true;
     const int ret = run();
+    screen_open = false;
     if (!was_wide)
         menu_set_wide(false);
     if (ret == GO_TO_WPS || ret == GO_TO_PREVIOUS_MUSIC)

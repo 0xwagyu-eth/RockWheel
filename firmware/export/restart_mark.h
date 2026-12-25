@@ -16,18 +16,13 @@
  *
  ****************************************************************************/
 /* The end of a USB session and the restart into a new firmware after it,
- * step by step (HAVE_RESTART_MARK): the USB screen's steps on the UI thread,
- * the USB thread's hand-back and unplug, the detect's interrupt, and ROLO's,
- * kept where a reset leaves the RAM as it was, the crash record's reserve
- * (panic_record_spare()), between the database's scan mark and Overclock's
- * fault mark, in three copies, each with its CRC, and beside them the word
- * ROLO's last code sets just before its jump (restart_mark_jump_word()).
- * The next boot reads them before anything else writes there
- * (restart_mark_boot()), and two lines in its health.log say where the last
- * boot's restart stopped, or that this boot came by its jump. Plain code, no
- * lock, nothing on the disk: from threads and interrupts alike, on the CPU
- * only. Each call does nothing outside a session's record, but
- * restart_mark_begin() and the boot's own. */
+ * step by step (HAVE_RESTART_MARK), kept where a reset leaves the RAM
+ * (panic_record_spare(), between the database's scan mark and Overclock's
+ * fault mark) in three copies with their CRCs, beside the word ROLO's last
+ * code sets just before its jump. The next boot reads them first
+ * (restart_mark_boot()) for two health.log lines. Plain code, no lock, no
+ * disk: from threads and interrupts alike, on the CPU only; outside a
+ * session's record only restart_mark_begin() and the boot's calls act. */
 #ifndef _RESTART_MARK_H_
 #define _RESTART_MARK_H_
 
@@ -59,7 +54,8 @@ enum restart_ui
     RESTART_UI_SAVE,         /* the place and the idle writes before ROLO */
     RESTART_UI_WAKE,         /* the panel woken for the new firmware */
     RESTART_UI_ROLO_READ,    /* rolo_load(): the file read */
-    RESTART_UI_ROLO_COP,     /* the COP asked to stop, waited for */
+    RESTART_UI_ROLO_COP,     /* waiting for the COP to stop; if in vain,
+                                flushing the disk's cache */
     RESTART_UI_ROLO_FLUSH,   /* the drive's cache flushed */
     RESTART_UI_ROLO_JUMP,    /* interrupts off: the copy, the COP's second
                                 answer and the jump (struct restart_record's
@@ -70,8 +66,8 @@ enum restart_ui
     RESTART_UI_LCD,          /* ...past its panel's init (lcd_init())... */
     RESTART_UI_LOGO,         /* ...past its first frame, the boot logo */
     RESTART_UI_ROLO_COP_RESET, /* ROLO's COP not answering, or no thread for
-                                it: nothing copied, the disk's cache flushed,
-                                then a reset in place of the jump */
+                                it: nothing copied, the disk's cache flushed
+                                before this, a reset in place of the jump */
     RESTART_UI_STEPS
 };
 
@@ -82,7 +78,9 @@ enum restart_usb_phase
     RESTART_USB_HAND_BACK,   /* the disk given back after the eject */
     RESTART_USB_UNPLUG,      /* USB_EXTRACTED */
     RESTART_USB_BUS_RESET,   /* a configured connection's bus reset, its
-                                drivers' disconnect (usb_core.c) */
+                                drivers' disconnect (usb_core.c); with steps
+                                past those, a silent bus left and joined
+                                again (usb.c) */
     RESTART_USB_PHASES
 };
 
@@ -138,8 +136,7 @@ enum restart_usb_step
                                          first frame (lcd_awake()) */
 /* Since the record began: */
 #define RESTART_F_USB_GAVE_UP  0x1000 /* a wait for the USB controller or its
-                                         PHY given up at its bound, the
-                                         controller left off the bus */
+                                         PHY given up at its bound */
 #define RESTART_F_BCM_GAVE_UP  0x2000 /* the Video's display processor not
                                          answering at its port: given up
                                          until its next wake */

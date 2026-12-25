@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 # Writes the pictures of Now Playing's speed view (pitch_glyphs.py's tortoise,
-# hare and Normal's mark) for Classic, Modern and Neo; Neo's tortoise and hare
-# are its larger glyphs now, make_theme_glyphs.py's, and only its mark is
-# written here:
+# hare and Normal's mark) for themes/iClassic-Square, Modern and Neo; Neo's
+# tortoise and hare are its larger glyphs, make_theme_glyphs.py's, and only its
+# mark is written here:
 #
 #   themes/tools/make_pitch_glyphs.py
 #
-# then, for Classic, themes/tools/make_classic_220x176.py's chain, which copies
-# them to the iPod photo's theme and makes the dark ones (make_dark_theme.py).
+# then, for themes/iClassic-Square, themes/tools/make_classic_220x176.py's
+# chain, which copies them to the iPod photo's theme and makes the dark ones
+# (make_dark_theme.py).
 # Modern and Neo are written here in both looks and on both screens, their
 # speakers' sizes being the same on both. Each a 32-bit BMP of the speakers'
 # ink, its alpha the shape: the tortoise as high as the small speaker's ink

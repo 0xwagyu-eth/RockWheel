@@ -712,10 +712,7 @@ unsigned int dealer_x, dealer_y, player_x, player_y;
 #else
 /* The system font has the letters of Latin-1 only, the UI font those of every
    language. Its words are on rows of their own, above and below the cards,
-   so that a longer translation never runs into a card: the dealer and the
-   money at the top, a hand's result just above the line across the table,
-   the player and the total just below it, the bet at the bottom, where the
-   questions are asked too. */
+   so that a longer translation never runs into a card. */
 #define BJ_FONT FONT_UI
 static int row_h;        /* a row of text */
 static int result_y;     /* a hand's result */
@@ -1858,7 +1855,7 @@ static int blackjack(struct game_context* bj) {
 ******************************************************************************/
 enum plugin_status plugin_start(const void* parameter)
 {
-    extras_lang_init(); /* its words: the language files' Extras section */
+    extras_lang_init();
     struct game_context bj;
     bool exit = false;
 

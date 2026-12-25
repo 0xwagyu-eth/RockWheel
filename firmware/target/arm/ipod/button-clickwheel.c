@@ -72,18 +72,14 @@
 #else
 #define WHEEL_SENSITIVITY 4 /* default sensitivity */
 #endif
-/* Settings > Wheel Sensitivity, its default by the model
-   (wheel_policy.h's WHEEL_SENSITIVITY_DEFAULT): Low, a step half as far
-   again, 6 of the 96 places (16 a turn, the nano's own), and the dead zone
-   at a touch's start (wheel_policy.c); Medium, WHEEL_SENSITIVITY's step, 24
-   a turn, and the dead zone; High, that step and no dead zone, the wheel as
-   it was */
+/* Wheel Sensitivity Low's step, half as far again as WHEEL_SENSITIVITY's (6
+   places, 16 a turn, on a full-size wheel). Low and Medium keep the dead
+   zone at a touch's start (wheel_policy.c); High has none. */
 #define WHEEL_STEP_LOW (WHEEL_SENSITIVITY * 3 / 2)
 
-/* Over WHEEL_ACCEL_START, a turn a second, each WHEEL_STAGE_USEC of it doubles
-   the rows a step goes, as far as a list lets it (wheel_policy.c). 0.4 s, the
-   RockWheel Photo port's, chosen by the owner on the Video; RockWheel had
-   0.3 s before. Apple's patent (US 7,312,785) gives no time */
+/* Above WHEEL_ACCEL_START, a turn a second, each WHEEL_STAGE_USEC of it
+   doubles the rows a step moves, as far as a list allows (wheel_policy.c).
+   Tuned on the Video; Apple's patent (US 7,312,785) gives no time. */
 #define WHEEL_STAGE_USEC 400000
 
 /* What the wheel's turns make (wheel_policy.c): its state, written only here,
@@ -139,38 +135,34 @@ static void opto_i2c_init(void)
 }
 #endif
 
-/* With the screen dark, a touch lights it once the wheel has gone a step, or
-   once the finger has stayed a moment without pressing a button: Play and
-   ⏮/⏭, which work without looking, are pressed on the ring itself, and their
-   touch lit the screen before the press came, or as ⏭ was held. A button that
-   lights it does so itself (button_tick). Staying lights it once in a touch:
-   a finger whose readings found the light on, or that lit it, and that is
-   still on the wheel as the light goes out, past WHEEL_REST_LIGHT_TICKS or
-   turned off (the iPod's sleep, a plugin), keeps it out until it turns a
-   step or is lifted and put back. On the classic the light went out under a
-   still finger and came on again at once: a reading of the finger came just
-   after */
+/* With the screen dark, a touch lights it once the wheel has gone a step or
+   the finger has rested TOUCH_LIGHT_USEC without pressing: Play and ⏮/⏭,
+   used without looking, are pressed on the ring itself, and their touch
+   would light the screen first. A button that lights it does so itself
+   (button_tick). Resting lights it once a touch: a finger that found the
+   light on, or lit it, and is still on the wheel as the light goes out (past
+   WHEEL_REST_LIGHT_TICKS, or turned off by the sleep or a plugin), keeps it
+   out until it turns a step or is lifted. Otherwise the classic lit it again
+   at once, by a reading just after. */
 #define TOUCH_LIGHT_USEC 300000
 static unsigned long touch_since_usec;
 static bool touch_play; /* a button was pressed in this touch */
 static bool touch_lit;  /* a reading found the light on, or lit it */
 
 /* A finger on the wheel holds the light lit (button_wheel_holds_light()),
-   and the light's time counts from its lift. The controller sends no reading
-   while the finger stays still, so the finger is there as the last reading
-   said; a lift that was lost would hold the light for ever, so only this long
-   after the last reading of a finger, well past a thumb's rest while the
-   screen is read. Then the light goes out by its time, and stays out as
-   above */
+   and the light's time counts from its lift. The controller sends nothing
+   while the finger stays still, so a lost lift would hold the light for
+   ever: the hold lasts this long after a finger's last reading, well past a
+   thumb's rest while the screen is read. */
 #define WHEEL_REST_LIGHT_TICKS (5 * 60 * HZ)
 static uint32_t touch_tick; /* the last reading of a finger */
 
 #ifdef HAVE_SLEEP_32KHZ
-/* The sleep at 32 kHz woke by the wheel, whose packet was lost
-   (sleep32.h): the next packet to stand in for it, after the query found
-   nothing held or wasn't made, a packet having come (a touch keeps the
-   first press's rule), or had no answer (a touch ends it too); and what
-   that packet was, for the sleep's line */
+/* After the 32 kHz sleep woke by the wheel and its packet was lost
+   (sleep32.h): which next packet stands in for it once the query found
+   nothing held or wasn't made (a touch keeps the first press's rule), or got
+   no answer (a touch ends it too); and what that packet was, for the sleep's
+   log line. */
 enum { WAKE_NEXT_NONE, WAKE_NEXT_LIFT_ENDS, WAKE_NEXT_ANY_ENDS };
 static volatile unsigned char wake_next;
 static volatile unsigned char wake_how = SLEEP32_NEXT_NONE;
@@ -395,15 +387,13 @@ static inline int ipod_4g_button_read(void)
                     wake_how = SLEEP32_NEXT_PRESS;
                 else if (!touched || any_ends)
                 {
-                    /* a lift's: after a quick press of Select with the
-                       thumb off the ring, which lights the screen at 24 MHz
-                       whatever Wake Screen is, or a quick tap's; or, with
-                       no answer, the release of a press on the ring. That
-                       press, lost, was the one that only wakes it: the next
-                       acts, as at 24 MHz, which sees it. A quick tap's lift
-                       reads the same, so after a tap the next press acts
-                       too, where at 24 MHz, a tap being no press, it would
-                       only wake */
+                    /* A lift's: after a quick Select with the thumb off
+                       the ring, which lights the screen in the ordinary
+                       sleep whatever Wake Screen is, or a quick tap; or,
+                       with no answer, the release of the lost press on the
+                       ring that only woke it. The next press acts, as in
+                       the ordinary sleep; after a tap too, where there it
+                       would only wake. */
                     backlight_on();
                     button_wake_silence(false);
                     wake_how = touched ? SLEEP32_NEXT_TOUCH_END
@@ -453,27 +443,24 @@ static inline int ipod_4g_button_read(void)
                         && TIME_AFTER(usec, touch_since_usec + TOUCH_LIGHT_USEC)))
                 {
 #ifdef HAVE_IDLE_SLEEP
-                    /* a light of this touch, no press in it before: the
-                       next press acts, though on Apple's firmware it would
-                       only wake (button.c). Dark till now, it lights by
+                    /* A light of this touch with no press before it: the
+                       next press acts, where Apple's firmware would only
+                       wake (button.c). From dark it lights after
                        TOUCH_LIGHT_USEC, or at once with Always On, which the
-                       sleep keeps dark too, also for a still finger that lit
-                       it before a sleep by idle or the Sleep Timer; lit
-                       already, the next acts as well. Not with Backlight
-                       Off, which lights nothing.
-                       After a press in this touch, the wake's, the rule is
-                       as the press left it (touch_play) */
+                       sleep keeps dark too; lit already, the next press acts
+                       as well. Backlight Off lights nothing. After the wake's
+                       press in this touch, touch_play decides. */
                     if (!touch_play && (!lit || is_backlight_on(true)))
                         button_wake_silence(false);
 #endif
                     backlight_on();
                     touch_lit = true;
                 }
-                /* a use, which wakes the iPod's sleep; not the readings of a
-                   finger whose press in this touch came before it, as Play
-                   held for it, while it rests on the ring or slides off as
-                   it lifts: the light would stay dark, and the iPod awake.
-                   Its turn is one (below), and a press the tick's */
+                /* A use, which wakes the sleep; not the readings of a finger
+                   whose press in this touch came first (Play held for the
+                   sleep) as it rests or slides off: the light would stay
+                   dark and the iPod awake. Its turn is a use (below), and a
+                   press the tick's. */
                 if (!kept)
                     reset_poweroff_timer();
 
@@ -652,9 +639,9 @@ void ipod_4g_button_int(void)
 #ifdef HAVE_HANG_CATCHER
 #include "hang.h"
 /* The HANG screen's (panic.c), interrupts off: a packet the controller
-   latched, read and the controller armed again as ipod_4g_button_int() and
-   ipod_4g_button_read() do it, nothing else of theirs done. Hold first, as
-   button_read_device() takes it, which the tick no longer calls: locked, the
+   latched is read and the controller armed again as ipod_4g_button_int() and
+   ipod_4g_button_read() do, nothing else of theirs done. Hold first, as
+   button_read_device() takes it, since the tick doesn't run: locked, the
    wheel's sensor is off and nothing of it is read; a change of Hold is a
    press, as it lights a stock iPod; unlocked, the sensor is on again. */
 bool button_crash_pressed(void)

@@ -41,22 +41,44 @@
 #   make -C tests check-wheel    the click wheel's policy, and its drivers
 #                                against 1be9ae95b6's (wheel/ref)
 #   make -C tests check-disk     the "disk free, don't wake it" predicate
+#   make -C tests check-diskuse  About's disk use by its own walk and by the
+#                                library check's, and when none is kept
 #   make -C tests check-ata      what a drive's IDENTIFY says of flash,
 #                                against BASE's rules (ata/ref)
 #   make -C tests check-atawait  how long the ATA drivers' waits let a
 #                                thread keep the CPU, against BASE's
+#   make -C tests check-ataretry ata.c's retries, against a drive that misses
+#                                an interrupt, stays busy or doesn't wake,
+#                                once and always, and a slow one
 #   make -C tests check-mount    disk.c's mount of disk images against
 #                                BASE's, on the classic, Video and photo;
 #                                fat.c's of a volume by its FSInfo
 #   make -C tests check-fatsearch
 #                                fat.c's search for a free cluster on a
 #                                large FAT, against BASE's
+#   make -C tests check-dircache dircache.c over the FAT driver, on images
+#                                with folders that can't be read to their
+#                                end and with too many files for the
+#                                cache; the library check's fingerprint
+#                                of them; that only a file's own entries
+#                                change, whatever stands beside them
+#   make -C tests check-badread  each operation of the file system with one
+#                                of its reads failing, whichever it is: what
+#                                it leaves is what a power cut may, and
+#                                nothing else changes
+#   make -C tests check-libcheck the library check's fingerprint: skipped with
+#                                nothing changed, never with a song, a mark
+#                                or the folders to scan changed
 #   make -C tests check-lines    the playlists' readers of their lines
 #                                against BASE's (lines/ref)
 #   make -C tests check-panic    the crash record, its copies and their vote
 #   make -C tests check-hang     the hang catcher's detectors, phases and holds
 #   make -C tests check-fw       file_write.c with each operation failing or
 #                                cut
+#   make -C tests check-settings config.cfg's and .resume.cfg's saves and the
+#                                boot's recovery of them, each operation
+#                                failing or cut, an earlier firmware's .new
+#                                among them
 #   make -C tests check-orders   the Songs orders' sort from a hint, and its
 #                                proof
 #   make -C tests check-bar      a bar's slider's place and the skins'
@@ -64,7 +86,8 @@
 #   make -C tests check-iap      libiap's lingoes against a platform the
 #                                test plays; a car's lists (lingo 4)
 #                                through platform.c, from a database the
-#                                test plays and a playlists' folder
+#                                test plays and a playlists' folder; the
+#                                audio's rate from the mixer to the car
 #   make -C tests check-iap2     iAP2's link layer and control session
 #                                against a car the test plays; the car
 #                                table's copy on the disk
@@ -136,31 +159,41 @@ FIRMWARE_OBJ := $(addprefix $(OBJ)/,$(FIRMWARE_SRC:.c=.o))
 LIB_OBJ := $(OBJ)/lib/check.o $(OBJ)/lib/stubs.o $(OBJ)/lib/simfs.o \
 	$(OBJ)/apps/file_write.o
 
+.PHONY: check-libcheck
 .PHONY: all check check-keys check-itunesdb check-covers check-rebuild \
 	check-noise check-history-sort \
-	check-codecs check-atawait check-fatsearch \
+	check-codecs check-atawait check-fatsearch check-dircache \
+	check-badread \
 	check-wheel check-disk check-ata check-mount check-lines check-panic \
-	check-hang check-fw check-orders check-bar check-iap check-iap2 \
-	check-usblog check-usbfallback check-compilations check-genres \
-	check-genres-tags check-comments check-tag-walks check-codec-walks clean
+	check-hang check-fw check-settings check-orders check-bar check-iap \
+	check-iap2 check-usblog check-usbfallback check-compilations check-genres \
+	check-genres-tags check-comments check-tag-walks check-codec-walks \
+	check-diskuse clean
 all: $(BUILD)/test_keys $(BUILD)/test_itunesdb $(BUILD)/test_covers \
 	$(BUILD)/test_rebuild \
 	$(BUILD)/test_cover_noise \
 	$(BUILD)/test_wheel $(BUILD)/test_panic_record $(BUILD)/test_hang \
-	$(BUILD)/test_fw $(BUILD)/test_orders $(BUILD)/test_skin_ratio \
+	$(BUILD)/test_fw $(BUILD)/test_settings $(BUILD)/test_orders \
+	$(BUILD)/test_skin_ratio \
 	$(BUILD)/test_iap $(BUILD)/test_iap_db $(BUILD)/test_iap2 \
 	$(BUILD)/test_iap2_copy \
 	$(BUILD)/test_usb_acclog $(BUILD)/test_usb_fallback $(BUILD)/test_genres \
-	$(BUILD)/test_tag_walks
+	$(BUILD)/test_tag_walks $(BUILD)/test_iap_audio \
+	$(BUILD)/test_disk_use
 
+all: $(BUILD)/test_libcheck
+
+check: check-libcheck
 check: check-keys check-itunesdb check-covers check-rebuild check-noise \
 	check-wheel \
-	check-codecs check-atawait check-fatsearch \
+	check-codecs check-atawait check-fatsearch check-dircache \
+	check-badread \
 	check-compilations check-disk check-ata check-mount check-lines \
-	check-panic check-hang check-fw check-orders check-bar check-iap \
+	check-panic check-hang check-fw check-settings check-orders check-bar \
+	check-iap \
 	check-iap2 check-usblog check-usbfallback check-genres check-genres-tags \
 	check-history-sort \
-	check-comments check-tag-walks check-codec-walks
+	check-comments check-tag-walks check-codec-walks check-diskuse
 
 $(OBJ)/%.o: $(ROOT)/%.c
 	@mkdir -p $(dir $@)
@@ -287,6 +320,28 @@ $(BUILD)/test_skin_ratio: $(OBJ)/bar/test_skin_ratio.o $(OBJ)/lib/check.o
 check-bar: $(BUILD)/test_skin_ratio
 	@$(BUILD)/test_skin_ratio
 
+# About's disk use: test_disk_use.c builds disk_use.c itself, with the library
+# check's walk, which diskuse/make_src.py takes out of tagcache.c as it is
+$(BUILD)/diskuse/check_src.c: $(ROOT)/apps/tagcache.c \
+		$(TESTS)/diskuse/make_src.py
+	@mkdir -p $(dir $@)
+	@$(PYTHON) -I -B $(TESTS)/diskuse/make_src.py $< $@
+
+$(OBJ)/diskuse/test_disk_use.o: $(TESTS)/diskuse/test_disk_use.c \
+		$(ROOT)/apps/disk_use.c $(BUILD)/diskuse/check_src.c
+	@mkdir -p $(dir $@)
+	@echo CC $(subst $(ROOT)/,,$<)
+	@$(HOST_CC) $(CFLAGS) -DDISKUSE_SRC=\"$(BUILD)/diskuse/check_src.c\" \
+		-Wall -Wno-string-plus-int -MMD -c $< -o $@
+
+$(BUILD)/test_disk_use: $(OBJ)/diskuse/test_disk_use.o $(FIRMWARE_OBJ) \
+		$(LIB_OBJ)
+	@echo LD $(notdir $@)
+	@$(HOST_CC) $(LDFLAGS) -o $@ $^
+
+check-diskuse: $(BUILD)/test_disk_use
+	@$(BUILD)/test_disk_use
+
 # The Songs orders' sort from the order made before, and its proof:
 # orders/make_src.py takes the parts out of apps/tagtree.c as they are
 $(BUILD)/orders/orders_src.c: $(ROOT)/apps/tagtree.c $(TESTS)/orders/make_src.py
@@ -322,13 +377,13 @@ check-rebuild: $(BUILD)/test_rebuild
 	@$(BUILD)/test_rebuild $(REBUILD_CASES)
 
 # The click wheel: wheel_policy.c as the simulator builds it; and the driver,
-# 1be9ae95b6's (wheel/ref, verbatim) and today's, each built against
+# 1be9ae95b6's (wheel/ref, verbatim) and the tree's, each built against
 # wheel/stub's headers, its register at 0x7000c140 a stub's variable. The
 # base's lines of button.c, list.c and wps.c are wheel/ref/apps.c, made by
-# wheel/make_ref.py. Today's driver is built twice: new-driver, in step with
-# the base's, with the base's stage time of 0.3 s; and real-driver, as it is,
-# its names apart (wheel/real_names.h). Each copy gets an accessor of its
-# wheel_config.
+# wheel/make_ref.py. The tree's driver is built twice: new-driver, in step
+# with the base's, with the base's stage time of 0.3 s; and real-driver, as
+# it is, its names apart (wheel/real_names.h). Each copy gets an accessor of
+# its wheel_config.
 WHEEL     := $(TESTS)/wheel
 WHEEL_OBJ := $(OBJ)/wheel
 WHEEL_DRV_CFLAGS := -std=gnu11 -g -O1 $(SANITIZE) -I$(WHEEL)/stub \
@@ -423,7 +478,7 @@ check-disk: $(foreach c,$(DISK_CONFIGS),$(BUILD)/disk/test_disk_$(c))
 
 # firmware/drivers/ata_flash.c's rules against ata.h's ata_identify_isssd()
 # at BASE (ata/ref, made by ata/make_ref.py from git), as the Video and photo
-# build them and as the classic does, over the owner's drives' IDENTIFY
+# build them and as the classic does, over real drives' IDENTIFY
 # (ata/samples, the drive.txt RockWheel writes), made-up drives and random
 # words
 ATA_CFLAGS := -std=gnu11 -g -O1 -Wall -Wextra -Werror $(SANITIZE) \
@@ -474,6 +529,38 @@ check-atawait: $(BUILD)/atawait/test_atawait_ref \
 		> $(BUILD)/atawait/new.txt; s=$$?; \
 		grep -e FAIL -e "^new the" -e "^atawait" $(BUILD)/atawait/new.txt; \
 		exit $$s
+
+# ata.c whole, with the PortalPlayer's DMA (atawait/make_src.py takes it out of
+# ata-pp5020.c), against a drive the test plays behind its registers
+# (ataretry/include/sim.h), in the Video's configuration and in the photo's
+# and the 4G's, which have no large sectors
+ATARETRY_CFLAGS := -std=gnu11 -g -O1 -Wall -Wextra -Werror \
+	-Wno-unused-function -Wno-unused-parameter $(SANITIZE) \
+	-I$(TESTS)/ataretry/include -I$(TESTS)/lib -I$(ROOT)/firmware/export
+ATARETRY_CONFIGS := video photo
+ATARETRY_DEF_photo := -DATARETRY_PHOTO
+
+$(BUILD)/ataretry/pp.c: $(TESTS)/atawait/make_src.py \
+		$(ROOT)/firmware/target/arm/pp/ata-pp5020.c
+	@mkdir -p $(dir $@)
+	@$(PYTHON) -I -B $< pp $@
+
+$(BUILD)/ataretry/test_ataretry_%: $(TESTS)/ataretry/test_ataretry.c \
+		$(BUILD)/ataretry/pp.c $(wildcard $(TESTS)/ataretry/include/*.h) \
+		$(ROOT)/firmware/drivers/ata.c $(ROOT)/firmware/drivers/ata-common.c \
+		$(ROOT)/firmware/drivers/ata_flash.c $(ROOT)/firmware/export/ata.h \
+		$(ROOT)/firmware/export/hang.h $(TESTS)/lib/check.c
+	@echo CC $(notdir $@)
+	@$(HOST_CC) $(ATARETRY_CFLAGS) $(ATARETRY_DEF_$*) \
+		-DATARETRY_LABEL=\"ataretry-$*\" \
+		-DATARETRY_ATA=\"$(ROOT)/firmware/drivers/ata.c\" \
+		-DATARETRY_PP=\"$(BUILD)/ataretry/pp.c\" \
+		$< $(ROOT)/firmware/drivers/ata_flash.c $(TESTS)/lib/check.c -o $@
+
+.PHONY: check-ataretry
+check: check-ataretry
+check-ataretry: $(foreach c,$(ATARETRY_CONFIGS),$(BUILD)/ataretry/test_ataretry_$(c))
+	@$(foreach c,$(ATARETRY_CONFIGS),$(BUILD)/ataretry/test_ataretry_$(c) &&) true
 
 # disk.c's disk_mount_all() against BASE's (mount/make_ref.py takes it out of
 # git into the build) over disk images, in the classic's, the Video's and
@@ -619,6 +706,93 @@ check-fatsearch: $(BUILD)/fatsearch/test_fatsearch_ref \
 	@$(BUILD)/fatsearch/test_fatsearch_new $(BUILD)/fatsearch/search.img \
 		$(BUILD)/fatsearch/ref.txt
 
+# dircache.c and the file system around it, built with HAVE_DIRCACHE and the
+# threads, queues and memory it asks for as the test has them
+# (dircache/include), over sparse FAT32 images of a 1 TB disk
+# (dircache/test_dircache.c); no UBSan there, as for check-mount's
+DIRCACHE_CFLAGS := $(subst -DMEMORYSIZE=32,-DMEMORYSIZE=64 -DHAVE_DIRCACHE,\
+	$(FSINFO_CFLAGS)) -fsanitize=address -fno-omit-frame-pointer
+DIRCACHE_OBJ := $(addprefix $(OBJ)/dircache/,$(addsuffix .o,dircache fat \
+	crc32 $(FSINFO_FS) stubs posix)) $(OBJ)/fsinfo/host.o
+DIRCACHE_DEPS := $(FSTEST)/stub/fstest_config.h \
+	$(wildcard $(TESTS)/dircache/include/*.h)
+
+$(OBJ)/dircache/%.o: $(ROOT)/firmware/common/%.c $(DIRCACHE_DEPS)
+	@mkdir -p $(dir $@)
+	@echo CC $(notdir $@)
+	@$(HOST_CC) -I$(TESTS)/dircache/include $(DIRCACHE_CFLAGS) -w -MMD \
+		-c $< -o $@
+
+# the harness's memory and disk under names of its own: the test has both
+$(OBJ)/dircache/stubs.o: $(FSTEST)/stubs.c $(FSTEST)/host.h $(DIRCACHE_DEPS)
+	@mkdir -p $(dir $@)
+	@echo CC $(notdir $@)
+	@$(HOST_CC) $(DIRCACHE_CFLAGS) -w -I$(FSTEST) \
+		-Dcore_alloc_ex=fstest_alloc_ex -Dcore_free=fstest_free \
+		-Dcore_pin=fstest_pin -Dcore_unpin=fstest_unpin \
+		-Dstorage_read_sectors=fstest_read_sectors -c $< -o $@
+
+$(OBJ)/dircache/posix.o: $(TESTS)/dircache/posix.c $(TESTS)/dircache/posix.h
+	@mkdir -p $(dir $@)
+	@echo CC $(notdir $@)
+	@$(HOST_CC) -std=gnu99 -g -O1 $(SANITIZE) -Wall -Wextra -Werror \
+		-c $< -o $@
+
+# tagcache.c's walks for the library check's fingerprint, and what it says of
+# a check with failures: from the walks' names to the identity's sum
+$(BUILD)/dircache/fp_parts.inc: $(ROOT)/apps/tagcache.c
+	@mkdir -p $(dir $@)
+	@sed -n '/^enum { FP_OUTSIDE/,/^static bool fp_identity(/p' $< \
+		| sed '$$d' > $@
+	@sed -n '/^static const char \*check_incomplete(/,/^}/p' $< >> $@
+
+$(BUILD)/dircache/test_dircache: $(TESTS)/dircache/test_dircache.c \
+		$(BUILD)/dircache/fp_parts.inc $(DIRCACHE_OBJ)
+	@mkdir -p $(dir $@)
+	@echo CC $(notdir $@)
+	@$(HOST_CC) -I$(TESTS)/dircache/include $(DIRCACHE_CFLAGS) \
+		-Wall -Wextra -Werror -I$(FSTEST) -I$(TESTS)/dircache \
+		-I$(BUILD)/dircache $< \
+		$(DIRCACHE_OBJ) $(SANITIZE) -o $@
+
+check-dircache: $(BUILD)/dircache/test_dircache
+	@$(BUILD)/dircache/test_dircache $(BUILD)/dircache/volume.img
+
+# the same sources over a volume in memory where one read fails
+# (dircache/test_badread.c): fat.c without the checks fstest has in it, and a
+# sector cache that a search of the FAT fills (disk_cache.h's for 16 MB)
+BADREAD_CFLAGS := $(subst -DMEMORYSIZE=64,-DMEMORYSIZE=16 -DFAT_AS_ON_IPOD,\
+	$(DIRCACHE_CFLAGS))
+BADREAD_OBJ := $(addprefix $(OBJ)/badread/,$(addsuffix .o,dircache fat crc32 \
+	$(FSINFO_FS))) $(OBJ)/dircache/stubs-disk.o $(OBJ)/dircache/posix.o
+
+$(OBJ)/badread/%.o: $(ROOT)/firmware/common/%.c $(DIRCACHE_DEPS)
+	@mkdir -p $(dir $@)
+	@echo CC $(notdir $@)
+	@$(HOST_CC) -I$(TESTS)/dircache/include $(BADREAD_CFLAGS) -w -MMD \
+		-c $< -o $@
+
+$(OBJ)/dircache/stubs-disk.o: $(FSTEST)/stubs.c $(FSTEST)/host.h \
+		$(DIRCACHE_DEPS)
+	@mkdir -p $(dir $@)
+	@echo CC $(notdir $@)
+	@$(HOST_CC) $(DIRCACHE_CFLAGS) -w -I$(FSTEST) \
+		-Dcore_alloc_ex=fstest_alloc_ex -Dcore_free=fstest_free \
+		-Dcore_pin=fstest_pin -Dcore_unpin=fstest_unpin \
+		-Dstorage_read_sectors=fstest_read_sectors \
+		-Dstorage_write_sectors=fstest_write_sectors -c $< -o $@
+
+$(BUILD)/dircache/test_badread: $(TESTS)/dircache/test_badread.c $(BADREAD_OBJ) \
+		$(OBJ)/fsinfo/host.o
+	@mkdir -p $(dir $@)
+	@echo CC $(notdir $@)
+	@$(HOST_CC) -I$(TESTS)/dircache/include $(BADREAD_CFLAGS) \
+		-Wall -Wextra -Werror -I$(TESTS)/dircache $< \
+		$(BADREAD_OBJ) $(OBJ)/fsinfo/host.o $(SANITIZE) -o $@
+
+check-badread: $(BUILD)/dircache/test_badread
+	@$(BUILD)/dircache/test_badread
+
 # library_playlists.c's and on_the_go.c's readers of a playlist's lines:
 # lines/test_lines.c built with BASE's files (lines/ref/, made by
 # lines/make_ref.py from git, 73831a8bd9's) and with the tree's, both reading
@@ -631,8 +805,8 @@ check-fatsearch: $(BUILD)/fatsearch/test_fatsearch_ref \
 # simfs.c's open, read and write go through the test's, which cut reads
 # short and fail them. lines/unused.c stands in for the firmware the two
 # files call from what the test doesn't run. Both halves link the tree's
-# line_reader.o, today the same as 73831a8bd9's, so a later change to
-# line_reader.c would not show in the comparison of the two.
+# line_reader.o, so a change to line_reader.c since 73831a8bd9 doesn't show
+# in the comparison of the two.
 LINES_DEF_ref := -DLP_SOURCE=\"$(TESTS)/lines/ref/library_playlists.c\" \
 	-DOTG_SOURCE=\"$(TESTS)/lines/ref/on_the_go.c\" -DLINES_NAME=\"ref\"
 LINES_DEF_new := -DLP_SOURCE=\"$(ROOT)/apps/library_playlists.c\" \
@@ -721,6 +895,32 @@ FW_RUN := $(BUILD)/fw
 check-fw: $(BUILD)/test_fw
 	@rm -rf $(FW_RUN)
 	@$(BUILD)/test_fw $(FW_RUN)
+
+# config.cfg's and .resume.cfg's saves and the boot's recovery, as
+# settings/make_src.py takes them out of apps/settings.c, with file_write.c
+# over the same failing simfs.c as check-fw's
+$(BUILD)/settings/settings_src.c: $(ROOT)/apps/settings.c \
+		$(TESTS)/settings/make_src.py
+	@mkdir -p $(dir $@)
+	@$(PYTHON) -I -B $(TESTS)/settings/make_src.py $@
+
+$(OBJ)/settings/test_settings_save.o: $(TESTS)/settings/test_settings_save.c \
+		$(BUILD)/settings/settings_src.c
+	@mkdir -p $(dir $@)
+	@echo CC $(subst $(ROOT)/,,$<)
+	@$(HOST_CC) $(CFLAGS) -Wall \
+		-DSETTINGS_SRC=\"$(BUILD)/settings/settings_src.c\" -MMD -c $< -o $@
+
+$(BUILD)/test_settings: $(OBJ)/settings/test_settings_save.o $(OBJ)/fw/simfs.o \
+		$(OBJ)/apps/file_write.o $(OBJ)/lib/stubs.o $(OBJ)/lib/check.o \
+		$(FIRMWARE_OBJ)
+	@echo LD $(notdir $@)
+	@$(HOST_CC) $(LDFLAGS) -o $@ $^
+
+SETTINGS_RUN := $(BUILD)/settings/run
+check-settings: $(BUILD)/test_settings
+	@rm -rf $(SETTINGS_RUN)
+	@$(BUILD)/test_settings $(SETTINGS_RUN)
 
 # warble, from its own configure in build/warble, with clang and ASan; only
 # the codecs the fixtures and the codec walks need, and without SDL
@@ -844,10 +1044,10 @@ check-tag-walks: $(BUILD)/test_tag_walks
 	exit $$status
 
 # Listening History's genres: apps/genres.c with the table
-# tools/genretable makes of tools/genres/genre-table.txt, against the cases
-# the research's reference gave (genres/cases.txt); and apps/genres_fold.h
-# made again by tools/genres/make_fold.py, when this Python has the
-# Unicode it was made from
+# tools/genretable makes of tools/genres/genre-table.txt, against
+# genres/cases.txt; and apps/genres_fold.h made again by
+# tools/genres/make_fold.py, when this Python has the Unicode it was made
+# from
 GENRES_DIR := $(BUILD)/genres
 $(GENRES_DIR)/genretable: $(ROOT)/tools/genretable.c $(ROOT)/apps/genres.c \
 		$(ROOT)/apps/genres.h $(ROOT)/apps/genres_fold.h
@@ -921,6 +1121,29 @@ $(BUILD)/test_iap: $(OBJ)/iap/test_iap.o $(IAP_LIB_OBJ) $(OBJ)/lib/check.o
 	@echo LD $(notdir $@)
 	@$(HOST_CC) $(LDFLAGS) -o $@ $^
 
+# The library check's fingerprint, which libcheck/make_src.py takes out of
+# tagcache.c as it is
+$(BUILD)/libcheck/libcheck_src.c: $(ROOT)/apps/tagcache.c \
+		$(TESTS)/libcheck/make_src.py
+	@mkdir -p $(dir $@)
+	@$(PYTHON) -I -B $(TESTS)/libcheck/make_src.py $< $@
+
+$(OBJ)/libcheck/test_libcheck.o: $(TESTS)/libcheck/test_libcheck.c \
+		$(BUILD)/libcheck/libcheck_src.c
+	@mkdir -p $(dir $@)
+	@echo CC $(subst $(ROOT)/,,$<)
+	@$(HOST_CC) $(CFLAGS) \
+		-DLIBCHECK_SRC=\"$(BUILD)/libcheck/libcheck_src.c\" -Wall \
+		-Wno-unused-function -MMD -c $< -o $@
+
+$(BUILD)/test_libcheck: $(OBJ)/libcheck/test_libcheck.o $(FIRMWARE_OBJ) \
+		$(LIB_OBJ)
+	@echo LD $(notdir $@)
+	@$(HOST_CC) $(LDFLAGS) -o $@ $^
+
+check-libcheck: $(BUILD)/test_libcheck
+	@$(BUILD)/test_libcheck
+
 # A car's lists through platform.c as it is, with libiap, against
 # db_library.c's database, whose searches keep their names given once with
 # tagcache.c's own code (iap/make_uniq_src.py takes it out), and a
@@ -961,9 +1184,38 @@ $(BUILD)/test_iap_db: $(IAPDB_OBJ)
 	@echo LD $(notdir $@)
 	@$(HOST_CC) $(LDFLAGS) -o $@ $^
 
+# The audio's rate and the car's stream: pcm.c, pcm_mixer.c and audio.c as
+# they are, with playback.c's choice of the rate (iap/make_rate_src.py)
+IAPAUDIO_SRC := $(BUILD)/iapaudio/rate_src.c
+IAPAUDIO_OBJ := $(addprefix $(OBJ)/iapaudio/,firmware/pcm.o \
+	firmware/pcm_mixer.o firmware/general.o firmware/usbstack/iap/audio.o) \
+	$(OBJ)/iapaudio/test_iap_audio.o $(OBJ)/lib/check.o \
+	$(OBJ)/lib/simfs.o $(OBJ)/firmware/common/pathfuncs.o \
+	$(OBJ)/firmware/common/strmemccpy.o
+
+$(IAPAUDIO_SRC): $(TESTS)/iap/make_rate_src.py $(ROOT)/apps/playback.c \
+		$(ROOT)/apps/misc.c $(ROOT)/firmware/usbstack/usb_iap.c
+	@mkdir -p $(dir $@)
+	@$(PYTHON) -I -B $< $(ROOT) $@
+
+$(OBJ)/iapaudio/%.o: $(ROOT)/%.c
+	@mkdir -p $(dir $@)
+	@echo CC $(subst $(ROOT)/,,$<)
+	@$(HOST_CC) $(IAPDB_CFLAGS) -MMD -c $< -o $@
+
+$(OBJ)/iapaudio/test_iap_audio.o: $(TESTS)/iap/test_iap_audio.c $(IAPAUDIO_SRC)
+	@mkdir -p $(dir $@)
+	@echo CC $(subst $(ROOT)/,,$<)
+	@$(HOST_CC) $(IAPDB_CFLAGS) -DRATE_SRC=\"$(IAPAUDIO_SRC)\" -MMD -c $< -o $@
+
+$(BUILD)/test_iap_audio: $(IAPAUDIO_OBJ)
+	@echo LD $(notdir $@)
+	@$(HOST_CC) $(LDFLAGS) -o $@ $^
+
 IAPDB_RUN := $(BUILD)/iapdb/run
-check-iap: $(BUILD)/test_iap $(BUILD)/test_iap_db
+check-iap: $(BUILD)/test_iap $(BUILD)/test_iap_db $(BUILD)/test_iap_audio
 	@$(BUILD)/test_iap
+	@$(BUILD)/test_iap_audio
 	@rm -rf $(IAPDB_RUN)
 	@$(BUILD)/test_iap_db $(IAPDB_RUN)
 

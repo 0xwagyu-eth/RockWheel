@@ -441,11 +441,11 @@ static int music_menu_open(void)
     return open_rows(&music_menu_items);
 }
 #ifdef HAVE_CONTROL_CENTER
-/* on the Control Center's page 2 and in its Add Setting…, not while Music's
-   lists are open under another screen of theirs, as a held Select's menu,
-   which acts on the row they're on: Artists' rows would change under it.
+/* Shown on the Control Center's page 2 and in its Add Setting…, but not while
+   Music's lists are open under another screen of theirs, as a held Select's
+   menu acting on the row they're on: Artists' rows would change under it.
    Over the lists themselves, which take the change as they have their key
-   (tree_db_lists_shown()), and elsewhere, it's there */
+   (tree_db_lists_shown()), and elsewhere, it's there. */
 static int music_menu_row_callback(int action,
                                    const struct menu_item_ex *this_item,
                                    struct gui_synclist *this_list)
@@ -1161,7 +1161,8 @@ static const struct {
     { "korean", "한국어" },             { "japanese", "日本語" },
     { "chinese-simp", "简体中文" },     { "chinese-trad", "繁體中文" },
 };
-/* those the build makes, the table's, and room for others put there */
+/* the table's languages, which the build makes, and room for others put
+   there */
 #define MAX_LANGS (ARRAYLEN(lang_names) + 16)
 
 static int lang_name_index(const char *file)
@@ -1185,8 +1186,8 @@ int language_screen(void)
     struct dirent *entry;
     while (count < (int)MAX_LANGS && (entry = readdir(dir)))
     {
-        /* the Mac's "._" file beside each is none: it took the slots of the
-           languages read after it */
+        /* the Mac's "._" file beside each is none: it would take the slots
+           of the languages read after it */
         if (is_macos_name(entry->d_name))
             continue;
         char *ext = strrchr(entry->d_name, '.');

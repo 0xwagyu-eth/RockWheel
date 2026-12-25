@@ -28,10 +28,10 @@
 
 extern const unsigned char * const byte_units[];
 extern const unsigned char * const * const kibyte_units;
-/* a value's unit (UNIT_SEC...) as shown beside it, in the menu's language
-   where misc.c has a phrase for it (per sec, MB, kb/s, units/10ms and % are
-   the same in every language): "" for UNIT_INT, NULL for one without a word
-   (UNIT_SIGNED) */
+/* Returns the text shown beside a value of the unit (UNIT_SEC...), in the
+   menu's language where misc.c has a phrase for it (per sec, MB, kb/s,
+   units/10ms and % are the same in every language). Returns "" for UNIT_INT
+   and NULL for a unit without a word, as UNIT_SIGNED. */
 const char *unit_string(int unit);
 /* Format a large-range value for output, using the appropriate unit so that
  * the displayed value is in the range 1 <= display < 1000 (1024 for "binary"
@@ -95,9 +95,8 @@ const char *format_time_auto(char *buffer, int buf_len, long value,
  */
 void format_time(char* buf, int buf_size, long t);
 
-/* The forms of a date format_date_text() writes, each a phrase of the
-   language's: the day and the month (9 Nov), the year too (9 Nov 2026), or
-   a month and its year (Nov 2026) */
+/* The forms format_date_text() writes, each by a phrase of the language:
+   "9 Nov", "9 Nov 2026" and "Nov 2026". */
 enum date_form
 {
     DATE_DAY_MONTH,
@@ -105,8 +104,8 @@ enum date_form
     DATE_MONTH_YEAR,
 };
 
-/* A date in the language's order and words, its month 1-12: the length
-   written, cut between characters where buf is too small */
+/* Writes a date, month 1-12, in the language's order and words. Returns the
+   length written, cut between characters where buf is too small. */
 size_t format_date_text(char *buf, size_t size, enum date_form form,
                         int year, int month, int day);
 
@@ -126,10 +125,10 @@ void talk_timedate(void);
 /* Ask the user if they really want to erase the current dynamic playlist
  * returns true if the playlist should be replaced */
 bool warn_on_pl_erase(void);
-/* The listener's own choice of a track sold with a lock on it, which nothing
-   here can play: says so, and true. Looked at before the music is changed, in
-   the headers of the file's atoms on the way to its sound's description,
-   wherever in the file they are; only an .m4a, .m4b or .mp4 is opened. */
+/* For a DRM-protected track the listener chose, which nothing here can play:
+   shows a splash and returns true. Call it before the music is changed. Only
+   an MP4 file is opened, and only its atoms' headers on the way to the sound
+   description are read, wherever they are in the file. */
 bool track_protected_splash(const char *path);
 
 bool show_search_progress(bool init, int count, int current, int total);
@@ -147,27 +146,26 @@ int fast_readline(int fd, char *buf, int buf_size, void *parameters,
 bool settings_parseline(char* line, char** name, char** value);
 long default_event_handler_ex(long event, void (*callback)(void *), void *parameter);
 long default_event_handler(long event);
-/* true for an event that action_userabort_busy() leaves queued, to be acted
-   on when the operation ends: one whose answer by default_event_handler() is
-   work of its own, as a USB session, or waits for the audio thread, as the
-   headphones' unplug */
+/* True for an event that action_userabort_busy() leaves queued until the
+   operation ends: one whose default_event_handler() answer is work of its
+   own, as a USB session, or waits for the audio thread, as a headphone
+   unplug. */
 bool event_waits_for_operation(long event);
-/* the work after a USB session, if it's still owed and its event
-   (SYS_USB_AFTER) is no longer queued: for the main menu's loop */
+/* Runs the work after a USB session if it is still owed and SYS_USB_AFTER is
+   no longer queued. For the main menu's loop. */
 void usb_after_session_work(void);
-/* get_action()'s, as a screen waits for its keys: that event posted again,
-   a few times at most, if it was lost before a screen read it, the work
-   owed still; and one read */
+/* For get_action() as a screen waits for its keys. usb_after_poll() posts
+   SYS_USB_AFTER again, a few times at most, while the work is owed and the
+   event was lost before a screen read it; usb_after_read() notes it read. */
 void usb_after_poll(void);
 void usb_after_read(void);
-/* USB sessions begun so far */
+/* Returns the number of USB sessions begun since boot. */
 unsigned int usb_session_count(void);
-/* A session's screen ran inside a screen's get_action(), on the Control
-   Center's page 2 (control_center.c), which gives that screen
-   SYS_USB_CONNECTED: its default_event_handler() then calls back as after
-   a session of its own and returns SYS_USB_CONNECTED, so that it leaves as
-   it would, with no USB screen again. Until its next get_action() only
-   (usb_session_inside_done()) */
+/* A USB session's screen ran inside a screen's get_action() (control_center.c),
+   which then gives that screen SYS_USB_CONNECTED. Its default_event_handler()
+   calls back as after a session of its own and returns SYS_USB_CONNECTED with
+   no second USB screen, so the screen leaves as it would. This holds until its
+   next get_action() (usb_session_inside_done()). */
 void usb_session_handled_inside(void);
 void usb_session_inside_done(void);
 bool list_stop_handler(void);
@@ -188,44 +186,44 @@ int split_string(char *str, const char needle, char *vector[], int vector_length
 void fix_path_part(char* path, int offset, int count);
 int open_pathfmt(char *buf, size_t size, int oflag, const char *pathfmt, ...);
 int open_utf8(const char* pathname, int flags);
-/* Nothing to spin up: flash, as an iFlash is, no hard disk, or the
-   simulator */
+/* True when there is nothing to spin up: flash, as an iFlash is, no hard
+   disk, or the simulator. */
 bool disk_is_flash(void);
-/* Whether a read now leaves a hard disk as it is, neither waking it nor
-   meeting its spin-down: always from flash; from a disk that spins, if its
-   spin-down is more than margin ticks away or none is set. DISK_SPINNING
-   asks only that it spins. */
+/* Whether a read now neither wakes a hard disk nor meets its spin-down: always
+   on flash, and on a spinning disk if its spin-down is more than margin ticks
+   away or none is set. DISK_SPINNING asks only that it spins. */
 #define DISK_SPINNING (-1)
 bool disk_free_for_ui(long margin);
-/* our own files, whole or not at all, by FW_CACHE (file_write.h): opened to
-   write, closed with whether each write went well, which then puts it in
-   place */
+/* RockWheel's own files, written whole or not at all through FW_CACHE
+   (file_write.h). whole_file_close() takes whether every write went well and
+   only then puts the file in place. */
 int whole_file_open(const char *path);
 bool whole_file_close(int fd, const char *path, bool ok);
 bool whole_file_write(const char *path, const void *data, size_t size);
 /* KB the library's files leave free, for Play Counts, settings and the like */
 #define LIBRARY_RESERVE_KB (4 * 1024)
-/* a whole-file or writer write failed for want of room (by errno), or a
-   check found too little: Updating Library says so; cleared after USB */
+/* A whole-file or writer write failed for want of room (by errno), or a check
+   found too little room. Updating Library tells it, and library_take_no_room()
+   reads and clears it. */
 void library_write_failed(void);
 void library_no_room(void);
 bool library_take_no_room(void);
 int string_option(const char *option, const char *const oplist[], bool ignore_case);
 
-/* Starts file by ROLO, which skips the shutdown; quiet: USB's screen kept
-   for the new firmware (rolo_load_quiet()), its panel woken first. With
-   HAVE_BATTERY_LEVEL_HOLD the battery level shown, kept for the boot it
-   begins, is written with the status before that. Returns if the file can't
-   be started; the next status save keeps no level. The caller has stopped
-   the audio (audio_hard_stop()). */
+/* Starts file by ROLO, which skips the shutdown. quiet keeps USB's screen for
+   the new firmware (rolo_load_quiet()) and wakes its panel first. With
+   HAVE_BATTERY_LEVEL_HOLD the status is saved first with the battery level
+   shown, which the new boot keeps. Returns only if the file can't be started,
+   and the next status save then keeps no level. The caller has stopped the
+   audio (audio_hard_stop()). */
 void rolo_load_saving(const char *file, bool quiet);
 
 #ifdef BOOTFILE
 #if !defined(USB_NONE) && !defined(USB_HANDLED_BY_OF) \
         || defined(HAVE_HOTSWAP_STORAGE_AS_MAIN)
 void check_bootfile(bool do_rolo);
-/* another BOOTFILE on the disk than check_bootfile() last found, which
-   check_bootfile(true) would start now */
+/* True when the disk holds another BOOTFILE than check_bootfile() last found,
+   which check_bootfile(true) would start now. */
 bool bootfile_changed(void);
 #endif
 #endif
@@ -242,22 +240,20 @@ enum volume_adjust_mode
 
 /* check range, set volume and save settings */
 void setvol(void);
-/* qsort for a thread behind the UI: once a tick it lets the UI go, as a sort of
-   13000 entries kept it waiting 190 ms. Only for an array pinned or static,
-   which no other thread reads meanwhile: the comparisons go on after. One at a
-   time: another thread's meanwhile sorts without letting go. */
+/* qsort for a thread behind the UI, yielding once a tick. Only for a pinned or
+   static array that no other thread reads meanwhile. One caller at a time: a
+   second thread's sort meanwhile runs without yielding. */
 void qsort_yielding(void *base, size_t count, size_t size,
                     int (*compare)(const void *, const void *));
 
-/* Items sorted by a key, more than a room holds, taken in windows of whole
-   keys, one pass over them each: a pass adds every item (key_runs_add()),
-   those of its window kept; when the room is full the window's upper keys
-   are let go, for the next pass. After a pass the room holds every item of
-   keys from..below-1, sorted (key_runs_sort()); with cut, the next pass
-   begins at below. An item's key is the uint32_t at its start, and cmp
-   orders by it first. One key of more items than most: stuck. An add may
-   sort the room with qsort_yielding(), so not from a pass that mustn't
-   yield (tagcache_for_each_track()'s). */
+/* Sorts more items than the room holds (most items of size) in passes, each
+   keeping a window of whole keys, from..below-1. A pass gives every item to
+   key_runs_add(), and a full room lets the window's upper keys go. Then
+   key_runs_sort() sorts the window, and cut means the next pass begins at
+   below. An item's key is the uint32_t at its start, and cmp orders by it
+   first; more than most items of one key set stuck. An add may call
+   qsort_yielding(), so not from a pass that mustn't yield
+   (tagcache_for_each_track()'s). */
 struct key_runs {
     void *items;
     size_t size;
@@ -267,14 +263,14 @@ struct key_runs {
     int (*cmp)(const void *, const void *);
 };
 void key_runs_begin(struct key_runs *r, uint32_t from);
-/* false once stuck; the item copied in if it's of the window */
+/* Copies the item in if its key is in the window; false once stuck. */
 bool key_runs_add(struct key_runs *r, const void *item);
 void key_runs_sort(struct key_runs *r);
 
 void set_normalized_volume(int vol);
 int get_normalized_volume(void);
 #ifdef HAVE_PERCEPTUAL_VOLUME
-/* the volume's step of the bar's even ones, and their count */
+/* Returns the volume's step of the bar's even steps, and their count. */
 int volume_get_step(int *count);
 #endif
 void adjust_volume(int steps);
@@ -359,55 +355,47 @@ void keyclick_click(bool rawbutton, int action);
 struct mp3entry;
 int id3_get_replaygain_mode(const struct mp3entry *id3);
 void replaygain_update(void);
-/* the phrase of a value of Sound Check (replaygain_settings.type) */
+/* The phrase for a value of Sound Check (replaygain_settings.type). */
 int sound_check_lang(int type);
 
-/* Makes a change to what the DSP does heard at once: it goes on as music is
-   decoded, ahead of the seconds of it in the PCM buffer, so those are decoded
-   again from what is playing now, as a seek does. change(), if any, is made after
-   the music has stopped, so that a volume that goes with it isn't heard on the
-   old music. */
+/* Makes a DSP change heard at once. The DSP works as music is decoded, seconds
+   ahead of what the PCM buffer plays, so the buffer is decoded again from what
+   plays now, as a seek does. change(), if any, runs once the music has
+   stopped, so that a volume that goes with it isn't heard on the old music. */
 void dsp_change_heard_now(void (*change)(void));
 
-/* Settings > Playback, after Pause in Cover Flow (coverflow_effects_rest):
-   on, Analog Effect and the EQ's bands rest while Cover Flow is open
-   (dsp_effects_rest()), so that their CPU goes to the covers. Cover Flow
-   calls it with open true as it opens, or, where Pause in Cover Flow paused
-   the music, once that plays in it again; with false while its screen is
-   dark, where no cover is drawn, and true as it's lit again, but not while
-   the music it paused waits for Play; with false as it quits, and
-   plugin_load() too after any plugin, however it left. Closed, they're as
-   set, whatever the setting is now, which a .cfg or a reset may have
-   changed meanwhile. What's decoded from then on changes; the seconds
-   already in the PCM buffer play as they were. Static state alone: nothing
+/* Rests the effects (dsp_effects_rest()) while open, by coverflow_effects_rest
+   (settings.h). Cover Flow passes true while it is lit, unless music it paused
+   waits for Play, and false while dark and as it quits; plugin_load() passes
+   false after any plugin. False restores them whatever the setting is now.
+   Only audio decoded from then on changes. Static state alone: nothing is
    allocated as music plays. */
 void effects_follow_cover_flow(bool open);
 
 #ifdef HAVE_CAR_SETTING
-/* Effects in Car (car_effects): Off, a car's USB audio gets the music
-   without the effects for headphones and their precuts
-   (dsp_effects_bypass()), Sound Check kept; On, as the headphones. The
-   analog output, a dock's line out or the jack, keeps them either way: the
-   iPod can't tell what is on it. Followed as the sink switches
-   (car_effects_init()), as the setting changes and as settings are
-   applied, the buffered music decoded again then if the change is heard.
-   Static state alone: nothing allocated as music plays. */
+/* Applies Effects in Car (car_effects, settings.h): with it off, a car's USB
+   audio bypasses the headphones' effects and their precuts
+   (dsp_effects_bypass()), keeping Sound Check. The analog output keeps them
+   either way, as the iPod can't tell what is on it. Called as the sink, the
+   setting or the settings change; the buffered music is decoded again if the
+   change is heard. Static state alone: nothing is allocated as music plays. */
 void car_effects_follow(void);
-/* at boot: the sink's switches followed from then on */
-void car_effects_init(void);
+/* At boot: from then on every sink switch takes the rate playback wants
+   (audio_sink_rate()) and has car_effects_follow() run. */
+void car_output_init(void);
 #endif
 
 #ifdef HAVE_PITCHCONTROL
-/* How fast a podcast (kind 1) or an audiobook (kind 2) plays: its setting, NULL
-   for music; how many values that has; one of them in per cent; and a speed's
-   phrase, "1.25×", the normal one's "1×" if as_number, as in a row of them */
+/* Speeds of podcasts (kind 1) and audiobooks (kind 2): the kind's setting, or
+   NULL for music; its count of values; a value in per cent; and a speed's
+   phrase, "1.25×", with the normal speed's "1×" if as_number, as in a row. */
 int *speech_speed_setting(int kind);
 int speech_speed_count(int kind);
 int speech_speed_percent(int kind, int value);
 const char *speech_speed_name(int percent, bool as_number);
-/* Music's Pitch, speed and pitch together, in per cent from MUSIC_PITCH_MIN
-   to MUSIC_PITCH_MAX (music_pitch); and a value's name: "Normal" for 100,
-   else "85%", in buf */
+/* Music's Pitch (music_pitch) changes speed and pitch together, in per cent
+   from MUSIC_PITCH_MIN to MUSIC_PITCH_MAX. music_pitch_name() gives "Normal"
+   for 100, else "85%" in buf. */
 #define MUSIC_PITCH_MIN 50
 #define MUSIC_PITCH_MAX 200
 int music_pitch_percent(void);
@@ -415,8 +403,8 @@ const char *music_pitch_name(int percent, char *buf, size_t size);
 #endif
 
 void push_current_activity(enum current_activity screen);
-/* Wake Screen's way, for the context a screen waits for a press in (from
-   get_action); Search's letters set typing, where ⏮/⏭ type */
+/* Sets Wake Screen's controls for the context get_action() waits in. Search's
+   letters set typing, where ⏮ and ⏭ type. */
 void wake_screen_context(int context);
 void wake_screen_set_typing(bool typing);
 bool wake_screen_is_typing(void);
@@ -424,8 +412,8 @@ void push_activity_without_refresh(enum current_activity screen);
 void pop_current_activity(void);
 void pop_current_activity_without_refresh(void);
 enum current_activity get_current_activity(void);
-/* the screen the work after a USB session is for: the one the session
-   returned to, also under the charging screen after an eject */
+/* Returns the screen the work after a USB session is for: the one the
+   session returned to, also under the charging screen after an eject. */
 enum current_activity usb_work_activity(void);
 
 /* Format a sound value like: "-1.05 dB"    (negative values)
@@ -433,38 +421,41 @@ enum current_activity usb_work_activity(void);
  */
 void format_sound_value(char *buf, size_t buf_sz, int snd, int val);
 
-/* The volume by the share of the volume bar: Off (the top), then 95% to 5% in
-   steps of 5 (settings_list.c). Night Mode's volume goes by it; the bar's own
-   steps at multiples of 5 have its volumes (volume_of_step()), and it reads a
-   limit of a config.cfg's dB alone and the %nv token's percentage of a volume
-   set elsewhere */
+/* Volumes in dB by the share of the volume bar (settings_list.c): Off (the
+   top), then 95% to 5% in steps of 5. Night Mode's volume goes by it, and the
+   bar's steps at multiples of 5 have its volumes (volume_of_step()). It also
+   reads a config.cfg limit given in dB alone, and gives %nv's percentage for a
+   volume set elsewhere. */
 #define VOLUME_STEPS 20
 extern const int volume_steps[VOLUME_STEPS];
-/* the step nearest vol, in dB */
+/* Returns the table's volume nearest vol, in dB. */
 int volume_step_nearest(int vol);
-/* "80%", or Off for the top */
+/* Formats vol's nearest step as "80%", or Off for the top. */
 const char *format_volume_step(char *buf, size_t buf_sz, int vol);
 
-/* Volume Limit by the volume bar's own steps, a percent each: 1 to 99, and
-   none at VOLUME_LIMIT_NONE, the right end (global_settings.volume_limit_step,
-   its volume in volume_limit). Night Mode's volume keeps the table above */
+/* Volume Limit goes by the volume bar's own steps, one per cent each: 1 to 99,
+   and none at VOLUME_LIMIT_NONE (volume_limit_step, its volume in
+   volume_limit). Night Mode's volume keeps the table above. */
 #define VOLUME_LIMIT_NONE 100
-/* a step's volume, in dB: the bar's at it, as the limit caps it */
+/* Returns a step's volume in dB: the bar's volume there, as the limit caps
+   it. */
 int volume_limit_volume(int step);
-/* the limit's step: the one chosen while the limit is its volume; else, as
-   Night Mode's or a config.cfg's dB alone, the table's step nearest it */
+/* Returns the limit's step: the chosen one while the limit is its volume;
+   else, for a limit in dB alone (Night Mode's, a config.cfg's), the table's
+   step nearest it. */
 int volume_limit_step(void);
-/* the limit at a step, and its volume */
+/* Sets the limit's step and its volume. */
 void volume_limit_set(int step);
-/* "73%", or Off */
+/* Formats the limit as "73%", or Off. */
 const char *format_volume_limit(char *buf, size_t buf_sz);
-/* the volume as Now Playing's %nv says it: the share of the bar it fills,
-   rounded, or a step of the table's (volume_steps) as its percentage */
+/* Returns the volume as %nv shows it: the share of the bar it fills, rounded,
+   or the percentage of a volume_steps entry it equals. */
 int volume_percent(void);
-/* the same for a step not set yet, as Volume Limit's triangle's */
+/* Formats a step not set yet, as Volume Limit's triangle shows it, as
+   format_volume_limit() does. */
 const char *format_volume_limit_step(char *buf, size_t buf_sz, int step);
-/* the volume up at its limit, at the limit's step of the bar: Now Playing's
-   lock */
+/* True when the volume is up at the limit's step of the bar, where Now
+   Playing shows the lock. */
 bool volume_at_limit(void);
 
 /* Set skin_token parameter to true to format a sound value for
@@ -479,10 +470,11 @@ bool volume_at_limit(void);
  */
 void format_sound_value_ex(char *buf, size_t buf_sz, int snd, int val, bool skin_token);
 
-/* the phrase of one, few or many for n, in the forms the language has */
+/* Returns the phrase of one, few or many for n, by the forms the language
+   has. */
 const char *plural_str(long n, int one, int few, int many);
-/* n as the language writes a count, by LANG_DIGIT_GROUP: its digits in
-   threes, from 1000 or from 10000 up, as "5,677" or "5677" and "12 345" */
+/* Writes n as the language writes a count (LANG_DIGIT_GROUP): digits in
+   threes from 1000 or from 10000 up, as "5,677", or "5677" and "12 345". */
 void format_count_grouped(char *buf, size_t size, unsigned long n);
 
 #ifndef PLUGIN

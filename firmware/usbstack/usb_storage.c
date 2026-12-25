@@ -77,7 +77,9 @@
 /* We don't use sizeof() here, because we *need* a multiple of 32 */
 #define MAX_CBW_SIZE 512
 
-#ifdef USB_WRITE_BUFFER_SIZE
+#ifdef USB_WRITE_IN_IRAM
+#define WRITE_BUFFER_SIZE READ_BUFFER_SIZE /* the reads' halves */
+#elif defined(USB_WRITE_BUFFER_SIZE)
 #define WRITE_BUFFER_SIZE USB_WRITE_BUFFER_SIZE
 #else
 #if (CONFIG_STORAGE & STORAGE_SD)
@@ -92,27 +94,92 @@
 #endif /* (CONFIG_STORAGE & STORAGE_SD) */
 #endif /* USB_WRITE_BUFFER_SIZE */
 
-/* The answer to a command has a buffer of its own, as with USB_WRITE_BEHIND
-   that to a write goes out while its blocks are still in the other one */
+/* The answer to a command has a buffer of its own: with WRITE_BEHIND a write's
+   goes out while its blocks are still in the transfer buffer */
 #define CSW_BUFFER_SIZE 32
 
 #if defined(USB_WRITE_BEHIND) && !defined(BOOTLOADER) \
     && !defined(USB_USE_RAMDISK)
 /* The blocks a computer writes go to the disk from a thread of their own,
  * and a write command is answered once its blocks are in, not once they are
- * on the disk: the disk then goes on writing while the next command comes
- * in, where it stood still before. Any other command waits for the writes
- * to be done, as does the end of the connection, and a write that failed
- * fails the next command. */
+ * on the disk, so the disk goes on writing while the next command comes in.
+ * Any other command, and the end of the connection, waits for the writes; a
+ * write that failed fails the next command. */
 #define WRITE_BEHIND
+#ifdef USB_WRITE_QUEUE_SIZE
+#ifdef USB_WRITE_IN_IRAM
+#error "the writes' slots are in one place"
+#endif
+/* They wait in memory of their own, held while the disk is the computer's
+ * (take_write_queue()); where it can't be had, in the transfer buffer. */
+#define WRITE_SLOTS_MOST (USB_WRITE_QUEUE_SIZE/WRITE_BUFFER_SIZE)
+static unsigned int write_slots;
+#define WRITE_SLOTS write_slots
+static unsigned char *write_queue;
+/* once writes that fail in a row have taken this long, the rest of the queue
+   is given up: a disk that still answers fails one within some 10 s, a dead
+   one takes over 40 s for each */
+#define WRITE_FAILS_TIME (25*HZ)
+#define ALLOCATE_BUFFER_SIZE (2*MAX(READ_BUFFER_SIZE,WRITE_BUFFER_SIZE))
+#else
+#ifdef USB_WRITE_IN_IRAM
+#define WRITE_SLOTS 2
+#else
 #define WRITE_SLOTS 16
+#endif
+#define WRITE_SLOTS_MOST WRITE_SLOTS
+#define ALLOCATE_BUFFER_SIZE MAX(2*MAX(READ_BUFFER_SIZE,WRITE_BUFFER_SIZE), \
+                                 WRITE_SLOTS*WRITE_BUFFER_SIZE)
+#endif
+#ifdef USB_WRITE_IN_IRAM
+/* As in Apple's firmware: each half is a write of its own to the disk while the
+ * other is received, and the command is answered once all is on the disk */
+#define WRITE_MERGE_MAX 0
+#define WRITE_ANSWERED_ON_DISK true
+#else
 /* sectors of one merged write: what an ATA command takes on a disk under
    128 GiB (LBA28), whose driver doesn't split a longer one */
 #define WRITE_MERGE_MAX 256
-#define ALLOCATE_BUFFER_SIZE MAX(2*MAX(READ_BUFFER_SIZE,WRITE_BUFFER_SIZE), \
-                                 WRITE_SLOTS*WRITE_BUFFER_SIZE)
+#define WRITE_ANSWERED_ON_DISK false
+#endif
 #else
 #define ALLOCATE_BUFFER_SIZE (2*MAX(READ_BUFFER_SIZE,WRITE_BUFFER_SIZE))
+#endif
+
+#ifdef USB_READ_IN_IRAM
+/* The iPod Video's controller (PP5022) can stop amid a transfer without an
+ * error if it sends from SDRAM while the disk's DMA fills SDRAM; the PP5020
+ * isn't known to. As Apple's firmware does on both, a READ's data goes through
+ * internal RAM. That RAM is the codecs' and plugins': the session's buffer
+ * keeps its contents for a plugin that goes on after the session, and no
+ * plugin's interrupt may use it while the USB screen is up. */
+#define READ_BUFFERS ((unsigned char *)PLUGIN_IRAM_START)
+#define IRAM_KEPT_SIZE (2*READ_BUFFER_SIZE)
+_Static_assert(IRAM_KEPT_SIZE <= PLUGIN_IRAM_SIZE,
+               "the reads' halves don't fit the internal RAM above the core's");
+#else
+#define READ_BUFFERS tb.transfer_buffer
+#define IRAM_KEPT_SIZE 0
+#endif
+
+#ifdef USB_READ_AHEAD_SIZE
+#ifndef USB_WRITE_QUEUE_SIZE
+#error "the blocks read ahead lie at the end of the writes' memory"
+#endif
+/* what one ATA command reads of them */
+#define READ_AHEAD_PART (1024*128)
+#endif
+
+#ifdef USB_WRITE_IN_IRAM
+/* A WRITE's blocks use the reads' halves too, as in Apple's firmware. No read
+ * uses them meanwhile: any other command waits for the writes. */
+#define WRITE_BUFFERS READ_BUFFERS
+_Static_assert(2*WRITE_BUFFER_SIZE <= IRAM_KEPT_SIZE,
+               "the writes' halves aren't within what is kept");
+#elif defined(USB_WRITE_QUEUE_SIZE)
+#define WRITE_BUFFERS write_queue
+#else
+#define WRITE_BUFFERS tb.transfer_buffer
 #endif
 
 /* bulk-only class specific requests */
@@ -161,6 +228,7 @@
 #define SENSE_ILLEGAL_REQUEST       0x05
 #define SENSE_UNIT_ATTENTION        0x06
 #define SENSE_DATA_PROTECT          0x07
+#define SENSE_ABORTED_COMMAND       0x0b
 
 #define ASC_MEDIUM_NOT_PRESENT      0x3a
 #define ASC_INVALID_FIELD_IN_CBD    0x24
@@ -340,7 +408,27 @@ static struct {
     unsigned int last_result;
     unsigned int data_residue;
     bool force_unit_access; /* of a write: answered once on the disk */
+#ifdef USB_READ_AHEAD_SIZE
+    bool goes_on; /* a read that begins where the last one ended */
+#endif
+#ifdef USB_OVERLAP_FROM
+    bool overlapped; /* the disk at one part while the host has another */
+#endif
+#ifdef USB_HALT_SHORT_DATA
+    bool data_in; /* the CBW's direction */
+#endif
 } cur_cmd;
+
+#ifdef USB_READ_AHEAD_SIZE
+/* blocks read ahead for the reads that go on from the last one. Any write
+   drops them, as its slots may be the same memory */
+static struct {
+    sector_t sector;
+    unsigned int count;
+    unsigned int lun;
+    sector_t next; /* where the last read ended */
+} ahead;
+#endif
 
 static struct {
     unsigned char sense_key;
@@ -353,7 +441,14 @@ static struct {
 
 static void handle_scsi(struct command_block_wrapper* cbw);
 static void send_csw(int status);
+static void queue_csw(int status);
 static void reject_command(const struct command_block_wrapper *cbw);
+static void refuse_command(const struct command_block_wrapper *cbw,
+                           unsigned char sense_key, unsigned char asc);
+static void fail_write(void);
+#ifdef USB_ERROR_ENDS_TRANSFER
+static void fail_data_stage(bool in);
+#endif
 static void answer_no_blocks(const struct command_block_wrapper *cbw);
 static void account_data_transfer(int dir, int status, int length);
 static void send_command_result(void *data,int size);
@@ -367,7 +462,12 @@ static void fill_inquiry(IF_MD_NONVOID(int lun));
 #if defined(USB_IPOD_IDENTITY) && !defined(BOOTLOADER)
 static int fill_ipod_vpd(int page);
 #endif
+static int flush_drive(void);
 static void send_and_read_next(void);
+#ifdef USB_READ_AHEAD_SIZE
+static void send_ahead(void);
+#endif
+static void read_next(void);
 static bool ejected[NUM_DRIVES];
 static bool locked[NUM_DRIVES];
 /* WRITE commands with blocks taken in, since boot (usb_storage_writes()) */
@@ -436,7 +536,8 @@ static enum {
     RECEIVING_TIME,
 #endif
     WAITING_FOR_CSW_COMPLETION_OR_COMMAND,
-    WAITING_FOR_CSW_COMPLETION
+    WAITING_FOR_CSW_COMPLETION,
+    DROPPING_BLOCKS /* a failed write's, asked for before it failed */
 } state = WAITING_FOR_COMMAND;
 
 #if CONFIG_RTC
@@ -496,7 +597,7 @@ static struct write_job {
     unsigned int bytes;
     int lun;
     unsigned int cmd; /* the command its blocks came with */
-} write_jobs[WRITE_SLOTS];
+} write_jobs[WRITE_SLOTS_MOST];
 
 /* jobs[queued % WRITE_SLOTS] is the next to come in, jobs[done % ...] the
    next to go to the disk */
@@ -537,6 +638,9 @@ static void note_write_error(int rc, const struct write_job *j)
 
 static void writer_thread(void)
 {
+#ifdef USB_WRITE_QUEUE_SIZE
+    long failing = 0; /* how long, in ticks */
+#endif
     while (1)
     {
         semaphore_wait(&jobs_ready, TIMEOUT_BLOCK);
@@ -556,8 +660,21 @@ static void writer_thread(void)
             bytes += n->bytes;
             jobs++;
         }
+#ifdef USB_WRITE_QUEUE_SIZE
+        int rc = -1;
+        if (failing < WRITE_FAILS_TIME)
+        {
+            const long began = current_tick;
+            rc = storage_write_sectors(IF_MD(j->lun,) j->sector, count,
+                                       j->data);
+            failing = rc != 0 ? failing + (current_tick - began) : 0;
+        }
+        if (jobs_queued - jobs_done == jobs)
+            failing = 0; /* the last: what comes after it is tried again */
+#else
         int rc = storage_write_sectors(IF_MD(j->lun,) j->sector, count,
                                        j->data);
+#endif
         if (rc != 0)
             note_write_error(rc, j);
         jobs_done += jobs;
@@ -567,20 +684,26 @@ static void writer_thread(void)
     }
 }
 
+static unsigned char *next_slot(void)
+{
+    return WRITE_BUFFERS + (jobs_queued % WRITE_SLOTS) * WRITE_BUFFER_SIZE;
+}
+
 /* the buffer the next blocks come into, once the writer has one free */
 static unsigned char *write_slot(void)
 {
     semaphore_wait(&slots_free, TIMEOUT_BLOCK);
-    return tb.transfer_buffer
-           + (jobs_queued % WRITE_SLOTS) * WRITE_BUFFER_SIZE;
+#ifdef USB_READ_AHEAD_SIZE
+    ahead.count = 0;
+#endif
+    return next_slot();
 }
 
 /* the blocks that came into write_slot() to the writer */
 static void queue_write(int lun, sector_t sector, unsigned int count)
 {
     struct write_job *j = &write_jobs[jobs_queued % WRITE_SLOTS];
-    j->data = tb.transfer_buffer
-              + (jobs_queued % WRITE_SLOTS) * WRITE_BUFFER_SIZE;
+    j->data = next_slot();
     j->sector = sector;
     j->count = count;
     j->bytes = count * cur_cmd.block_size;
@@ -633,8 +756,8 @@ static void usb_storage_init(void)
 #ifdef WRITE_BEHIND
     if (!writer_running)
     {
-        semaphore_init(&slots_free, WRITE_SLOTS, WRITE_SLOTS);
-        semaphore_init(&jobs_ready, WRITE_SLOTS, 0);
+        semaphore_init(&slots_free, WRITE_SLOTS_MOST, WRITE_SLOTS);
+        semaphore_init(&jobs_ready, WRITE_SLOTS_MOST, 0);
         semaphore_init(&writes_done, 1, 0);
         writer_running = create_thread(writer_thread, writer_stack,
                                        sizeof(writer_stack), 0, "usb storage"
@@ -675,6 +798,43 @@ static int usb_storage_get_config_descriptor(unsigned char *dest,int max_packet_
 #else
 static int usb_handle = 0;
 #endif
+#if defined(USB_DISK_NEEDS_MEMORY) && defined(USB_STATIC_ALLOC)
+#error "the buffers are static or come out of the audio buffer"
+#endif
+
+#ifdef USB_READ_IN_IRAM
+static unsigned char *iram_kept(void)
+{
+    return tb.transfer_buffer + ALLOCATE_BUFFER_SIZE;
+}
+#endif
+
+#ifndef USB_STATIC_ALLOC
+/* 31 for the worst misalignment */
+#define BUFFERS_SIZE (ALLOCATE_BUFFER_SIZE + IRAM_KEPT_SIZE \
+                      + MAX_CBW_SIZE + CSW_BUFFER_SIZE + 31)
+#endif
+
+#ifdef USB_DISK_NEEDS_MEMORY
+bool usb_storage_memory(void)
+{
+    const int handle = core_alloc_ex(BUFFERS_SIZE, &buflib_ops_locked);
+    if (handle < 0)
+        return false;
+    core_free(handle);
+    return true;
+}
+#endif
+
+static void receive_cbw(void)
+{
+#ifdef USB_CBW_AFTER_CSW
+    usb_drv_recv_nonblocking(EP_OUT, cbw_buffer,
+                             sizeof(struct command_block_wrapper));
+#else
+    usb_drv_recv_nonblocking(EP_OUT, cbw_buffer, MAX_CBW_SIZE);
+#endif
+}
 
 /* Sets up the buffers and primes the rx endpoint for the first command.
  * The buffers are allocated only once Rockbox has handed the storage over:
@@ -707,11 +867,15 @@ static void start_receiving_commands(void)
     if (usb_handle > 0)
         return; /* already receiving */
 
-    // Add 31 to handle worst-case misalignment
-    usb_handle = core_alloc_ex(ALLOCATE_BUFFER_SIZE + MAX_CBW_SIZE
-                               + CSW_BUFFER_SIZE + 31, &buflib_ops_locked);
-    if (usb_handle < 0)
+    usb_handle = core_alloc_ex(BUFFERS_SIZE, &buflib_ops_locked);
+    if (usb_handle < 0) {
+#ifdef USB_DISK_NEEDS_MEMORY
+        usb_storage_no_memory();
+        return;
+#else
         panicf("%s(): OOM", __func__);
+#endif
+    }
 
     buffer = core_get_data(usb_handle);
 #if defined(UNCACHED_ADDR) && CONFIG_CPU != AS3525
@@ -722,12 +886,60 @@ static void start_receiving_commands(void)
     csw_buffer = (void *)(cbw_buffer + MAX_CBW_SIZE);
     tb.transfer_buffer = cbw_buffer + MAX_CBW_SIZE + CSW_BUFFER_SIZE;
     commit_discard_dcache();
+#ifdef USB_READ_IN_IRAM
+    /* sent from internal RAM, as the data is (READ_BUFFERS) */
+    static unsigned char iram_csw_buffer[CSW_BUFFER_SIZE]
+        USB_DEVBSS_ATTR __attribute__((aligned(32)));
+    csw_buffer = (void *)iram_csw_buffer;
+    memcpy(iram_kept(), READ_BUFFERS, IRAM_KEPT_SIZE);
+#endif
 #ifdef USB_USE_RAMDISK
     ramdisk_buffer = tb.transfer_buffer + ALLOCATE_BUFFER_SIZE;
 #endif
 #endif
-    usb_drv_recv_nonblocking(EP_OUT, cbw_buffer, MAX_CBW_SIZE);
+    receive_cbw();
 }
+
+#ifdef USB_WRITE_QUEUE_SIZE
+static int write_queue_handle;
+
+/* The writes' memory, taken with no write under way, once Rockbox has handed
+ * the disk over and the music has stopped. If a plugin holds the memory, the
+ * transfer buffer's halves have to do. */
+static void take_write_queue(void)
+{
+    if (write_queue_handle <= 0 && usb_exclusive_storage())
+        write_queue_handle = core_alloc_ex(USB_WRITE_QUEUE_SIZE
+                                           + CACHEALIGN_SIZE - 1,
+                                           &buflib_ops_locked);
+    if (write_queue_handle > 0) {
+        write_queue = (void *)CACHEALIGN_UP(
+                          (uintptr_t)core_get_data(write_queue_handle));
+        write_slots = WRITE_SLOTS_MOST;
+    }
+    else {
+        write_queue = tb.transfer_buffer;
+        write_slots = ALLOCATE_BUFFER_SIZE/WRITE_BUFFER_SIZE;
+    }
+    jobs_queued = jobs_done = 0;
+    semaphore_init(&slots_free, write_slots, write_slots);
+#ifdef USB_READ_AHEAD_SIZE
+    memset(&ahead, 0, sizeof(ahead));
+#endif
+}
+
+static void free_write_queue(void)
+{
+    if (write_queue_handle <= 0)
+        return;
+    /* the next blocks may be on their way into it. If the receive can't be
+       stopped, the memory is kept for the next connection, whose start resets
+       the controller */
+    usb_drv_reset_endpoint(EP_OUT, false);
+    if (!usb_drv_receiving(EP_OUT))
+        write_queue_handle = core_free(write_queue_handle);
+}
+#endif /* USB_WRITE_QUEUE_SIZE */
 
 static bool receiving_commands(void)
 {
@@ -738,6 +950,18 @@ static bool receiving_commands(void)
 #endif
 }
 
+#ifdef USB_SILENT_RECONNECT
+bool usb_storage_configured(void)
+{
+    return receiving_commands();
+}
+
+bool usb_storage_command_open(void)
+{
+    return receiving_commands() && state != WAITING_FOR_COMMAND;
+}
+#endif
+
 static int usb_storage_init_connection(void)
 {
     logf("ums: set config");
@@ -745,14 +969,19 @@ static int usb_storage_init_connection(void)
 #ifdef WRITE_BEHIND
     /* slots taken for blocks a connection that ended didn't send */
     wait_for_writes();
+#ifndef USB_WRITE_QUEUE_SIZE
     jobs_queued = jobs_done = 0;
     semaphore_init(&slots_free, WRITE_SLOTS, WRITE_SLOTS);
+#endif
     write_error = 0;
 #endif
 #ifndef USB_STATIC_ALLOC
     if(usb_exclusive_storage())
 #endif
         start_receiving_commands();
+#ifdef USB_WRITE_QUEUE_SIZE
+    take_write_queue();
+#endif
 
     int i;
     for(i=0;i<storage_num_drives();i++) {
@@ -775,10 +1004,36 @@ void usb_storage_disconnect(void)
         write_error = 0;
     }
 #endif
+#ifdef USB_WRITE_QUEUE_SIZE
+    free_write_queue();
+#endif
 #ifndef USB_STATIC_ALLOC
+#ifdef USB_READ_IN_IRAM
+    /* No read is under way, as this thread does them. The RAM is the session's
+       only while the disk is: after the disk was given back within the session,
+       to a car (usb_core_do_set_config()), what was kept is out of date. */
+    if (usb_handle > 0 && usb_exclusive_storage()) {
+#ifdef USB_WRITE_IN_IRAM
+        /* a write's blocks still to come mustn't land in it */
+        if (state == RECEIVING_BLOCKS || state == DROPPING_BLOCKS)
+            usb_drv_reset_endpoint(EP_OUT, false);
+#endif
+        memcpy(READ_BUFFERS, iram_kept(), IRAM_KEPT_SIZE);
+    }
+#endif
     usb_handle = core_free(usb_handle);
 #endif
 }
+
+#ifdef USB_DW_SUSPEND
+void usb_storage_flush(void)
+{
+#ifdef WRITE_BEHIND
+    wait_for_writes();
+#endif
+    flush_drive();
+}
+#endif
 
 unsigned int usb_storage_ends_untold(void)
 {
@@ -788,6 +1043,85 @@ unsigned int usb_storage_ends_untold(void)
     return 0;
 #endif
 }
+
+#ifdef USB_CLEAR_HALT_ENDS_TRANSFER
+/* A transfer that the host ended (CLEAR_FEATURE(HALT) on its endpoint or a
+ * Bulk-Only reset) or an error did (usb-drv-arc.c). True if nothing more is to
+ * be done for it. A CSW is sent again and the next CBW's receive is started
+ * again; a data stage gets a failed CSW, unless it has a sense already. */
+static bool ended_by_host(int dir, int status)
+{
+    if(status == 0) {
+        /* done just before a Bulk-Only reset, whose request came first: no
+         * CBW has come in to run */
+        return state == WAITING_FOR_COMMAND && dir == USB_DIR_IN;
+    }
+
+    switch(state) {
+        case WAITING_FOR_CSW_COMPLETION: /* the next CBW is in already */
+        case WAITING_FOR_CSW_COMPLETION_OR_COMMAND:
+        case WAITING_FOR_COMMAND:
+            if(dir == USB_DIR_IN && state != WAITING_FOR_COMMAND)
+                usb_drv_send_nonblocking(EP_IN, csw_buffer,
+                        sizeof(struct command_status_wrapper));
+#ifdef USB_CBW_AFTER_CSW
+            if(dir == USB_DIR_OUT && state == WAITING_FOR_COMMAND)
+#else
+            if(dir == USB_DIR_OUT && state != WAITING_FOR_CSW_COMPLETION)
+#endif
+            {
+                /* a Bulk-Only reset that came before this was told has the
+                   endpoint primed already */
+                usb_drv_reset_endpoint(EP_OUT, false);
+                receive_cbw();
+            }
+            return true;
+        case RECEIVING_BLOCKS:
+#ifdef WRITE_BEHIND
+            semaphore_release(&slots_free);
+#endif
+            /* fallthrough */
+        case SENDING_BLOCKS:
+        case SENDING_RESULT:
+#if CONFIG_RTC
+        case RECEIVING_TIME:
+#endif
+#ifdef USB_ERROR_ENDS_TRANSFER
+            if(status == USB_TRANSFER_ERROR) {
+                fail_data_stage(dir == USB_DIR_IN);
+                return true;
+            }
+#endif
+            memset(&cur_sense_data, 0, sizeof(cur_sense_data));
+            cur_sense_data.sense_key = SENSE_ABORTED_COMMAND;
+            queue_csw(UMS_STATUS_FAIL);
+            return true;
+        default:
+            return false;
+    }
+}
+#elif defined(USB_HALT_HOLDS_TRANSFER) || defined(USB_DW_SUSPEND)
+/* A transfer the driver ended (usb-designware.c) as its endpoint's halt was set
+ * or cleared or the bus suspended. As in Apple's firmware (iPod classic 2.0.5)
+ * a data stage or a CSW is left unanswered, for the host to time out and reset.
+ * Unlike there, the next CBW's receive starts again: a Bulk-Only reset ends
+ * with CLEAR_FEATURE(HALT) on both endpoints. */
+static bool ended_by_host(int dir, int status)
+{
+    if(status == 0) {
+        /* done just before a Bulk-Only reset, whose request came first: no
+         * CBW has come in to run */
+        return state == WAITING_FOR_COMMAND && dir == USB_DIR_IN;
+    }
+    if(status != -1)
+        return false;
+    if(dir == USB_DIR_OUT
+       && (state == WAITING_FOR_COMMAND
+           || state == WAITING_FOR_CSW_COMPLETION_OR_COMMAND))
+        receive_cbw();
+    return true;
+}
+#endif /* USB_CLEAR_HALT_ENDS_TRANSFER */
 
 /* called by usb_core_transfer_complete() */
 static void usb_storage_transfer_complete(int ep,int dir,int status,int length)
@@ -802,6 +1136,11 @@ static void usb_storage_transfer_complete(int ep,int dir,int status,int length)
     logf("transfer result for ep %d/%d %X %d", ep,dir,status, length);
 
     account_data_transfer(dir, status, length);
+#if defined(USB_CLEAR_HALT_ENDS_TRANSFER) \
+    || defined(USB_HALT_HOLDS_TRANSFER) || defined(USB_DW_SUSPEND)
+    if(ended_by_host(dir, status))
+        return;
+#endif
 
     switch(state) {
         case WAITING_FOR_STORAGE:
@@ -820,10 +1159,14 @@ static void usb_storage_transfer_complete(int ep,int dir,int status,int length)
 #ifdef WRITE_BEHIND
                     semaphore_release(&slots_free);
 #endif
+#ifdef USB_ERROR_ENDS_TRANSFER
+                    fail_data_stage(false);
+#else
                     cur_sense_data.sense_key = SENSE_MEDIUM_ERROR;
                     cur_sense_data.asc = ASC_WRITE_ERROR;
                     cur_sense_data.ascq = 0;
                     send_csw(UMS_STATUS_FAIL);
+#endif
                     break;
                 }
 
@@ -835,24 +1178,38 @@ static void usb_storage_transfer_complete(int ep,int dir,int status,int length)
                 int result = USBSTOR_WRITE_SECTORS_FILTER();
                 if(result != 0) {
                     semaphore_release(&slots_free);
-                    send_csw(UMS_STATUS_FAIL);
                     cur_sense_data.sense_key=SENSE_MEDIUM_ERROR;
                     cur_sense_data.asc=ASC_WRITE_ERROR;
                     cur_sense_data.ascq=0;
+                    fail_write();
                     break;
                 }
                 queue_write(cur_cmd.lun, cur_cmd.sector,
                     MIN(WRITE_BUFFER_SIZE/cur_cmd.block_size, cur_cmd.count));
 
                 if(next_count!=0) {
+#ifdef USB_OVERLAP_FROM
+                    if(!cur_cmd.overlapped)
+                        wait_for_writes();
+#endif
                     /* the host sends more as soon as there is room */
-                    receive_block_data(write_slot(),
+                    unsigned char *const slot = write_slot();
+                    if(WRITE_ANSWERED_ON_DISK && write_error) {
+                        /* told at once, not after the blocks still to come, as
+                           in Apple's firmware */
+                        semaphore_release(&slots_free);
+                        wait_for_writes();
+                        write_failed();
+                        fail_write();
+                        break;
+                    }
+                    receive_block_data(slot,
                                        MIN(WRITE_BUFFER_SIZE,next_count*cur_cmd.block_size));
                 }
                 else {
                     /* answered with the blocks still on their way to the
                        disk, unless the host asked for them on it */
-                    if(cur_cmd.force_unit_access)
+                    if(cur_cmd.force_unit_access || WRITE_ANSWERED_ON_DISK)
                         wait_for_writes();
                     send_csw(write_failed() ? UMS_STATUS_FAIL
                                             : UMS_STATUS_GOOD);
@@ -863,8 +1220,13 @@ static void usb_storage_transfer_complete(int ep,int dir,int status,int length)
             }
 #else
                 int next_select = !cur_cmd.data_select;
+#ifdef USB_OVERLAP_FROM
+                const bool overlapped = cur_cmd.overlapped;
+#else
+                const bool overlapped = true;
+#endif
 
-                if(next_count!=0) {
+                if(next_count!=0 && overlapped) {
                     /* Ask the host to send more, to the other buffer */
                     receive_block_data(cur_cmd.data[next_select],
                                        MIN(WRITE_BUFFER_SIZE,next_count*cur_cmd.block_size));
@@ -887,16 +1249,22 @@ static void usb_storage_transfer_complete(int ep,int dir,int status,int length)
                 }
 
                 if(result != 0) {
-                    send_csw(UMS_STATUS_FAIL);
                     cur_sense_data.sense_key=SENSE_MEDIUM_ERROR;
                     cur_sense_data.asc=ASC_WRITE_ERROR;
                     cur_sense_data.ascq=0;
+                    if(next_count!=0 && overlapped)
+                        state = DROPPING_BLOCKS;
+                    else
+                        fail_write();
                     break;
                 }
 #endif
                 if(next_count==0) {
                     send_csw(UMS_STATUS_GOOD);
                 }
+                else if(!overlapped)
+                    receive_block_data(cur_cmd.data[next_select],
+                                       MIN(WRITE_BUFFER_SIZE,next_count*cur_cmd.block_size));
 
                 /* Switch buffers for the next one */
                 cur_cmd.data_select=!cur_cmd.data_select;
@@ -920,10 +1288,23 @@ static void usb_storage_transfer_complete(int ep,int dir,int status,int length)
                 cur_sense_data.ascq=0;
             }
             break;
+        case DROPPING_BLOCKS:
+            if(status==0
+#ifdef USB_ERROR_ENDS_TRANSFER
+               || status==USB_TRANSFER_ERROR
+#endif
+              )
+                fail_write();
+            else /* ended by the host, which sends no more of them */
+                queue_csw(UMS_STATUS_FAIL);
+            break;
         case WAITING_FOR_CSW_COMPLETION_OR_COMMAND:
             if(dir==USB_DIR_IN) {
                 /* This was the CSW */
                 state = WAITING_FOR_COMMAND;
+#ifdef USB_CBW_AFTER_CSW
+                receive_cbw();
+#endif
             }
             else {
                 /* This was the command */
@@ -936,6 +1317,16 @@ static void usb_storage_transfer_complete(int ep,int dir,int status,int length)
             if(dir==USB_DIR_IN) {
                 logf("IN received in WAITING_FOR_COMMAND");
             }
+#ifdef USB_CBW_AFTER_CSW
+            if(length != sizeof(*cbw)) {
+                /* no CBW: received again, as in Apple's firmware. Flushed
+                   first, as after a Bulk-Only reset the next CBW's receive may
+                   be primed already */
+                usb_drv_reset_endpoint(EP_OUT, false);
+                receive_cbw();
+                break;
+            }
+#endif
             handle_scsi(cbw);
             break;
         case WAITING_FOR_CSW_COMPLETION:
@@ -988,7 +1379,16 @@ static void usb_storage_transfer_complete(int ep,int dir,int status,int length)
                     else
                         send_csw(UMS_STATUS_GOOD);
                 }
+#ifdef USB_READ_AHEAD_SIZE
+                else if(write_queue_handle > 0) {
+                    send_ahead();
+                }
+#endif
                 else {
+#ifdef USB_OVERLAP_FROM
+                    if(!cur_cmd.overlapped)
+                        read_next();
+#endif
                     send_and_read_next();
                 }
             }
@@ -1088,13 +1488,16 @@ static bool usb_storage_control_request(struct usb_ctrlrequest* req, uint8_t* re
                 if(state == RECEIVING_BLOCKS)
                     semaphore_release(&slots_free); /* its receive's slot */
 #endif
-                usb_drv_recv_nonblocking(EP_OUT, cbw_buffer, MAX_CBW_SIZE);
+#ifdef USB_BULK_RESET_WAIT
+                sleep(HZ/10); /* as Apple's firmware, with nothing primed */
+#endif
+                receive_cbw();
             }
 #else
             if(state == WAITING_FOR_STORAGE) {
                 /* Discard the retained CBW on host reset and accept a new
                  * one; do not replay the cancelled command when ready. */
-                usb_drv_recv_nonblocking(EP_OUT, cbw_buffer, MAX_CBW_SIZE);
+                receive_cbw();
             }
 #endif
             state = WAITING_FOR_COMMAND;
@@ -1121,6 +1524,102 @@ static int flush_drive(void)
 #endif
 }
 
+/* the read's next part from the disk */
+static void read_next(void)
+{
+#ifdef USB_USE_RAMDISK
+    memcpy(cur_cmd.data[cur_cmd.data_select],
+            ramdisk_buffer + cur_cmd.sector*cur_cmd.block_size,
+            MIN(READ_BUFFER_SIZE/cur_cmd.block_size, cur_cmd.count)*cur_cmd.block_size);
+#else
+    int result = storage_read_sectors(IF_MD(cur_cmd.lun,)
+            cur_cmd.sector,
+            MIN(READ_BUFFER_SIZE/cur_cmd.block_size, cur_cmd.count),
+            cur_cmd.data[cur_cmd.data_select]);
+    if(cur_cmd.last_result == 0)
+        cur_cmd.last_result = result;
+#endif
+}
+
+#ifdef USB_READ_AHEAD_SIZE
+static unsigned char *ahead_block(unsigned int n)
+{
+    return write_queue + USB_WRITE_QUEUE_SIZE - USB_READ_AHEAD_SIZE
+           + n * cur_cmd.block_size;
+}
+
+/* Reads the next blocks of a read off the disk: as many as it asks for, or as
+   there is room for if it goes on from the last one. Returns the driver's error
+   if not even the first part came. */
+static int read_ahead(void)
+{
+    struct storage_info info;
+    storage_get_info(cur_cmd.lun, &info);
+    unsigned int want = USB_READ_AHEAD_SIZE / cur_cmd.block_size;
+    if(!cur_cmd.goes_on)
+        want = MIN(want, cur_cmd.count);
+    want = MIN(want, info.num_sectors - cur_cmd.sector);
+
+    ahead.sector = cur_cmd.sector;
+    ahead.lun = cur_cmd.lun;
+    ahead.count = 0;
+    while(ahead.count < want) {
+        /* the blocks asked for are read apart from those after them, so that a
+           bad one there doesn't fail them */
+        const unsigned int left = (ahead.count < cur_cmd.count
+                                   ? MIN(cur_cmd.count, want) : want)
+                                  - ahead.count;
+        const unsigned int part = MIN(left,
+                                      READ_AHEAD_PART / cur_cmd.block_size);
+        int result = USBSTOR_READ_SECTORS_FILTER();
+        if(result == 0)
+            result = storage_read_sectors(IF_MD(cur_cmd.lun,)
+                        ahead.sector + ahead.count, part,
+                        ahead_block(ahead.count));
+        if(result != 0) {
+            cur_cmd.goes_on = false;
+            ahead.next = 0; /* only what is asked for next time */
+            return ahead.count ? 0 : result;
+        }
+        ahead.count += part;
+    }
+    return 0;
+}
+
+/* A read as Apple's firmware for the iPod classic (2.0.5) does it: its blocks
+   are read off the disk, then sent in one transfer. One that the disk fails
+   ends there, the rest of its data phase halted. */
+static void send_ahead(void)
+{
+    if((ahead.lun != cur_cmd.lun || cur_cmd.sector < ahead.sector
+        || cur_cmd.sector >= ahead.sector + ahead.count) && read_ahead()) {
+        cur_sense_data.sense_key = SENSE_MEDIUM_ERROR;
+        cur_sense_data.asc = ASC_READ_ERROR;
+        cur_sense_data.ascq = 0;
+        if(cur_cmd.data_residue)
+            usb_drv_stall(EP_IN, true, true);
+        send_csw(UMS_STATUS_FAIL);
+        return;
+    }
+
+    const unsigned int skip = cur_cmd.sector - ahead.sector;
+    const unsigned int count = MIN(cur_cmd.count, ahead.count - skip);
+    send_block_data(ahead_block(skip), count * cur_cmd.block_size);
+    cur_cmd.sector += count;
+    cur_cmd.count -= count;
+}
+
+/* the first of a READ command */
+static void start_ahead(void)
+{
+    cur_cmd.last_result = 0;
+    cur_cmd.goes_on = ahead.next == cur_cmd.sector && ahead.next
+                      && ahead.lun == cur_cmd.lun;
+    ahead.next = cur_cmd.sector + cur_cmd.count;
+    send_ahead();
+}
+#endif /* USB_READ_AHEAD_SIZE */
+
 static void send_and_read_next(void)
 {
     int result = USBSTOR_READ_SECTORS_FILTER();
@@ -1137,22 +1636,14 @@ static void send_and_read_next(void)
     cur_cmd.sector+=(READ_BUFFER_SIZE/cur_cmd.block_size);
     cur_cmd.count-=MIN(cur_cmd.count,READ_BUFFER_SIZE/cur_cmd.block_size);
 
-    if(cur_cmd.count!=0) {
+    if(cur_cmd.count!=0
+#ifdef USB_OVERLAP_FROM
+       && cur_cmd.overlapped
+#endif
+      ) {
         /* already read the next bit, so we can send it out immediately when the
          * current transfer completes.  */
-#ifdef USB_USE_RAMDISK
-        memcpy(cur_cmd.data[cur_cmd.data_select],
-                ramdisk_buffer + cur_cmd.sector*cur_cmd.block_size,
-                MIN(READ_BUFFER_SIZE/cur_cmd.block_size, cur_cmd.count)*cur_cmd.block_size);
-#else
-        result = storage_read_sectors(IF_MD(cur_cmd.lun,)
-                cur_cmd.sector,
-                MIN(READ_BUFFER_SIZE/cur_cmd.block_size, cur_cmd.count),
-                cur_cmd.data[cur_cmd.data_select]);
-        if(cur_cmd.last_result == 0)
-            cur_cmd.last_result = result;
-
-#endif
+        read_next();
     }
 }
 /****************************************************************************/
@@ -1166,10 +1657,18 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
     bool lun_present=true;
     unsigned char lun = cbw->lun;
 
-    if(letoh32(cbw->signature) != CBW_SIGNATURE) {
+    if(letoh32(cbw->signature) != CBW_SIGNATURE
+#ifdef USB_CBW_AFTER_CSW
+       || cbw->command_length > sizeof(cbw->command_block)
+       || (cbw->flags & ~USB_DIR_IN) || lun >= storage_num_drives()
+#endif
+      ) {
         logf("ums: bad cbw signature (%x)", cbw->signature);
         usb_drv_stall(EP_IN, true,true);
         usb_drv_stall(EP_OUT, true,false);
+#ifdef USB_CBW_AFTER_CSW
+        receive_cbw(); /* behind the halt, for a host that only clears it */
+#endif
         return;
     }
     /* Clear the signature to prevent possible bugs elsewhere
@@ -1186,6 +1685,9 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
     if(lun >= storage_num_drives()) {
         logf("ums: no lun %d", lun);
         cur_cmd.data_residue = letoh32(cbw->data_transfer_length);
+#ifdef USB_HALT_SHORT_DATA
+        cur_cmd.data_in = (cbw->flags & USB_DIR_IN) != 0;
+#endif
         cur_cmd.tag = cbw->tag;
         cur_cmd.cur_cmd = cbw->command_block[0];
         reject_command(cbw);
@@ -1216,6 +1718,12 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
     sector_t bcount = block_count/block_size_mult;
 
     cur_cmd.data_residue = letoh32(cbw->data_transfer_length);
+#ifdef USB_HALT_SHORT_DATA
+    cur_cmd.data_in = (cbw->flags & USB_DIR_IN) != 0;
+#endif
+#ifdef USB_OVERLAP_FROM
+    cur_cmd.overlapped = cur_cmd.data_residue >= USB_OVERLAP_FROM;
+#endif
     cur_cmd.tag = cbw->tag;
     cur_cmd.lun = lun;
     cur_cmd.cur_cmd = cbw->command_block[0];
@@ -1655,8 +2163,8 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
                 cur_sense_data.ascq=0;
                 break;
             }
-            cur_cmd.data[0] = tb.transfer_buffer;
-            cur_cmd.data[1] = &tb.transfer_buffer[READ_BUFFER_SIZE];
+            cur_cmd.data[0] = READ_BUFFERS;
+            cur_cmd.data[1] = &READ_BUFFERS[READ_BUFFER_SIZE];
             cur_cmd.data_select=0;
             cur_cmd.sector = block_size_mult *
                 (cbw->command_block[2] << 24 |
@@ -1679,6 +2187,11 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
             else if(cur_cmd.count == 0) {
                 answer_no_blocks(cbw);
             }
+#ifdef USB_READ_AHEAD_SIZE
+            else if(write_queue_handle > 0) {
+                start_ahead();
+            }
+#endif
             else {
 #ifdef USB_USE_RAMDISK
                 memcpy(cur_cmd.data[cur_cmd.data_select],
@@ -1703,8 +2216,8 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
                 cur_sense_data.ascq=0;
                 break;
             }
-            cur_cmd.data[0] = tb.transfer_buffer;
-            cur_cmd.data[1] = &tb.transfer_buffer[READ_BUFFER_SIZE];
+            cur_cmd.data[0] = READ_BUFFERS;
+            cur_cmd.data[1] = &READ_BUFFERS[READ_BUFFER_SIZE];
             cur_cmd.data_select=0;
             cur_cmd.sector = block_size_mult *
                  ((uint64_t)cbw->command_block[2] << 56 |
@@ -1733,6 +2246,11 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
             else if(cur_cmd.count == 0) {
                 answer_no_blocks(cbw);
             }
+#ifdef USB_READ_AHEAD_SIZE
+            else if(write_queue_handle > 0) {
+                start_ahead();
+            }
+#endif
             else {
 #ifdef USB_USE_RAMDISK
                 memcpy(cur_cmd.data[cur_cmd.data_select],
@@ -1751,21 +2269,15 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
         case SCSI_WRITE_10:
             logf("scsi write10 %d",lun);
             if(!lun_present) {
-                send_csw(UMS_STATUS_FAIL);
-                cur_sense_data.sense_key=SENSE_NOT_READY;
-                cur_sense_data.asc=ASC_MEDIUM_NOT_PRESENT;
-                cur_sense_data.ascq=0;
+                refuse_command(cbw, SENSE_NOT_READY, ASC_MEDIUM_NOT_PRESENT);
                 break;
             }
             if(LUN_READONLY(lun)) {
-                send_csw(UMS_STATUS_FAIL);
-                cur_sense_data.sense_key=SENSE_DATA_PROTECT;
-                cur_sense_data.asc=ASC_WRITE_PROTECTED;
-                cur_sense_data.ascq=0;
+                refuse_command(cbw, SENSE_DATA_PROTECT, ASC_WRITE_PROTECTED);
                 break;
             }
-            cur_cmd.data[0] = tb.transfer_buffer;
-            cur_cmd.data[1] = &tb.transfer_buffer[WRITE_BUFFER_SIZE];
+            cur_cmd.data[0] = WRITE_BUFFERS;
+            cur_cmd.data[1] = &WRITE_BUFFERS[WRITE_BUFFER_SIZE];
             cur_cmd.data_select=0;
             cur_cmd.sector = block_size_mult *
                 (cbw->command_block[2] << 24 |
@@ -1779,10 +2291,8 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
 
             /* expect data */
             if((cur_cmd.sector + cur_cmd.count) > block_count) {
-                send_csw(UMS_STATUS_FAIL);
-                cur_sense_data.sense_key=SENSE_ILLEGAL_REQUEST;
-                cur_sense_data.asc=ASC_LBA_OUT_OF_RANGE;
-                cur_sense_data.ascq=0;
+                refuse_command(cbw, SENSE_ILLEGAL_REQUEST,
+                               ASC_LBA_OUT_OF_RANGE);
             }
             else if(cur_cmd.count == 0) {
                 answer_no_blocks(cbw);
@@ -1803,21 +2313,15 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
         case SCSI_WRITE_16:
             logf("scsi write16 %d",lun);
             if(!lun_present) {
-                send_csw(UMS_STATUS_FAIL);
-                cur_sense_data.sense_key=SENSE_NOT_READY;
-                cur_sense_data.asc=ASC_MEDIUM_NOT_PRESENT;
-                cur_sense_data.ascq=0;
+                refuse_command(cbw, SENSE_NOT_READY, ASC_MEDIUM_NOT_PRESENT);
                 break;
             }
             if(LUN_READONLY(lun)) {
-                send_csw(UMS_STATUS_FAIL);
-                cur_sense_data.sense_key=SENSE_DATA_PROTECT;
-                cur_sense_data.asc=ASC_WRITE_PROTECTED;
-                cur_sense_data.ascq=0;
+                refuse_command(cbw, SENSE_DATA_PROTECT, ASC_WRITE_PROTECTED);
                 break;
             }
-            cur_cmd.data[0] = tb.transfer_buffer;
-            cur_cmd.data[1] = &tb.transfer_buffer[WRITE_BUFFER_SIZE];
+            cur_cmd.data[0] = WRITE_BUFFERS;
+            cur_cmd.data[1] = &WRITE_BUFFERS[WRITE_BUFFER_SIZE];
             cur_cmd.data_select=0;
             cur_cmd.sector = block_size_mult *
                 ((uint64_t)cbw->command_block[2] << 56 |
@@ -1837,10 +2341,8 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
 
             /* expect data */
             if((cur_cmd.sector + cur_cmd.count) > block_count) {
-                send_csw(UMS_STATUS_FAIL);
-                cur_sense_data.sense_key=SENSE_ILLEGAL_REQUEST;
-                cur_sense_data.asc=ASC_LBA_OUT_OF_RANGE;
-                cur_sense_data.ascq=0;
+                refuse_command(cbw, SENSE_ILLEGAL_REQUEST,
+                               ASC_LBA_OUT_OF_RANGE);
             }
             else if(cur_cmd.count == 0) {
                 answer_no_blocks(cbw);
@@ -1952,6 +2454,13 @@ static void usb_storage_notify_event(intptr_t data)
             start_receiving_commands();
         return;
     }
+#ifdef USB_WRITE_QUEUE_SIZE
+    if((state == WAITING_FOR_STORAGE || state == WAITING_FOR_COMMAND)
+       && usb_exclusive_storage()) {
+        wait_for_writes();
+        take_write_queue();
+    }
+#endif
     if(state == WAITING_FOR_STORAGE && usb_exclusive_storage())
         handle_scsi((struct command_block_wrapper*)cbw_buffer);
 }
@@ -1962,7 +2471,7 @@ static void account_data_transfer(int dir, int status, int length)
 {
     bool data_in = state == SENDING_RESULT || state == SENDING_FAILED_RESULT ||
                    state == SENDING_BLOCKS;
-    bool data_out = state == RECEIVING_BLOCKS;
+    bool data_out = state == RECEIVING_BLOCKS || state == DROPPING_BLOCKS;
 #if CONFIG_RTC
     data_out |= state == RECEIVING_TIME;
 #endif
@@ -1973,10 +2482,11 @@ static void account_data_transfer(int dir, int status, int length)
 
 /* BOT cases Hi/Dn and Ho/Dn still have a data phase. Sending the CSW as
  * IN data makes the host wait for a second status that will never arrive. */
-static void reject_command(const struct command_block_wrapper *cbw)
+static void refuse_command(const struct command_block_wrapper *cbw,
+                           unsigned char sense_key, unsigned char asc)
 {
-    cur_sense_data.sense_key = SENSE_ILLEGAL_REQUEST;
-    cur_sense_data.asc = ASC_INVALID_COMMAND;
+    cur_sense_data.sense_key = sense_key;
+    cur_sense_data.asc = asc;
     cur_sense_data.ascq = 0;
     if(letoh32(cbw->data_transfer_length)) {
         bool in = (cbw->flags & USB_DIR_IN) != 0;
@@ -1986,6 +2496,35 @@ static void reject_command(const struct command_block_wrapper *cbw)
     }
     send_csw(UMS_STATUS_FAIL);
 }
+
+static void reject_command(const struct command_block_wrapper *cbw)
+{
+    refuse_command(cbw, SENSE_ILLEGAL_REQUEST, ASC_INVALID_COMMAND);
+}
+
+/* Ends a failed write, the blocks still to come halted as in refuse_command().
+ * Only with no receive under way: if that took the last blocks, the halt would
+ * meet the host's next CBW. */
+static void fail_write(void)
+{
+    if(cur_cmd.data_residue)
+        usb_drv_stall(EP_OUT, true, false);
+    send_csw(UMS_STATUS_FAIL);
+}
+
+#ifdef USB_ERROR_ENDS_TRANSFER
+/* Answers a data stage that an error ended or that came short, as Apple's
+ * firmware does: the rest of it halted, as a write's blocks would come in as
+ * the next CBW, then the failed CSW */
+static void fail_data_stage(bool in)
+{
+    memset(&cur_sense_data, 0, sizeof(cur_sense_data));
+    cur_sense_data.sense_key = SENSE_ABORTED_COMMAND;
+    if(cur_cmd.data_residue)
+        usb_drv_stall(in ? EP_IN : EP_OUT, true, in);
+    send_csw(UMS_STATUS_FAIL);
+}
+#endif
 
 /* A READ or WRITE of no blocks, which SCSI takes as no error: answered at
    once, a data phase the host meant halted as in reject_command(). Neither
@@ -2040,6 +2579,18 @@ static void receive_block_data(void *data,int size)
 
 static void send_csw(int status)
 {
+#ifdef USB_HALT_SHORT_DATA
+    /* less moved than the host asked for, even if all went well: the data's
+       endpoint is halted first, as in Apple's firmware (BOT 6.7.2, case 5) */
+    if(cur_cmd.data_residue)
+        usb_drv_stall(cur_cmd.data_in ? EP_IN : EP_OUT, true, cur_cmd.data_in);
+#endif
+    queue_csw(status);
+}
+
+/* without the halt, for a host that ended the data itself */
+static void queue_csw(int status)
+{
     /* the plain drive's commands, counted for the accessory log */
     usb_fallback_scsi(cur_cmd.cur_cmd, status == UMS_STATUS_GOOD);
     csw_buffer->signature = htole32(CSW_SIGNATURE);
@@ -2051,10 +2602,12 @@ static void send_csw(int status)
             sizeof(struct command_status_wrapper));
     state = WAITING_FOR_CSW_COMPLETION_OR_COMMAND;
     //logf("CSW: %X",status);
+#ifndef USB_CBW_AFTER_CSW
     /* Already start waiting for the next command */
-    usb_drv_recv_nonblocking(EP_OUT, cbw_buffer, MAX_CBW_SIZE);
+    receive_cbw();
     /* The next completed transfer will be either the CSW one
      * or the new command */
+#endif
 
     if(status == UMS_STATUS_GOOD) {
         cur_sense_data.sense_key=0;
@@ -2225,9 +2778,9 @@ bool usb_storage_ipod_serial(char *serial)
 
 #ifdef IPOD_6G
 /* What Apple's firmware describes the classic by: a GUID and a serial
-   number in its SysCfg. Without, no description can be made, and the
-   computer gets the plain drive (usb_fallback.h); so too while the
-   template is a provisional one, not made from a classic's own */
+   number in its SysCfg. Without them no description can be made, and the
+   computer gets the plain drive (usb_fallback.h); so too while the template
+   is provisional (IPOD_SYSINFO_PROVISIONAL). */
 bool usb_storage_ipod_identity(void)
 {
 #ifdef IPOD_SYSINFO_PROVISIONAL
@@ -2260,16 +2813,15 @@ static bool ipod_guid_text(const unsigned char *cfg, char *guid)
     return true;
 }
 
-/* Without the file Apple's firmware gave, as on an iPod RockWheel was put on
-   from scratch: the description of a 5.5G with this iPod's own serial
-   number, FireWire GUID and RAM, which is all that differs between them.
-   On the iPod photo, of an iPod photo with its serial number and FireWire
-   GUID, and the updater family Apple's firmware gives its revision; on the
-   classic, of an iPod classic with its serial number and GUID. */
 /* the template within the pages, with room for the iPod's values, which
    are longer than their tokens (tools/ipod_sysinfo_template.py) */
 _Static_assert(sizeof(ipod_xml_template) + 64 <= sizeof(ipod_xml),
                "the description is too long for its pages");
+/* Without the file Apple's firmware gave, as on an iPod set up from scratch:
+   the description of a 5.5G, an iPod photo or an iPod classic with this
+   iPod's own serial number, FireWire GUID and, on the 5.5G, RAM, all that
+   differs between iPods of a model, and the photo's updater family by its
+   revision. */
 static bool make_ipod_xml(const unsigned char *cfg, int ram_mb)
 {
     const unsigned char *sn = syscfg_entry(cfg, "mNrS");
@@ -2360,14 +2912,10 @@ static bool ipod_xml_is_whole(void)
 #endif
 
 #ifdef IPOD_6G
-/* The description without OEMA. Apple's firmware 2.0.4 on a 7th-generation
-   classic describes itself with <key>OEMA</key><integer>1</integer>, which
-   2.0.1 on the 6.5th generation leaves out. Given it, Finder asks the iPod
-   to prove it runs Apple's firmware, which only Apple's firmware can answer
-   (AMPDevicesAgent: IsAuthenticatedIPodDevice fails, RegisterIPodDevice
-   fails with 1138), and stays at "Loading..." with the iPod. In memory only,
-   the file left as it is; with the white space after it, so that the next
-   key keeps its own. */
+/* The 7th generation's firmware 2.0.4 writes <key>OEMA</key> with 1 in its
+   description. Finder then asks the iPod to authenticate, which RockWheel
+   can't, and never takes it. Dropped in memory only, with the white space after
+   it. */
 static void ipod_xml_drop_oema(void)
 {
     static const char key[] = "<key>OEMA</key>";

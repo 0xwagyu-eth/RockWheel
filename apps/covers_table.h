@@ -67,7 +67,7 @@ struct covers_song_ram {
     uint32_t check;     /* covers_file_check() of the file it was made of */
 };
 
-/* the entry of path in n sorted ones, NULL for none */
+/* The entry of path among n sorted ones, NULL for none. */
 const struct covers_song_ram *covers_song_find(const struct covers_song_ram *e,
                                                size_t n, uint64_t path);
 
@@ -81,22 +81,20 @@ struct covers_picture {
     uint16_t width, height; /* of its frame */
     uint32_t colour;
 };
-/* the room for this many */
+/* The table's room, in places, for this many pictures. */
 size_t covers_pictures_room(size_t pictures);
-/* the place of the picture, which has its size then, or the empty one to put
-   it in; NULL with the table full */
+/* The place of the picture, which has its size then, or the empty one to
+   put it in; NULL with the table full. */
 struct covers_picture *covers_picture_place(struct covers_picture *table,
                                             size_t room, uint32_t crc,
                                             uint32_t adler, uint32_t size);
 
-/* A round of the albums' making (pictureflow.c) whose albums and covers.dat's
-   entries in its stretch, [from, *to) by key (*to 0 for no end), don't fit,
-   made smaller: of its count albums, sorted by key, those below key, the key
-   at count / 2, kept, *to lowered to key. Of one album, none if it is above
-   from, the round [from, key) then; else that album alone, [key, key + 1),
-   in which covers.dat has one entry at most. Either way *to rises above
-   from, so the next round begins further on. The count kept, -1 for a round
-   that can't be smaller. */
+/* Shrinks a round of the albums' making (pictureflow.c) whose albums and
+   covers.dat entries in its stretch, [from, *to) by key (*to 0 for no end),
+   don't fit. Of count albums sorted by key, those below the key at count / 2
+   are kept and *to lowered to it. With one album: none if it is above from,
+   the round [from, key) then; else that album alone, [key, key + 1). *to
+   always rises above from. Returns the count kept, -1 if it can't shrink. */
 static inline int covers_round_halve(int count, uint64_t from, uint64_t *to,
                                      uint64_t key)
 {
@@ -113,16 +111,75 @@ static inline int covers_round_halve(int count, uint64_t from, uint64_t *to,
     return -1;
 }
 
+/* The songs of an album in one folder are a group and share one picture, that
+   of the group's lead, as each file may have its own copy of it. A song is its
+   number in the database. of[] has a word for each:
+     0                        in no group
+     first + 1                the group's first song
+     COVERS_GROUP_LEAD | (lead + 1)   at that first song: the group's lead
+   places finds the groups by their keys while they are made; it has room
+   entries, of which an eighth stays free. */
+#define COVERS_GROUP_LEAD 0x80000000u
+struct covers_group {
+    uint32_t key;       /* the high half of the group's */
+    uint32_t first;     /* its first number + 1; 0 for an empty place */
+};
+struct covers_groups {
+    uint32_t *of;
+    struct covers_group *places;
+    uint32_t room, count;
+};
+
+/* Returns the lead of n's group, n itself for a song in none. */
+static inline int covers_group_lead(const uint32_t *of, int n)
+{
+    uint32_t w = of ? of[n] : 0;
+    if (w && !(w & COVERS_GROUP_LEAD))
+        w = of[w - 1];
+    return w ? (int)(w & ~COVERS_GROUP_LEAD) - 1 : n;
+}
+
+/* Makes n its group's lead, if it's in one. */
+static inline void covers_group_set_lead(uint32_t *of, int n)
+{
+    const uint32_t w = of ? of[n] : 0;
+    if (w)
+        of[w & COVERS_GROUP_LEAD ? (uint32_t)n : w - 1] = COVERS_GROUP_LEAD
+                                                          | (n + 1);
+}
+
+/* Puts n into the group of key, a new one led by n if there's none; into no
+   group with every place taken. */
+static inline void covers_group_join(struct covers_groups *g, uint64_t key,
+                                     int n)
+{
+    const uint32_t high = key >> 32;
+    if (!g->room)
+        return;
+    uint32_t i = ((uint64_t)(uint32_t)key * g->room) >> 32;
+    while (g->places[i].first && g->places[i].key != high)
+        i = i + 1 < g->room ? i + 1 : 0;
+    if (g->places[i].first)
+        g->of[n] = g->places[i].first;
+    else if (g->count < g->room - g->room / 8 - 1)
+    {
+        g->places[i].key = high;
+        g->places[i].first = n + 1;
+        g->of[n] = COVERS_GROUP_LEAD | (n + 1);
+        g->count++;
+    }
+}
+
 /* The size a frame fw by fh takes in a box *w by *h, keeping its shape, as
    itunesdb.c's art_fit() and menu_cover.c's cover_fit() have it */
 void covers_fit(int fw, int fh, int *w, int *h);
 
-/* src, sw by sh, shrunk to dw by dh (at most as large each way) into dst:
+/* Shrinks src, sw by sh, to dw by dh (at most as large each way) into dst:
    each pixel the mean of the part of src it covers, by the share of each of
    src's pixels in it. acc is room for 6 * dw words. */
 void covers_area_scale(const fb_data *src, int sw, int sh, fb_data *dst,
                        int dw, int dh, uint32_t *acc);
-/* the same, dst turned: a column after another, as Cover Flow's slides */
+/* The same, dst turned: a column after another, as Cover Flow's slides. */
 void covers_area_scale_turned(const fb_data *src, int sw, int sh,
                               fb_data *dst, int dw, int dh, uint32_t *acc);
 
@@ -170,7 +227,7 @@ void covers_slide_fit(int fw, int fh, int side, int *w, int *h);
 #define COVERS_INBOX_ALIGN   512
 #define COVERS_INBOX_MAX     26000 /* entries, as the slots */
 #define COVERS_BLOCK_MAGIC   0x50435752u /* "RWCP" */
-/* the bytes of a picture's start, and of its end, its quick key is of */
+/* The bytes of a picture's start, and of its end, that its quick key sums. */
 #define COVERS_QUICK_PART    4096
 
 struct covers_inbox_header {
@@ -234,16 +291,16 @@ static inline bool covers_quick_whole(uint32_t size)
     return size < 2 * COVERS_QUICK_PART;
 }
 
-/* The header of a file of file_size bytes, for large pictures side pixels a
-   side: a form this firmware takes, with its entries within the file */
+/* Whether the header of a file of file_size bytes, for large pictures side
+   pixels a side, is of a form this firmware takes, its entries in the file. */
 bool covers_inbox_header_ok(const struct covers_inbox_header *h,
                             uint32_t file_size, uint32_t side);
-/* the entries in order, no two alike, each one's blocks past the entries and
-   within the file */
+/* Whether the entries are in order, no two alike, each one's blocks past the
+   entries and within the file. */
 bool covers_inbox_entries_ok(const struct covers_inbox_entry *e, uint32_t n,
                              uint32_t file_size);
-/* the entry of a picture by its size and quick key, or by its size and sums;
-   NULL for none */
+/* The entry of a picture by its size and quick key, or by its size and sums;
+   NULL for none. */
 struct covers_inbox_entry *covers_inbox_find(struct covers_inbox_entry *e,
                                              uint32_t n, uint32_t size,
                                              uint32_t quick);
@@ -258,9 +315,9 @@ struct covers_inbox_parts {
     int width[COVERS_BLOCK_KINDS], height[COVERS_BLOCK_KINDS];
     uint32_t at[COVERS_BLOCK_KINDS];
 };
-/* Each block of the entry whose crc is picture that is whole and sound, and
-   no larger than such a part is: false without its large picture, which the
-   others are made of */
+/* Finds each block of the entry whose crc is picture that is whole and
+   sound, and no larger than such a part is; false without its large
+   picture, which the others are made of. */
 bool covers_inbox_blocks(const void *run, uint32_t length, uint32_t picture,
                          int side, struct covers_inbox_parts *parts);
 

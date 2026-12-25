@@ -25,6 +25,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include "config.h"
+#include "pcm_sink.h"
 
 /* Including the code for fast previews is entirely optional since it
    does add two more mp3entry's - for certain targets it may be less
@@ -58,7 +59,8 @@ struct bitmap *playback_largest_art_at(int offset, const char *path);
 #endif
 uint32_t playback_current_cover_colour(void);
 /* Why the user's current track has no cover, its picture being in a format
-   that isn't shown (enum itunesdb_cover_reason); 0 for a cover, or none */
+   that isn't shown (enum itunesdb_cover_reason): of the track a skip is on its
+   way to if that isn't in the buffer. 0 for a cover, or none. */
 int playback_current_cover_reason(void);
 #ifdef AUDIO_FAST_SKIP_PREVIEW
 struct itunesdb_art;
@@ -126,6 +128,14 @@ void audio_set_crossfade(int enable);
 #ifdef HAVE_PLAY_FREQ
 void audio_set_playback_frequency(unsigned int sample_rate_hz);
 #endif
+/* The rate a sink is to start at (mixer_sink_rate_cb): the setting Frequency's,
+   or else the playing track's. A car that takes 44.1 kHz has that for the whole
+   session, as not every car follows a change. A plugin's sound and a recording
+   keep the rate they set. */
+unsigned int audio_sink_rate(enum pcm_sink_ids sink, bool *remake);
+/* The output's rate changed with its sink: has the music decoded again from
+   where it is heard. From any thread; doesn't wait. */
+void audio_output_rate_changed(void);
 #ifdef HAVE_ALBUMART
 void set_albumart_mode(int setting);
 #endif

@@ -90,5 +90,9 @@ void adc_init(void)
     adcdata[ADC_4066_ISTAT].channelnum = 7;
     adcdata[ADC_4066_ISTAT].timeout = 0;
 #endif
+#ifdef USB_LOOKS_FOR_ADAPTER
+    adcdata[ADC_USB_LINE].channelnum = 5;
+    adcdata[ADC_USB_LINE].timeout = 0;
+#endif
     _adc_read(adc_battery);
 }

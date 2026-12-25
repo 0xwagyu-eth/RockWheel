@@ -136,8 +136,8 @@ void font_lock(int font_id, bool lock);
 
 /* Characters drawn as nothing and taking no room: the joiners, the marks,
    embeddings and isolates of direction, the selectors of a character's form,
-   as the one that asks for "❤" as an emoji, and the byte order mark. A font
-   drew its blank or Unifont its box for them. */
+   as the one that asks for "❤" as an emoji, and the byte order mark, where a
+   font would draw its blank or Unifont its box. */
 static inline bool font_char_invisible(ucschar_t ch)
 {
     return (ch >= 0x200b && ch <= 0x200f) || (ch >= 0x202a && ch <= 0x202e)
@@ -145,10 +145,10 @@ static inline bool font_char_invisible(ucschar_t ch)
         || ch == 0xfeff || ch == 0x061c || ch == 0x180e;
 }
 
-/* What's drawn for a character: one past the plane that the fonts go to, as an
-   emoji like "🌎", as an empty square of the theme's font, as on a stock iPod.
-   Unifont drew its box of the code in hex. The line and paragraph separators
-   as a space, as the words they part shouldn't run into one. */
+/* What's drawn for a character past the plane the fonts go to, as an emoji
+   like "🌎": an empty square of the theme's font, as on a stock iPod, not
+   Unifont's box of the code in hex. The line and paragraph separators as a
+   space, as the words they part shouldn't run into one. */
 static inline ucschar_t font_drawn_char(ucschar_t ch)
 {
     return ch > 0xffff ? 0x25a1 : (ch == 0x2028 || ch == 0x2029) ? ' ' : ch;

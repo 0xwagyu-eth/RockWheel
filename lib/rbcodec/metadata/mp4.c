@@ -626,8 +626,7 @@ static NO_INLINE bool read_mp4_tags(int fd, struct mp3entry* id3,
         case MP4_covr:
             {
                 /* Each picture in a data atom of its own: the first JPEG,
-                   which is all that's drawn, or else the first PNG. An album
-                   with a PNG before its JPEG had no cover. */
+                   which is all that's drawn, or else the first PNG */
                 off_t at = lseek(fd, 0, SEEK_CUR);
                 const off_t covr_start = at, covr_end = at + size;
                 id3->albumart.type = AA_TYPE_UNKNOWN;
@@ -646,8 +645,7 @@ static NO_INLINE bool read_mp4_tags(int fd, struct mp3entry* id3,
                         || memcmp(head + 4, "data", 4))
                     {
                         /* not data atoms as they should be: the picture
-                           taken at the start of the first, to the end, as
-                           before */
+                           taken at the start of the first, to the end */
                         if (at == covr_start
                             && memcmp(image, "\xff\xd8\xff", 3) == 0)
                         {

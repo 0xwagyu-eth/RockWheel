@@ -138,8 +138,8 @@ def gear(cx, cy, r_out, r_body, r_hole, teeth, tooth_w, phase):
 
 
 # the mark of Finder's smart playlists, as Music marks them: a filled gear,
-# eight teeth on the grid (owner, 2026-11-13; a small gear on the playlist's
-# mark couldn't be made out)
+# eight teeth on the grid (a small gear on the playlist's mark can't be made
+# out)
 SMART_GEAR_W = SMART_GEAR_H = 11
 smart_gear = gear(5.5, 5.5, 5.5, 3.7, 1.5, 8, 2.0, 0)
 

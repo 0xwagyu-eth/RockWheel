@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-# Makes the dark iClassic Square from the light one: its skins and every bitmap. Nothing
-# in the dark theme is edited by hand, so change the light one and run this again:
+# Makes themes/iClassic-Square's dark look from its light one: its skins and every
+# bitmap. Nothing in the dark one is edited by hand, so change the light one and run
+# this again:
 #
 #   themes/tools/make_dark_theme.py
 #
@@ -89,8 +90,8 @@ use(VIDEO)
 # the radio's LCD (radio_layout.py's CLASSIC): its inks, light and pale in standby, and
 # the needle's pale one
 RADIO = {"3C3F33": "E4ECBF", "B4BB8E": "4C5238", "C9A08C": "5E3A30"}
-# Classic's blue (Pitch's mark, make_classic_np.py), the lighter one of its
-# selection on the dark ground
+# the blue of UI_CLASSIC_SELECTOR_END (Pitch's mark, make_classic_np.py), the
+# lighter UI_CLASSIC_SELECTOR_START on the dark ground
 TEXT = {"000000": "F2F2F6", "666666": "B4B6BA", "888888": "8E9094", "8a8d8a": "8E9094",
         "767676": "8E9094", "2969D6": "5A9AEF", **RADIO}
 BACK = {"FFFFFF": "121214", **RADIO}
@@ -173,8 +174,8 @@ def grey_to(p, level, keep=0.6):
 
 def battery_pixel(p, part, frame="level"):
     """The status bar's battery in the dark look, a pixel of the light one's by its place, not by
-    header_pixel(), which lit its greys into a light block on the dark bar: a dark body as the bar
-    is (owner, 2026-12-06). part is "inside" (the charge and the empty part), "rim" (the outline
+    header_pixel(), which lights its greys into a light block on the dark bar: a dark body as the bar
+    is. part is "inside" (the charge and the empty part), "rim" (the outline
     and the terminal) or "line" (the light line under it, which only some batteries have); frame is
     "level" (a level: the charge, then the empty part), "bolt" (all green, with a bolt or plug on
     it) or "silver" (charging: a silver body with a black bolt). The rim a mid grey and the empty
@@ -272,8 +273,8 @@ def each_pixel(src, dst, fn):
 
 
 # Now Playing's reflection under the cover: on the dark ground a cover's dark
-# foot was lost at the default's half strength (owner, 2026-11-13); the light
-# skin keeps %Cr's default, 22 rows from 128 of 256 (on 220x176 14 rows)
+# foot is lost at the default's half strength; the light skin keeps %Cr's
+# default, 22 rows from 128 of 256 (on 220x176 14 rows)
 DARK_STRENGTH = 176
 
 

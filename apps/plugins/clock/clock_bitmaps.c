@@ -37,9 +37,6 @@
 
 #endif
 
-/* The logo and the English messages over it are no longer drawn: the clock
-   says nothing of its settings file (clock_settings.c) */
-
 const struct picture binary[]={
     {clock_binary, BMPWIDTH_clock_binary, BMPHEIGHT_clock_binary, 
         BMPHEIGHT_clock_binary/2 },

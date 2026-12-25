@@ -2,20 +2,22 @@
 """The shadow of the list over the main menu's pane, as on a stock iPod classic
 (2.0.5's PreviewArea_Shadow_Image, 26 px): the pane's columns from its left
 edge darkened, the most at the edge, by STOCK, measured in its screenshots
-(each value of 256 taken off). Classic has it, at stock's strength; Modern
-and Neo don't, for now; Dieter's pane is a recess, its wall's shadow its own.
+(each value of 256 taken off). This script shades themes/iClassic-Square's
+pictures at stock's strength, and Classic draws it from profile()
+(make_classic7g_theme.py); Modern and Neo don't; Dieter's pane is a recess,
+its wall's shadow its own.
 Plain Python, no imaging libraries:
 
     python3 themes/tools/make_pane_shadow.py
 
-Classic: in the pictures under its pane, the lists' backdrops and the About
-Backdrop, light and dark, on both screens, darkened in place, last: after
-make_menu_icons.py, make_classic_220x176.py and make_dark_theme.py, and at a
-release's carry after those, on that branch's own pictures. A picture already
-done is left alone, and make_menu_icons.py and make_classic_220x176.py read the
-pane's gradient past it. What is drawn over the pane rather than under it has
-its shadow from the firmware (UI_METRIC_PANE_SHADOW), last, as the screen goes
-to the display: all of it but the backdrop's own pixels."""
+themes/iClassic-Square: in the pictures under its pane, the lists' backdrops
+and the About Backdrop, light and dark, on both screens, darkened in place,
+last: after make_menu_icons.py, make_classic_220x176.py and make_dark_theme.py,
+and at a release's carry after those, on that branch's own pictures. A picture
+already done is left alone, and make_menu_icons.py and make_classic_220x176.py
+read the pane's gradient past it. What is drawn over the pane rather than under
+it has its shadow from the firmware (UI_METRIC_PANE_SHADOW), last, as the
+screen goes to the display: all of it but the backdrop's own pixels."""
 import os
 import struct
 
@@ -28,9 +30,9 @@ STOCK = (119, 107, 99, 89, 80, 75, 68, 62, 54, 47, 40, 34, 28, 23, 18, 13, 11, 8
 
 def profile(percent):
     """the columns' darkness at that strength, up to the last that has 3 of
-    256 or more: the rest, under 1.2 %, isn't seen, and Classic's 20 leave
-    the About Backdrop's columns from 180, where its disk's bar is, as they
-    are"""
+    256 or more: the rest, under 1.2 %, isn't seen, and the 20 columns at
+    100 % leave the columns of themes/iClassic-Square's About Backdrop from
+    180, where its disk's bar is, as they are"""
     d = [v * percent // 100 for v in STOCK]
     while d and d[-1] < 3:
         d.pop()
@@ -38,7 +40,7 @@ def profile(percent):
 
 
 def band(percent):
-    """the pane's columns the shadow is in: Classic's 20, Modern's and Neo's 19"""
+    """the pane's columns the shadow is in at that strength: 20 at 100 %"""
     return len(profile(percent))
 
 

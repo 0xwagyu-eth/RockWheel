@@ -183,8 +183,8 @@
 
 #define PLAYLIST_QUEUED                 0x20000000
 #define PLAYLIST_SKIPPED                0x10000000
-/* passed over as it was loaded, as an episode already played: stepped over
-   as one skipped is, but no failed file, and played when it's chosen */
+/* Skipped at load, as an episode already played: stepped over as a skipped
+   track is, but not a failed file, and played when chosen. */
 #define PLAYLIST_PASSED                 0x08000000
 #define PLAYLIST_STEPPED_OVER           (PLAYLIST_SKIPPED | PLAYLIST_PASSED)
 
@@ -203,21 +203,20 @@ static inline bool is_manual_skip(void)
 
 #if defined(HAVE_DIRCACHE) && defined(HAVE_TC_RAMCACHE)
 #define NAMES_FROM_ENTRIES
-/* A track's reference can name its file by its entry in the database rather
-   than in the dircache: an index of 0, which none of the dircache's has (an
-   unset one has it with no serial number, and the dircache takes neither),
-   ENTRY_REF_MARK with the entry plus one as the serial number, and as the
-   hash the commit of the database the entry is of. Its name is then the
-   path the database's memory has (tagcache_entry_path()), the same path as
-   the list's line up to the volume (tagtree.c writes the dircache's, with
-   it, where that memory has none), and no file is read for it, nor taken
-   from the dircache, whose paths have the volume before them. A shuffle,
-   an insert or a removal moves it with its track, as a reference; the
-   spread and the shuffle by albums, whose room this is, reset it with the
-   rest. Of a database since changed, it names nothing: the file then.
-   ENTRY_REF_MARK_BARE marks a track whose line has no volume where the
-   database's path has the root's ("/<HDD0>/iPod_Control/..." on the iPod):
-   its name is that path without it, the line's very bytes
+/* A track's reference can name its file by its database entry instead of the
+   dircache: index 0, which no dircache reference has (an unset one has no
+   serial number, and the dircache takes neither), ENTRY_REF_MARK with entry+1
+   as the serial number, and as hash the commit of the entry's database. Its
+   name is then the path the database in RAM has (tagcache_entry_path()), the
+   list line's path up to the volume (tagtree.c writes the dircache's path,
+   with the volume, where the database has none), and no file or dircache
+   lookup is made (the dircache's paths start with the volume). A shuffle,
+   insert or removal moves it with its track; the spread and the shuffle by
+   albums, whose room this is, reset it with the rest. With the database
+   since changed it names nothing, and the file is used.
+   ENTRY_REF_MARK_BARE marks a track whose line lacks the volume where the
+   database's path has the root's ("/<HDD0>/iPod_Control/..." on the iPod): its
+   name is that path without it, the line's own bytes
    (playlist_entry_form()). */
 #define ENTRY_REF_MARK      0xe0000000u
 #define ENTRY_REF_MARK_BARE 0xd0000000u
@@ -240,8 +239,8 @@ static bool entry_ref_is(const struct dircache_fileref *ref)
 }
 
 #if defined(HAVE_MULTIVOLUME) && !defined(HAVE_MULTIBOOT)
-/* path after its volume, if that is the one whose root a path without a
-   volume names (the root's contents, rbpaths.h): else NULL, as for none */
+/* Returns path after its volume if that volume is the one whose root a path
+   without a volume names (rbpaths.h), else NULL. */
 static const char *bare_path(const char *path)
 {
     const char *rest;
@@ -266,7 +265,8 @@ int32_t playlist_entry_form(const char *line, const char *path)
     return -1;
 }
 
-/* its name into buf, as get_track_filename() reads one: its length, or < 0 */
+/* Writes its name into buf as get_track_filename() reads one; returns its
+   length, or < 0. */
 static ssize_t entry_ref_path(const struct dircache_fileref *ref, char *buf,
                               size_t size)
 {
@@ -289,12 +289,11 @@ static ssize_t entry_ref_path(const struct dircache_fileref *ref, char *buf,
     return -1;
 }
 
-/* Whether the current playlist's tracks have been named by their entries,
-   as far as they can be, since its references were last reset from its
-   first (dc_init_filerefs()): as it was made, loaded or shuffled, or a
-   track was put in at the first place, which only costs naming them again.
-   Each track change sets the dircache's scan going, which then names none
-   again. */
+/* The current playlist's tracks have been named by their entries, as far as
+   possible, since its references were last reset from the first
+   (dc_init_filerefs()): as it was made, loaded or shuffled, or a track went in
+   first, which only costs naming them again. Each track change starts the
+   dircache's scan, which then names none again. */
 static bool entries_named;
 #endif
 
@@ -333,21 +332,21 @@ static const char dc_thread_playlist_name[] = "playlist cachectrl";
 #endif
 
 /* The current playlist is as playlist_resume() read it, all of its control
-   file, and nothing here has changed it since: dropped by whatever stops the
-   dircache's scan to change it, writes or shuts its control file, or starts
-   it playing. What others change is resume_inputs' to tell: see
-   playlist_resumed(). */
+   file, unchanged here since: cleared by whatever stops the dircache's scan to
+   change it, writes or closes its control file, or starts it playing. Changes
+   made elsewhere are resume_inputs' to detect: see playlist_resumed(). */
 static bool resumed;
-/* What a load is made of besides this file's own doing, as it was when the
-   load began: unequal later, the list in memory may not be what a load would
-   make now. Compared, never waited for: nothing is read from the disk. */
+/* What a load depends on besides this file, as it was when the load began:
+   if unequal later, the list in RAM may differ from what a load would make now.
+   Compared, never waited for: nothing is read from disk. */
 struct resume_inputs
 {
-    unsigned int files; /* file_change_count(): any file outside ROCKBOX_DIR,
-                           any playlist or control file in it */
-    uint32_t settings;  /* settings_crc(): every setting, changed however */
-    int commitid;       /* the database a shuffle by albums, or a spread */
-    int entries;        /* one (spread_begin()), takes its keys from, and */
+    /* file_change_count(): files outside ROCKBOX_DIR, and playlists and
+       control files in it */
+    unsigned int files;
+    uint32_t settings;  /* settings_crc(): every setting, however changed */
+    int commitid;       /* the database a shuffle by albums or a spread */
+    int entries;        /* (spread_begin()) takes its keys from, and */
     bool finds;         /* whether it finds songs by their paths */
 };
 static struct resume_inputs resume_inputs;
@@ -365,21 +364,21 @@ static struct resume_inputs resume_inputs_now(void)
     };
 }
 /* playlist_preload()'s load: nothing shown, no keys read, given up after
-   resume_deadline */
+   resume_deadline. */
 static bool resume_quiet;
 static long resume_deadline;
-/* playlist_resume_unshown()'s: no "Loading..." as it reads, no keys read */
+/* playlist_resume_unshown()'s: no "Loading..." while it reads, no keys read. */
 static bool resume_unshown;
 #define PRELOAD_TICKS (5 * HZ)
-/* and given up as soon as a key or an event waits, when it's the boot's
-   owed one, read as the main menu waits for its keys (playlist_preload_idle()):
-   the key is answered at once and the load tried again later */
+/* Also given up as soon as a key or event waits, for the boot's owed load read
+   while the main menu waits for keys (playlist_preload_idle()): the key is
+   answered at once and the load retried later. */
 static bool resume_key_stops;
 static bool resume_key_stopped; /* and it was */
 
 static bool resume_key_waits(void)
 {
-    /* looked at as the load goes, line by line: Updating Library's screen,
+    /* polled as the load goes, line by line: Updating Library's screen,
        under which the preload after USB runs, turns too */
     library_update_poll();
     if (!resume_key_stops || button_queue_empty())
@@ -388,36 +387,34 @@ static bool resume_key_waits(void)
     return true;
 }
 
-/* playlist_resume_playback()'s, for Resume Playback, Now Playing and the
-   main menu's look for a song gone over USB: a list in a shuffle's order,
-   read again, has the screen Shuffle Songs and Shuffle Albums have as they
-   start, Shuffling Songs or Shuffling Albums by the order
-   (smart_making_begin_as()), in place of "Loading...": drawn as Making Mix's
-   is, only once a quarter second has gone and as long again is still to
-   come, and cleared as the load ends, for the screen next to be drawn whole.
-   Its bar: the control file and the playlist's file read to RESUME_READ_TO,
-   the order made again from its seed to RESUME_ORDER_TO, the song looked for
-   where that put it the rest. Asked, and begun for the load now
-   (resume_screen_begin()) */
+/* playlist_resume_playback()'s, for Resume Playback, Now Playing and the main
+   menu's check for a song gone over USB. A list in a shuffle's order, read
+   again, shows Shuffling Songs or Shuffling Albums by its order
+   (smart_making_begin_as()) instead of "Loading...", drawn as Making Mix's is,
+   only once HZ/4 has passed with as long still to come, and cleared as the load
+   ends so the next screen is drawn whole. Its bar: the control and playlist
+   files read up to RESUME_READ_TO, the order rebuilt from its seed up to
+   RESUME_ORDER_TO, then the song's search. Asked for, and begun for this load
+   (resume_screen_begin()). */
 static bool resume_playback;
 static bool resume_shuffling;
 static bool resume_reading; /* the files, before any order is made */
 #define RESUME_READ_TO  20
 #define RESUME_ORDER_TO 85
-/* for its line in health.log: the ticks its orders and its song's look
-   took; by albums, and when it began */
+/* For its health.log line: the ticks its orders and its song's search took;
+   whether by albums, and when it began. */
 static long resume_order_ticks, resume_find_ticks;
 #ifdef HAVE_TAGCACHE
 static bool resume_albums;
 static long resume_began;
 
-/* The shuffle a load makes again by the control file's first sector: 'A'
-   by albums, 'S' by songs, 0 for none. As the load reads them, an order's
-   line followed at once by another's is dropped (resume_order_drop()), and
-   any other line has it made first. A mix's (its F: line), which has Making
-   Mix's screen as it starts, is none. Lines further on aren't read: an order
-   changed past half a kilobyte of added or queued songs' lines, as by
-   Shuffle turned on or off after them, is taken as it stands before. */
+/* Returns the shuffle a load rebuilds, from the control file's first sector:
+   'A' by albums, 'S' by songs, 0 for none. As the load reads them, an order's
+   line followed at once by another's is dropped (resume_order_drop()), and any
+   other line makes it first. A mix's (its F: line), which has Making Mix's
+   screen as it starts, is none. Later lines are not read: an order changed past
+   half a kilobyte of added or queued songs' lines, as by Shuffle toggled after
+   them, is taken as it stands before. */
 static char resume_order_peek(const char *control)
 {
     char buf[512 + 1];
@@ -431,7 +428,7 @@ static char resume_order_peek(const char *control)
     buf[got] = '\0';
     char shuffle = 0, pending = 0;
     bool mix = false;
-    /* the lines after the header's, but one cut at the sector's end (the
+    /* the lines after the header's, except one cut at the sector's end (the
        firmware's libc has no strpbrk()) */
     char *line = buf;
     while (*line && *line != '\r' && *line != '\n')
@@ -448,7 +445,7 @@ static char resume_order_peek(const char *control)
         *end = '\0';
         if (line[0] == 'S')
         {
-            /* S:seed:first, ":A" after it by albums */
+            /* S:seed:first, with ":A" after it by albums */
             const char *kind = strchr(line, ':');
             kind = kind ? strchr(kind + 1, ':') : NULL;
             kind = kind ? strchr(kind + 1, ':') : NULL;
@@ -480,8 +477,8 @@ static char resume_order_peek(const char *control)
 }
 #endif /* HAVE_TAGCACHE */
 
-/* For Resume Playback's load, shown: true for a list in a shuffle's order,
-   its screen begun, nothing else to be shown for it */
+/* For Resume Playback's shown load: true for a list in a shuffle's order, its
+   screen begun, so nothing else is shown for it. */
 static bool resume_screen_begin(void)
 {
 #ifdef HAVE_TAGCACHE
@@ -501,8 +498,8 @@ static bool resume_screen_begin(void)
 #endif
 }
 
-/* the part of its bar the work now has, and how far that is: done of
-   total */
+/* Sets the part of its bar the work now has and how far that is, done of
+   total. */
 static void resume_screen_part(int lo, int hi)
 {
     if (!resume_shuffling)
@@ -526,22 +523,19 @@ static void resume_screen_at(long done, long total)
 #endif
 }
 
-/* Whether a shown load may read its abort key: not with the Shuffling
-   screen begun, shown or not. Before it shows, an action read over the menu
-   draws the menu's skin again, its pane cut (as tagtree.c's shuffle_left()
-   avoids). Once it shows, Menu could be read only after the order, the wait
-   the screen is for, has been made again (at a line after the order's own,
-   which a list of the order alone hasn't), and would throw that work away
-   behind "Cancelled". The first press of the wait stays queued (the driver
-   drops presses behind an unread event) and acts in the screen next: Now
-   Playing once the song starts, otherwise the menu. */
+/* Whether a shown load may read its abort key: not once the Shuffling
+   screen has begun, shown or not (see playlist_resume_playback()). Before
+   it shows, an action read over the menu would redraw the menu's skin with
+   its pane cut (as tagtree.c's shuffle_left() avoids); once it shows, Menu
+   could be read only after the order, the wait the screen is for, is
+   rebuilt, and would throw that work away behind "Cancelled". */
 static bool resume_screen_keys(void)
 {
     return !resume_shuffling;
 }
 
-/* Its end, as the load's: cleared if it showed, and then its time in
-   health.log, for its owner to send */
+/* Ends it with the load: cleared if shown, then its time logged to
+   health.log. */
 static void resume_screen_end(int amount)
 {
 #ifdef HAVE_TAGCACHE
@@ -568,8 +562,8 @@ static void resume_screen_end(int amount)
 #define playlist_write_lock(p)      mutex_lock(&(p)->mutex)
 #define playlist_write_unlock(p)    mutex_unlock(&(p)->mutex)
 
-/* the queue's move reading its songs' paths, on the audio thread at
-   Previous: a read failing leaves the queue where it is, unsaid */
+/* Set while the queue's move reads its songs' paths on the audio thread at
+   Previous: a failed read leaves the queue in place, silently. */
 static bool reads_quiet;
 
 #if defined(PLAYLIST_DEBUG_ACCESS_ERRORS)
@@ -654,14 +648,13 @@ static void pl_close_fd(int *fdptr)
 }
 
 /* Lines of the current playlist's file read ahead of their names, for Up
-   Next's window (playlist_read_ahead()): the seeks of the lines, ascending,
-   and of each the bytes there, as many as get_track_filename() reads at
-   most, and their count, AHEAD_NONE if they weren't read. In the caller's
-   room until playlist_read_ahead_end(), dropped as the file closes
-   (pl_close_playlist()). A read takes lines AHEAD_GAP apart at most, and
-   AHEAD_READ bytes at most, so that the playlist's lock isn't held long
-   for the audio thread's names; a line further from the others is a read
-   of its own, as get_track_filename() makes for one. */
+   Next's window (playlist_read_ahead()): the lines' seeks, ascending, with up
+   to get_track_filename()'s read of bytes each, and their count, AHEAD_NONE if
+   not read. In the caller's room until playlist_read_ahead_end(), dropped as
+   the file closes (pl_close_playlist()). A read takes lines at most AHEAD_GAP
+   apart and at most AHEAD_READ bytes, so the playlist's lock is not held long
+   against the audio thread's names; a line far from the others is read alone,
+   as get_track_filename() would. */
 #define AHEAD_LINE      (MAX_PATH + 1)
 #define AHEAD_GAP       4096
 #define AHEAD_READ      32768
@@ -784,23 +777,23 @@ static int rotate_index(const struct playlist_info* playlist, int index)
     return index;
 }
 
-/* the playlist whose lines are held unsynced, for one sync after them all:
-   the queue's move or keep (queue_follow_unlocked(), playlist_reorder()),
-   which a reset then finds whole or not at all */
+/* The playlist whose lines are held unsynced for one sync after them all: the
+   queue's move or keep (queue_follow_unlocked(), playlist_reorder()), which a
+   reset then finds whole or not at all. */
 static const struct playlist_info *sync_held;
 
 /* What is written is kept once synced: the iPod's FAT records a file's new
-   size only at fsync or close, and a reset (Menu+Select, a crash, a power
-   cut) loses the lines after the last sync */
+   size only at fsync or close, and a reset (Menu+Select, a crash, a power cut)
+   loses the lines after the last sync. */
 static void sync_control_unlocked(struct playlist_info* playlist)
 {
     if (playlist->control_fd >= 0 && playlist != sync_held)
         fsync(playlist->control_fd);
 }
 
-/* An order's line, a shuffle or unshuffle: synced at once in a list started;
-   one about to start is synced by start_playing(). Unsynced, a reset resumed
-   the list in its old order, the Shuffle setting already changed. */
+/* An order's line, shuffle or unshuffle, is synced at once in a started list;
+   one about to start is synced by start_playing(). Unsynced, a reset would
+   resume the list in its old order with the Shuffle setting already changed. */
 static void sync_order_unlocked(struct playlist_info* playlist)
 {
     if (playlist->started)
@@ -838,8 +831,8 @@ static int update_control_unlocked(struct playlist_info* playlist,
         break;
     case PLAYLIST_COMMAND_SHUFFLE:
         /* s1 "A": by albums; "R": by songs, each artist's spread out
-           (spread_artists()). A firmware without either reads it as by
-           songs, plain */
+           (spread_artists()). A firmware without either reads it as plain
+           by songs. */
         result = fdprintf(fd, s1 ? "S:%d:%d:%s\n" : "S:%d:%d\n", i1, i2, s1);
         break;
     case PLAYLIST_COMMAND_UNSHUFFLE:
@@ -1094,10 +1087,10 @@ static void display_playlist_count(int count, const unsigned char *fmt,
     static long talked_tick = 0;
     long id = P2ID(fmt);
 
-    /* every PLAYLIST_DISPLAY_COUNT songs of an insertion or a save: the UI
-       going on, for the hang catcher. A save reads no button at all (its
-       abort is off), and a whole library's 32,000 songs, each a name read
-       and a line written, can take longer than D2's limit. */
+    /* Every PLAYLIST_DISPLAY_COUNT songs of an insertion or save, tells the
+       hang catcher the UI goes on: a save reads no button (its abort is off),
+       and a large library, a name read and a line written per song, can exceed
+       D2's limit. */
     hang_ui_alive();
 
     if(id >= 0 && global_settings.talk_menu)
@@ -1159,9 +1152,9 @@ static int add_indices_to_playlist(struct playlist_info* playlist,
     /* how far it is, for the Shuffling screen of a load that shows it */
     const off_t size = resume_shuffling ? ffilesize(playlist->fd) : 0;
 
-    /* A BOM puts the file three bytes on from a buffer aligned for DMA, and all of it
-       would go without. As far on in the buffer it lines up, and the first read then
-       ends where a sector does, so the rest can start at the buffer's start. */
+    /* A BOM puts the file three bytes off a buffer aligned for DMA, and all of
+       it would read unaligned. Shifting as far in the buffer lines it up, and
+       the first read then ends on a sector, so the rest start at its start. */
     size_t shift = i & 15;
     if (shift >= buflen)
         shift = 0;
@@ -1502,11 +1495,11 @@ static int get_next_dir(char *dir, int direction)
     return result;
 }
 
-/* playlist_get_names_found()'s. No lock: threads of the CPU take turns only
-   where one yields, and neither counting nor reading them does */
+/* playlist_get_names_found()'s. No lock: the CPU's threads switch only where
+   one yields, and neither counting nor reading them does. */
 static struct playlist_names_found names_found;
 
-/* the line read ahead at seek in the playlist's file, or -1 */
+/* Returns the line read ahead at seek in the playlist's file, or -1. */
 static int ahead_find(const struct playlist_info *playlist, uint32_t seek)
 {
     if (playlist != &current_playlist)
@@ -1558,9 +1551,9 @@ size_t playlist_read_ahead(int first, int count, char *buf, size_t size)
     }
     const size_t rsize = MIN((size_t)AHEAD_READ, size - taken);
 
-    /* the window's lines of the file whose names aren't found otherwise:
-       none of the control file's, of an entry of this database or one
-       in the dircache, which get_track_filename() takes first */
+    /* The window's file lines whose names are not found otherwise: none of
+       the control file's, of an entry of this database or one in the dircache,
+       which get_track_filename() takes first. */
 #ifdef HAVE_DIRCACHE
     struct dircache_fileref *dcfrefs = playlist->dcfrefs_handle
         ? core_get_data_pinned(playlist->dcfrefs_handle) : NULL;
@@ -1660,8 +1653,7 @@ size_t playlist_read_ahead(int first, int count, char *buf, size_t size)
 
 int playlist_read_ahead_fit(size_t size)
 {
-    /* as playlist_read_ahead() lays its room out, with what aligning it
-       may take */
+    /* as playlist_read_ahead() lays its room out, with its alignment */
     const size_t song = sizeof(uint32_t) + sizeof(uint16_t) + AHEAD_LINE;
     const size_t fixed = sizeof(uint32_t) + 32 + AHEAD_READ;
     return size > fixed ? (int)MIN((size - fixed) / song, (size_t)0x7fff) : 0;
@@ -1733,7 +1725,7 @@ static int get_track_filename(struct playlist_info* playlist, int index,
             fd = pl_open_playlist(playlist);
         }
 
-        /* the line read ahead, the bytes a read would give */
+        /* the line read ahead: the bytes a read would give */
         const int ahead_at = control_file ? -1 : ahead_find(playlist, seek);
         if(-1 != fd)
         {
@@ -1898,10 +1890,10 @@ static int remove_all_tracks_unlocked(struct playlist_info *playlist)
     return 0;
 }
 
-/* The queue: the songs queued right after the one playing, where they
-   always are (queue_follow_unlocked()). In the list's order from first_index,
-   the place after its last song, or after the one playing without one:
-   amount at the list's end. */
+/* Returns the place after the queue, the songs queued right after the playing
+   one (queue_follow_unlocked()), in the list's order from first_index: after
+   its last song, or after the playing one without one; amount at the list's
+   end. */
 static int queue_end_rotated(const struct playlist_info *playlist)
 {
     int r = rotate_index(playlist, playlist->index) + 1;
@@ -2033,7 +2025,7 @@ static int add_track_to_playlist_unlocked(struct playlist_info* playlist,
 
             /* Tracks may have gone since last_shuffled_start was set, as a
                queued one removed when it finished playing: past the end, the
-               divisor below is 0 or less */
+               divisor below would be 0 or less. */
             if (playlist->last_shuffled_start > playlist_end)
                 playlist->last_shuffled_start = playlist_end;
 
@@ -2190,16 +2182,15 @@ static int remove_track_unlocked(struct playlist_info* playlist,
     return result;
 }
 
-/* the playlist's position of a place in its order from first_index */
+/* Returns the playlist position of a place in its order from first_index. */
 static int unrotate_index(const struct playlist_info *playlist, int rotated)
 {
     return (rotated + playlist->first_index) % playlist->amount;
 }
 
-/* A queued song's path by its entry's value, for playlist_reorder()'s
-   entries kept past the index's end: read from its line of the control
-   file, as they have no dircache reference (get_track_filename() takes the
-   index's own entries) */
+/* Writes a queued song's path by its entry's value, for playlist_reorder()'s
+   entries kept past the index's end: read from its control file line, as they
+   have no dircache reference (get_track_filename() takes the index's own). */
 static int queued_track_filename(struct playlist_info *playlist,
                                  unsigned long entry, char *buf, int buf_length)
 {
@@ -2217,8 +2208,8 @@ static int queued_track_filename(struct playlist_info *playlist,
                              playlist->dirlen) < 0 ? -1 : 0;
 }
 
-/* What the queue did that playback's tracks buffered don't know of
-   (playlist_queue_changes()) */
+/* What the queue did that playback's buffered tracks do not know of
+   (playlist_queue_changes()). */
 static int queue_changes;
 
 int playlist_queue_changes(void)
@@ -2233,20 +2224,20 @@ void playlist_queue_buffer_cleared(void)
     queue_changes = 0;
 }
 
-/* The queue goes with the song playing, as iOS's and Spotify's: it is
-   always the run of queued songs right after it. Called once the index has
-   moved from old by Previous or a song chosen to play:
-   - the queue was the queued songs after old; with Previous, old too if it's
-     queued, which hasn't left as it does when it's played past;
+/* The queue follows the playing song: it is always the run of queued songs
+   right after it. Called once the index has moved from old by Previous or a
+   song chosen to play:
+   - the queue was the queued songs after old; with Previous, old too if
+     queued, as it has not left as a played-past song does;
    - chosen in the queue, the songs above it in it leave, as if skipped;
    - chosen anywhere else, or Previous, the queue moves to right after the
-     song playing now, in its order, if the index has a free slot for a copy
-     of each song (else it stays where it is), and if every song's path can
-     be read (else too, unsaid: this runs on the audio thread at Previous);
+     playing song, in order, if the index has a free slot for a copy of each
+     song and every song's path can be read (else it stays, silently: this runs
+     on the audio thread at Previous);
    - a queued old song chosen away from has played, and leaves.
-   A song moved is a copy after the one playing, a Q: line, and its old
-   entry gone, a D: line. They are synced once, after all of them: a reset
-   before that finds the list as it was. */
+   A moved song is a copy after the playing one, a Q: line, and its old entry
+   goes, a D: line. They are synced once, after all of them: a reset before
+   that finds the list as it was. */
 static void queue_follow_unlocked(struct playlist_info *playlist, int old,
                                   bool chosen)
 {
@@ -2269,8 +2260,8 @@ static void queue_follow_unlocked(struct playlist_info *playlist, int old,
     sync_held = playlist;
     if (now_r >= start && now_r < start + count)
     {
-        /* the songs above the one chosen, then the old one, from the
-           furthest: each leaves the places before it as they were */
+        /* the songs above the chosen one, then the old one, from the
+           furthest: each leaves the places before it unchanged */
         for (int r = now_r - 1; r >= start; r--)
             remove_track_unlocked(playlist, unrotate_index(playlist, r), true);
         if (drop_old)
@@ -2280,9 +2271,9 @@ static void queue_follow_unlocked(struct playlist_info *playlist, int old,
     else if (count > 0 && now_r + 1 != start
              && playlist->max_playlist_size - playlist->amount >= count)
     {
-        /* a copy of each after the one playing, in order; the queue's own
-           songs then leave from where they are, past the copies if they
-           came before them */
+        /* a copy of each after the playing one, in order; the queue's own
+           songs then leave from where they are, past the copies if they came
+           before them */
         const bool before = now_r < start;
         int made = 0;
         reads_quiet = true;
@@ -2331,7 +2322,7 @@ static void queue_follow_unlocked(struct playlist_info *playlist, int old,
     if (changed)
     {
         sync_control_unlocked(playlist);
-        /* a song chosen starts playback afresh, Previous doesn't */
+        /* a chosen song restarts playback, Previous does not */
         if (!chosen)
             queue_changes |= PLAYLIST_QUEUE_LEFT | PLAYLIST_QUEUE_MOVED;
     }
@@ -2365,25 +2356,24 @@ static int sort_playlist_unlocked(struct playlist_info* playlist,
                                   bool start_current, bool write);
 
 /* Each artist's songs spread out over a shuffle (spread_artists()), in the
-   albums' room as randomise_albums_unlocked() */
+   albums' room, as randomise_albums_unlocked(). */
 static bool spread_possible(const struct playlist_info *playlist);
 static uint64_t *spread_begin(struct playlist_info *playlist);
 static void spread_end(struct playlist_info *playlist, uint64_t *keys,
                        unsigned int seed);
-/* the current playlist's last shuffle by songs was spread ("R") */
+/* The current playlist's last shuffle by songs was spread ("R"). */
 static bool current_spread;
-/* a mix's round from the spread's order: where it begins, returned, its
-   artists parted. A shuffle that keeps the song playing (start_current)
-   begins it at that song, mix_song, whose place then becomes the first
-   index; a mix made from a song heard already (playlist_mix_order()), right
-   after it */
+/* Returns where a mix's round from the spread's order begins, its artists
+   parted. A shuffle keeping the playing song (start_current) begins it at that
+   song, mix_song, whose place becomes the first index; a mix made from a song
+   heard already (playlist_mix_order()), right after it. */
 static int mix_order(const unsigned long *indices, int amount, int first,
                      uint64_t *keys);
 static bool mix_at_song, mix_after_song;
 static unsigned long mix_song;
 
-/* The shuffle's own pass, by rand() from its seed, keys, if any, going with
-   their songs */
+/* The shuffle's own pass by rand() from its seed, keys, if any, moving with
+   their songs. */
 static void shuffle_keyed(unsigned long *indices, uint64_t *keys, int amount)
 {
     for (int count = amount - 1; count >= 0; count--)
@@ -2404,9 +2394,9 @@ static void shuffle_keyed(unsigned long *indices, uint64_t *keys, int amount)
 /*
  * randomly rearrange the array of indices for the playlist.  If start_current
  * is true then update the index to the new index of the current playing track.
- * With spread (every shuffle by songs but one an older control file or
- * bookmark replays), each artist's songs are then spread out, where the room
- * and the database in memory allow: "R" on the order's line.
+ * With spread, each artist's songs are then spread out where the room and the
+ * database in RAM allow, marked "R" on the order's line; a shuffle replayed
+ * from an older control file or bookmark has none.
  */
 static int randomise_playlist_unlocked(struct playlist_info* playlist,
                                        unsigned int seed, bool start_current,
@@ -2417,13 +2407,13 @@ static int randomise_playlist_unlocked(struct playlist_info* playlist,
     unsigned long current = playlist->indices[playlist->index];
     int need_reseed = 0;
 
-    /* from the list's own order, as Resume shuffles it: a shuffled one
-       shuffled again gave another order than its control file's */
+    /* From the list's own order, as Resume shuffles it: shuffling a shuffled
+       one again would give another order than its control file's. */
     if (playlist->shuffled != SHUFFLE_OFF)
         sort_playlist_unlocked(playlist, false, false);
 
-    /* the artists' keys read before the seed is set: reading them yields,
-       and another thread's rand() then would change the order it gives */
+    /* The artists' keys are read before the seed is set: reading yields, and
+       another thread's rand() then would change the order. */
     spread = spread && spread_possible(playlist);
     if (playlist == &current_playlist)
         current_spread = spread;
@@ -2556,9 +2546,9 @@ static int sort_playlist_unlocked(struct playlist_info* playlist,
     return 0;
 }
 
-/* An album shuffle's room, and a shuffle by songs' for its artists
-   (spread_begin()): 8 bytes a track for its key, then the paths' buffers and
-   a window on the playlist's file. On the iPod the current playlist's
+/* An album shuffle's room, and a song shuffle's for its artists
+   (spread_begin()): 8 bytes per track for its key, then the paths' buffers and
+   a window on the playlist's file. On the iPod this is the current playlist's
    dircache references, reset after: music may be playing, so nothing is
    allocated. */
 #ifdef HAVE_DIRCACHE
@@ -2578,23 +2568,23 @@ static int albums_room(const struct playlist_info *playlist)
 #endif
 }
 
-/* the fewest slots a room is made with, the memory short */
+/* The fewest slots a room is made with when memory is short. */
 #define PLAYLIST_LEAST 256
 
-/* the room's handle while it's lent (playlist_room_lend()) */
+/* The room's handle while it is lent (playlist_room_lend()). */
 static int room_lent;
 
-/* the references' room for slots, 0 if its memory isn't there: the tracks
-   are then found by their paths, and nothing shuffles by albums */
+/* Returns the references' room for slots, 0 without its memory: tracks are
+   then found by their paths, and nothing shuffles by albums. */
 static int refs_alloc(int slots)
 {
     const int handle = core_alloc(slots * ALBUMS_ROOM_ENTRY);
     return handle > 0 ? handle : 0;
 }
 
-/* a part of a playlist's file, the control file or a list's index, read once
-   for the tracks whose lines or words are in it: sorted, they come in their
-   file's order */
+/* A part of a playlist's file, the control file or a list's index, read once
+   for the tracks whose lines or words are in it: sorted, they come in file
+   order. */
 struct lines_window
 {
     char *buf;
@@ -2605,8 +2595,8 @@ struct lines_window
     bool to_end; /* the file ends in it */
 };
 
-/* The file's bytes from seek, *at, max of them or fewer at its end: how
-   many, or < 0 */
+/* Reads up to max of the file's bytes from seek into *at, fewer at its end;
+   returns how many, or < 0. */
 static ssize_t window_at(struct lines_window *w, int fd, off_t seek,
                          size_t max, const char **at)
 {
@@ -2628,8 +2618,8 @@ static ssize_t window_at(struct lines_window *w, int fd, off_t seek,
     return MIN((size_t)(w->start + w->len - seek), max);
 }
 
-/* The line of the track at seek, up to max bytes of it, into line: its
-   length, or < 0 */
+/* Reads up to max bytes of the track's line at seek into line; returns its
+   length, or < 0. */
 static ssize_t window_line(struct lines_window *w, int fd, off_t seek,
                            char *line, size_t max)
 {
@@ -2644,24 +2634,24 @@ static ssize_t window_line(struct lines_window *w, int fd, off_t seek,
     return len;
 }
 
-/* The keys Updating Library made, for the tracks of a list's playlist: the
-   database's entries' (tagtree_album_keys_read()), and the list's index
+/* The keys Updating Library made for a list playlist's tracks: the database
+   entries' (tagtree_album_keys_read()) and the list's index
    (tagtree_list_index_open()), which has each song's place in the playlist's
-   file and its entry. Read, a key is the one made of the track's path. */
+   file and its entry. A key read is the one made from the track's path. */
 struct prepared_keys
 {
     int fd;                         /* the index, -1 without the keys */
     int count, next;                /* its songs; the first the place may be of */
-    off_t places;                   /* where they are in it, the entries after */
+    off_t places;                   /* the places' offset; the entries follow */
     struct lines_window place, entry;
-    const struct album_key *keys;   /* NULL: made of the entries in memory */
+    const struct album_key *keys;   /* NULL: made from the entries in RAM */
     int entries;
 };
 #define PREPARED_WINDOW 4096
 
-/* The list's index alone, without the keys, out of the room at *buf, which
-   it leaves the rest of: at least floor, less what aligning the windows
-   takes (under 32 bytes), which the callers' floors allow for */
+/* Opens the list's index alone, without the keys, from the room at *buf,
+   leaving it the rest: at least floor, less what aligning the windows takes
+   (under 32 bytes), which the callers' floors allow for. */
 static void list_entries_open(struct prepared_keys *k, const char *file,
                               char **buf, size_t *size, size_t floor)
 {
@@ -2672,7 +2662,7 @@ static void list_entries_open(struct prepared_keys *k, const char *file,
     k->entries = 0;
     if (left < 2 * PREPARED_WINDOW + floor)
         return;
-    /* on the disk's own boundary, as the lines' window, and the keys' */
+    /* on the disk's boundary, as the lines' window, and the keys' */
     ALIGN_BUFFER(at, left, sizeof(uint64_t));
     STORAGE_ALIGN_BUFFER(at, left);
     const int fd = tagtree_list_index_open(file, &k->count);
@@ -2693,7 +2683,7 @@ static void list_entries_open(struct prepared_keys *k, const char *file,
     *size = left - 2 * PREPARED_WINDOW;
 }
 
-/* Out of the room at *buf, which it leaves the rest of, at least floor */
+/* Opens them from the room at *buf, leaving it the rest, at least floor. */
 static void prepared_keys_open(struct prepared_keys *k, const char *file,
                                char **buf, size_t *size, size_t floor)
 {
@@ -2711,9 +2701,9 @@ static void prepared_keys_open(struct prepared_keys *k, const char *file,
         *buf = (char *)(keys + k->entries);
         return;
     }
-    /* the file not there, or larger than the room left beside a large
-       playlist's keys: each entry's key made of it in memory, where that is
-       its file's */
+    /* The file is missing or larger than the room left beside a large
+       playlist's keys: each entry's key is made in RAM, where that is its
+       file's. */
     uint32_t inputs;
     k->entries = tagcache_album_keys_inputs(&inputs) ? tagcache_entry_count()
                                                      : 0;
@@ -2727,8 +2717,8 @@ static void prepared_keys_open(struct prepared_keys *k, const char *file,
     k->fd = -1;
 }
 
-/* the database's entry of the track at seek in the playlist's file, as the
-   list's index has it, or -1 */
+/* Returns the database entry of the track at seek in the playlist's file, as
+   the list's index has it, or -1. */
 static int32_t prepared_entry(struct prepared_keys *k, uint32_t seek)
 {
     const char *at;
@@ -2749,7 +2739,7 @@ static int32_t prepared_entry(struct prepared_keys *k, uint32_t seek)
                   k->places + ((off_t)k->count + k->next) * sizeof(id),
                   sizeof(id), &at) != sizeof(id))
     {
-        /* not read: the tracks after it aren't looked for */
+        /* not read: the tracks after it are not looked for */
         k->count = 0;
         return -1;
     }
@@ -2758,7 +2748,7 @@ static int32_t prepared_entry(struct prepared_keys *k, uint32_t seek)
     return id;
 }
 
-/* the key of the track at seek in the playlist's file: false without one */
+/* Reads the key of the track at seek in the playlist's file; false if none. */
 static bool prepared_key(struct prepared_keys *k, uint32_t seek,
                          uint32_t *album, unsigned int *order)
 {
@@ -2777,8 +2767,8 @@ static bool prepared_key(struct prepared_keys *k, uint32_t seek,
     return true;
 }
 
-/* The path of a track (its indices[] value), its line read through w into
-   line, temp for a conversion: its length, or <= 0 */
+/* Reads a track's path (its indices[] value) through w into line, temp for a
+   conversion; returns its length, or <= 0. */
 static ssize_t track_path(struct playlist_info *playlist, unsigned long index,
                           struct lines_window *w, char *line, char *temp,
                           char *path)
@@ -2813,9 +2803,9 @@ static int compare_album_keys(const void *a, const void *b)
     return (x > y) - (x < y);
 }
 
-/* A key of a playlist of more tracks than 16 bits number: its rank, order
-   and place in 16-bit words, the most significant first, so that they
-   compare as the 64-bit keys do and the place has 32 bits */
+/* A key for a playlist of more tracks than 16 bits count: its rank, order and
+   place in 16-bit words, most significant first, so they compare as the 64-bit
+   keys do and the place has 32 bits. */
 #define WIDE_KEY_WORDS 5
 #define WIDE_KEY_SIZE  (WIDE_KEY_WORDS * sizeof(uint16_t))
 _Static_assert(ALBUMS_ROOM_ENTRY > WIDE_KEY_SIZE,
@@ -2842,7 +2832,7 @@ static int compare_wide_keys(const void *a, const void *b)
     return 0;
 }
 
-/* the rank and place of the key at i, either kind */
+/* Returns the rank and place of the key at i, of either kind. */
 static int album_key_at(const void *keys, bool wide, int i, uint32_t *rank)
 {
     if (!wide)
@@ -2860,8 +2850,8 @@ static int album_key_at(const void *keys, bool wide, int i, uint32_t *rank)
 /*
  * The playlist by albums: each album's tracks together, by disc and track,
  * the albums in the order the seed and their names give. A track without an
- * album, or outside the database, is of its folder's. With start_current the
- * track playing stays, its album the first.
+ * album, or outside the database, counts as its folder's. With start_current
+ * the playing track stays, its album first.
  */
 static int randomise_albums_unlocked(struct playlist_info* playlist,
                                      unsigned int seed, bool start_current,
@@ -2872,11 +2862,11 @@ static int randomise_albums_unlocked(struct playlist_info* playlist,
     const size_t paths = 3 * (MAX_PATH + 1);
     const size_t room = playlist->max_playlist_size * ALBUMS_ROOM_ENTRY;
     /* a track's place is 16 bits of a 64-bit key, else 32 of a wide one,
-       which fits the room of a full playlist too */
+       which fits a full playlist's room too */
     const bool wide = amount > 0xffff;
     const size_t keys_size = amount * (wide ? WIDE_KEY_SIZE : sizeof(uint64_t))
                              + paths;
-    /* the window, two sectors once it is aligned */
+    /* the window, two sectors once aligned */
     if (handle <= 0 || room < keys_size + 2 * 512 + 32)
         return randomise_playlist_unlocked(playlist, seed, start_current, write,
                                            true);
@@ -2900,11 +2890,11 @@ static int randomise_albums_unlocked(struct playlist_info* playlist,
         .buf = (char *)keys + keys_size, .size = room - keys_size, .fd = -1,
     };
     struct prepared_keys prepared = { .fd = -1 };
-    /* where reading them is less than making the tracks' */
+    /* where reading them is cheaper than making the tracks' */
     if (amount >= tagcache_entry_count() / 16)
         prepared_keys_open(&prepared, playlist->filename, &w.buf, &w.size,
                            2 * 512 + 32);
-    /* on the disk's own boundary, or the iPod reads into it without DMA */
+    /* on the disk's boundary, or the iPod reads into it without DMA */
     STORAGE_ALIGN_BUFFER(w.buf, w.size);
     w.size = MIN(w.size & ~511u, 16u * 1024);
     const off_t control_at = playlist->control_fd >= 0
@@ -2918,7 +2908,7 @@ static int randomise_albums_unlocked(struct playlist_info* playlist,
         unsigned int order = 0;
         if (index == current)
             current_at = p;
-        /* as made below, of its path */
+        /* as made below, from its path */
         const bool made = !control && prepared.fd >= 0
                           && prepared_key(&prepared, index & PLAYLIST_SEEK_MASK,
                                           &album, &order);
@@ -2939,7 +2929,7 @@ static int randomise_albums_unlocked(struct playlist_info* playlist,
         if ((p & 63) == 63)
         {
             yield();
-            /* the keys read, four fifths of the order's part of its bar */
+            /* the keys read: four fifths of the order's part of its bar */
             resume_screen_at(p + 1, amount + amount / 4);
         }
     }
@@ -2952,8 +2942,8 @@ static int randomise_albums_unlocked(struct playlist_info* playlist,
         qsort(keys, amount, WIDE_KEY_SIZE, compare_wide_keys);
     else
         qsort(keys, amount, sizeof(*keys), compare_album_keys);
-    /* each track in the keys' own room, at no later byte than its key, read
-       before */
+    /* each track in the keys' own room, at no later byte than its key,
+       read before */
     unsigned long *sorted = (unsigned long *)keys;
     int first = 0;
     uint32_t rank;
@@ -3001,25 +2991,25 @@ static int randomise_albums_unlocked(struct playlist_info* playlist,
 
 /*
  * A shuffle by songs with each artist's songs spread out. A song's key is
- * its artist's (tagcache_artist_key()), or one of its own without one: read
- * before the seed is set, into the albums' room, and moved with the songs by
- * the shuffle. Then, of the seed and the keys alone, without rand():
- * - each artist's songs, in their shuffled order, at even steps round a
- *   circle from a point the key and the seed give, each a little off its
- *   step: in the circle's order, the artists' songs alternate;
- * - an artist with half the songs or more: the others at even places, two
- *   or more apart and centred, that artist's songs in the rest, as few of
- *   them together as can be (none, with at most one more than the others);
+ * its artist's (tagcache_artist_key()), or its own without one: read before
+ * the seed is set, into the albums' room, and moved with the songs by the
+ * shuffle. Then, from the seed and the keys alone, without rand():
+ * - each artist's songs, in shuffled order, at even steps round a circle from
+ *   a point the key and the seed give, each a little off its step: in the
+ *   circle's order, the artists' songs alternate;
+ * - an artist with half the songs or more: the others at even places, two or
+ *   more apart and centred, that artist's songs in the rest, as few together
+ *   as possible (none, with at most one more than the others);
  * - two songs of an artist still together: the second swapped with the first
  *   song a few places on that leaves fewer such pairs.
  * So the same seed, songs and names give the same order, as Resume needs.
  */
-#define SPREAD_NONE     (1u << 31)  /* a key's, of a song without an artist */
-#define SPREAD_ARTIST   0x9e3779b9u /* the pass's numbers besides the seed */
+#define SPREAD_NONE     (1u << 31)  /* a key's, for a song without an artist */
+#define SPREAD_ARTIST   0x9e3779b9u /* the pass's constant besides the seed */
 #define SPREAD_JITTER   0x7f4a7c15u
 #define SPREAD_WINDOW   16          /* places a swap looks on */
-/* a key's low half, through the pass: an artist's number, and the song's
-   place in the shuffle */
+/* A key's low half during the pass: an artist's number and the song's place
+   in the shuffle. */
 #define SPREAD_GROUP(e) ((uint32_t)(e) >> 16)
 #define SPREAD_PLACE(e) ((uint32_t)(e) & 0xffff)
 
@@ -3028,12 +3018,12 @@ static size_t spread_keys_size(int amount)
     return amount * sizeof(uint64_t) + 3 * (MAX_PATH + 1);
 }
 
-/* of amount songs, in a room as the playlist's */
+/* True if amount songs fit a room like the playlist's. */
 static bool spread_fits(const struct playlist_info *playlist, int amount)
 {
     const size_t room = playlist->max_playlist_size * ALBUMS_ROOM_ENTRY;
-    /* a song's place is 16 bits of its key; the window, two sectors once it
-       is aligned, as the albums' */
+    /* a song's place is 16 bits of its key; the window two sectors once
+       aligned, as the albums' */
     return amount >= 3 && amount <= 0xffff && tagcache_finds_entries()
            && room >= spread_keys_size(amount) + 2 * 512 + 32;
 }
@@ -3044,7 +3034,7 @@ static bool spread_possible(const struct playlist_info *playlist)
            && spread_fits(playlist, playlist->amount);
 }
 
-/* The songs' keys, read: the room is pinned until spread_end() */
+/* Returns the songs' keys, read; the room stays pinned until spread_end(). */
 static uint64_t *spread_begin(struct playlist_info *playlist)
 {
     const int amount = playlist->amount;
@@ -3065,7 +3055,7 @@ static uint64_t *spread_begin(struct playlist_info *playlist)
     if (amount >= tagcache_entry_count() / 16)
         list_entries_open(&listed, playlist->filename, &w.buf, &w.size,
                           2 * 512 + 32);
-    /* on the disk's own boundary, or the iPod reads into it without DMA */
+    /* on the disk's boundary, or the iPod reads into it without DMA */
     STORAGE_ALIGN_BUFFER(w.buf, w.size);
     w.size = MIN(w.size & ~511u, 16u * 1024);
     const off_t control_at = playlist->control_fd >= 0
@@ -3096,15 +3086,15 @@ static uint64_t *spread_begin(struct playlist_info *playlist)
     return keys;
 }
 
-/* where the songs of the artist at i end */
+/* Returns where the songs of the artist at i end. */
 static int spread_group_end(const uint64_t *keys, int i, int amount)
 {
-    const uint64_t group = keys[i] >> 31; /* the key, and whether it's one */
+    const uint64_t group = keys[i] >> 31; /* the key, and whether it is one */
     while (++i < amount && keys[i] >> 31 == group);
     return i;
 }
 
-/* the pairs of an artist's songs together among those i and j are in */
+/* Counts the pairs of an artist's songs together among those i and j are in. */
 static int spread_pairs(const uint64_t *keys, int amount, int i, int j)
 {
     const int starts[] = { i - 1, i, j - 1 > i ? j - 1 : -1, j };
@@ -3118,7 +3108,7 @@ static int spread_pairs(const uint64_t *keys, int amount, int i, int j)
 
 /* The even places of the other songs among amount, others of them: the
    x-th's is (x * amount + amount / 2) / others, stepped from x = 0 with
-   x * amount + amount / 2 == at * others + rem, rem < others */
+   x * amount + amount / 2 == at * others + rem, rem < others. */
 struct spread_even {
     uint32_t at, rem;
     uint32_t step, step_rem; /* amount / others, amount % others */
@@ -3145,9 +3135,8 @@ static void spread_even_step(struct spread_even *e)
     }
 }
 
-/* The songs, as shuffled with their keys, in the order of the pass; a mix's
-   round from first, or as mix_order() chooses it, which returns its first
-   place, -1 if it didn't */
+/* Orders the songs, shuffled with their keys, by the pass; a mix's round from
+   first, or as mix_order() chooses it. Returns its first place, -1 if none. */
 static int spread_artists(unsigned long *indices, int amount, bool mix,
                           int first, uint64_t *keys, unsigned int seed)
 {
@@ -3155,8 +3144,8 @@ static int spread_artists(unsigned long *indices, int amount, bool mix,
     const uint32_t salt2 = mix32(salt ^ SPREAD_JITTER);
     int most = 0, big = 0, groups = 0;
 
-    /* each artist's songs together, in their shuffled order; a song without
-       one alone */
+    /* each artist's songs together, in shuffled order; a song without one
+       alone */
     for (int p = 0; p < amount; p++)
         keys[p] |= (keys[p] & SPREAD_NONE ? (uint64_t)p << 32 : 0) | p;
     qsort(keys, amount, sizeof(*keys), compare_album_keys);
@@ -3178,8 +3167,8 @@ static int spread_artists(unsigned long *indices, int amount, bool mix,
         end = spread_group_end(keys, i, amount);
         const int n = end - i;
         const uint32_t start = mix32((uint32_t)(keys[i] >> 32) ^ salt);
-        /* 2^32 / n in 32 bits, as the places wrap: 0 for a lone song,
-           whose k is 0, its span then a quarter of the circle */
+        /* 2^32 / n in 32 bits, as the places wrap: 0 for a lone song, whose
+           k is 0, its span then a quarter of the circle */
         const uint32_t step = 0xffffffffu / n + !(n & (n - 1));
         const uint32_t off = n > 1 ? step / 4 : 1u << 30;
         for (int k = 0; k < n; k++)
@@ -3194,10 +3183,10 @@ static int spread_artists(unsigned long *indices, int amount, bool mix,
 
     if (most >= 2 && 2 * most >= amount)
     {
-        /* the others at even places, centred, the artist's songs in the
-           rest, each in the circle's order: the fewest of its songs together
-           there can be. A start from the seed could leave an end without
-           them, a pair more, at times more than the plain shuffle had */
+        /* The others at even places, centred, the artist's songs in the rest,
+           each in circle order: the fewest of its songs together. A start from
+           the seed could leave an end without them, a pair more, at times more
+           than the plain shuffle had. */
         const uint32_t others = amount - most;
         struct spread_even other, next;
         spread_even_begin(&other, amount, others);
@@ -3315,10 +3304,10 @@ static int calculate_step_count(const struct playlist_info *playlist, int steps)
     return steps;
 }
 
-/* A Smart Mix's rounds: with Repeat Off or All as with Repeat Shuffle, its
-   end the round's, after which playlist_next() shuffles it again and goes
-   on. Repeat One repeats the song as on any list, a skip stepping as here
-   (skip_repeat_mode()) */
+/* A Smart Mix's rounds: with Repeat Off or All, as with Repeat Shuffle, its
+   end is the round's, after which playlist_next() shuffles it again and goes
+   on. Repeat One repeats the song as in any list, a skip stepping as here
+   (skip_repeat_mode()). */
 static int mix_repeat_mode(const struct playlist_info *playlist,
                            int repeat_mode)
 {
@@ -3341,7 +3330,7 @@ static int get_next_index(const struct playlist_info* playlist, int steps,
     if (playlist->amount <= 0)
         return -1;
 
-    /* the setting's, as a mix takes it; one asked for as it is, as
+    /* the setting's, as a mix takes it; one asked for as is, as
        playlist_check()'s Repeat All going round */
     if (repeat_mode == -1)
         repeat_mode = mix_repeat_mode(playlist, global_settings.repeat_mode);
@@ -3415,11 +3404,11 @@ static int get_next_index(const struct playlist_info* playlist, int steps,
     return next_index;
 }
 
-/* The repeat mode a manual change of track steps by, for get_next_index():
-   playlist_next() for one, playlist_check() and playlist_peek_skip() before
-   it. Repeat One's song changes, as Repeat All steps, or in a mix as its
-   rounds go (mix_repeat_mode()); -1 (the setting) in any other mode, an
-   explicit mode being only for this */
+/* Returns the repeat mode a manual track change steps by, for
+   get_next_index(): playlist_next()'s, and playlist_check()'s and
+   playlist_peek_skip()'s before it. Repeat One's song changes, as Repeat All
+   steps, or in a mix as its rounds go (mix_repeat_mode()); -1 (the setting) in
+   any other mode, an explicit mode being only for this. */
 static int skip_repeat_mode(const struct playlist_info *playlist)
 {
     if (global_settings.repeat_mode != REPEAT_ONE)
@@ -3427,9 +3416,9 @@ static int skip_repeat_mode(const struct playlist_info *playlist)
     return playlist->flags & PLAYLIST_FLAG_MIX ? REPEAT_SHUFFLE : REPEAT_ALL;
 }
 
-/* Back from a song to the entry at index: past songs queued, which are to
-   come, not played (Repeat All's wrap from the list's first song), or to
-   the same song if there's no other; the queue still next */
+/* Returns the entry back from a song at index: past queued songs, which are to
+   come, not played (Repeat All's wrap from the list's first song), or the same
+   song if there is no other; the queue stays next. */
 static int back_past_queue(const struct playlist_info *playlist, int index)
 {
     for (int k = 0; k < playlist->amount && index != playlist->index
@@ -3446,8 +3435,8 @@ static int back_past_queue(const struct playlist_info *playlist, int index)
 #define DC_SCAN_MAX 500 /* tracks */
 
 #ifdef NAMES_FROM_ENTRIES
-/* The track at i, of its file at seek, named by its entry at the same place
-   in entries[] as seek is in places[0..count), if it has one */
+/* Names the track at i, at seek in its file, by its entry at seek's place in
+   places[0..count), if it has one. */
 static void name_entry_of(struct dircache_fileref *dcfrefs, int i,
                           uint32_t seek, const uint32_t *places,
                           const int32_t *entries, int count, int commitid,
@@ -3474,11 +3463,11 @@ static void name_entry_of(struct dircache_fileref *dcfrefs, int i,
     }
 }
 
-/* Each of the playlist's tracks of its file at one of places[0..count),
-   which ascend, named by its entry at the same place in entries[], if it
-   has one (entry_ref_set()), with PLAYLIST_ENTRY_BARE if bare_ok and its
-   line has no volume. In the background, given up when a command comes,
-   as the scan is: false then. */
+/* Names each of the playlist's tracks at one of the ascending
+   places[0..count) by its entry at the same place in entries[], if any
+   (entry_ref_set()), with PLAYLIST_ENTRY_BARE if bare_ok and its line lacks the
+   volume. In the background, given up when a command comes, as the scan is:
+   false then. */
 static bool name_entries_from(struct playlist_info *playlist,
                               struct dircache_fileref *dcfrefs,
                               const uint32_t *places, const int32_t *entries,
@@ -3504,11 +3493,10 @@ static bool name_entries_from(struct playlist_info *playlist,
     return true;
 }
 
-/* Whether the tracks of the playlist's file are in its order, as it was
-   loaded and not shuffled: then each part of a list's index, its places
-   ascending past the part before's, names the tracks from where the part
-   before's ended (name_part_on()). Not if a command comes, which the
-   naming gives way to. */
+/* True if the tracks of the playlist's file are in file order, as loaded and
+   not shuffled: then each part of a list's index, its places ascending past
+   the previous part's, names the tracks from where that part ended
+   (name_part_on()). False if a command comes, which the naming gives way to. */
 static bool file_order_kept(const struct playlist_info *playlist)
 {
     uint32_t before = 0;
@@ -3531,9 +3519,9 @@ static bool file_order_kept(const struct playlist_info *playlist)
     return true;
 }
 
-/* name_entries_from() in the background for a part whose places ascend
-   past the last one before, *at the first track not before the part: the
-   tracks from there on whose seeks are within it, *at past them after */
+/* name_entries_from() in the background for a part whose places ascend past
+   the last one before, *at the first track not before the part: the tracks from
+   there whose seeks are within it, *at past them after. */
 static bool name_part_on(struct playlist_info *playlist,
                          struct dircache_fileref *dcfrefs,
                          const uint32_t *places, const int32_t *entries,
@@ -3563,7 +3551,7 @@ static bool name_part_on(struct playlist_info *playlist,
     return true;
 }
 
-/* places[0..count) ascend, from past the part before's last, after */
+/* True if places[0..count) ascend, from past the previous part's last. */
 static bool places_ascend(const uint32_t *places, int count, bool *any,
                           uint32_t *last)
 {
@@ -3577,22 +3565,22 @@ static bool places_ascend(const uint32_t *places, int count, bool *any,
     return true;
 }
 
-/* At least this many of a list's index at a time, or none */
+/* At least this many of a list's index at a time, or none. */
 #define NAMES_PART_MIN 64
 
-/* A list's playlist, as Music plays its lists and mixes from: each track
-   named by its entry in the database, as the list's index has them
-   (tagtree_list_index_open()). An Up Next of a list over DC_SCAN_MAX songs
-   read each name of a reload from the playlist's file. The index is read a
-   part at a time into the room after the tracks' references, the spread's
-   and the shuffle's, made the references' again after: nothing allocated.
-   False if it's to be done again later: a command came first, or the
-   database's header isn't read yet, as at a resume during the boot. */
+/* Names each track of a list's playlist, as Music plays its lists and mixes
+   from, by its database entry from the list's index
+   (tagtree_list_index_open()), so Up Next of a list over DC_SCAN_MAX songs need
+   not read each name from the playlist's file at a reload. The index is read a
+   part at a time into the room after the tracks' references, the spread's and
+   the shuffle's, which become the references' again after: nothing allocated.
+   False if it must be done again later: a command came first, or the
+   database's header is not read yet, as at a resume during boot. */
 static bool name_list_entries(struct playlist_info *playlist)
 {
     if (!tagcache_is_fully_initialized())
         return false;
-    /* the index of this database, to the end: a commit after its look */
+    /* the index of this database, to the end: a commit after its check */
     const int commitid = tagcache_get_commitid();
     int count;
     const int fd = tagtree_list_index_open(playlist->filename, &count);
@@ -3606,8 +3594,8 @@ static bool name_list_entries(struct playlist_info *playlist)
                      * sizeof(*dcfrefs) / (2 * sizeof(uint32_t));
     int32_t *entries = (int32_t *)(part + room);
     bool done = true;
-    /* in the file's order, a pass over the tracks for all the parts rather
-       than one for each: while each part's places ascend past the last */
+    /* In file order, one pass over the tracks for all the parts rather than
+       one per part, while each part's places ascend past the last. */
     bool in_order = room >= NAMES_PART_MIN && count > room
                     && file_order_kept(playlist);
     bool any = false;
@@ -3629,7 +3617,7 @@ static bool name_list_entries(struct playlist_info *playlist)
             done = false;
             break;
         }
-        /* not of another database since, which no longer is that index's */
+        /* not of another database since, which that index no longer matches */
         if (tagcache_get_commitid() != commitid)
             break;
         in_order = in_order && places_ascend(part, n, &any, &last);
@@ -3650,8 +3638,8 @@ static bool name_list_entries(struct playlist_info *playlist)
 }
 #endif
 
-/* The background scan's wait after the last change that wants one: 5s, or
-   a second before the disk spins down if that comes sooner */
+/* Returns the background scan's wait after the last change that wants one:
+   5 s, or a second before the disk spins down if that comes sooner. */
 static long dc_scan_delay(void)
 {
     long delay = 5 * HZ;
@@ -3701,21 +3689,20 @@ static void dc_thread_playlist(void)
             case SYS_TIMEOUT:
             {
 #ifdef NAMES_FROM_ENTRIES
-                /* a list's tracks named by their entries first, once it's
-                   made, loaded or shuffled; the dircache not needed */
+                /* a list's tracks are named by their entries first, once it is
+                   made, loaded or shuffled; no dircache needed */
                 if (playlist->dcfrefs_handle && playlist->amount > 0
                     && !entries_named)
                 {
                     if (!name_list_entries(playlist))
-                        break; /* a command first, or later, again */
+                        break; /* a command came first, or later: again */
                     entries_named = true;
                 }
 #endif
-                /* Nothing to do if there are no dcfrefs or tracks. Nor for a
-                   long playlist: a track's name is read from the file when
-                   it comes up, which is quick, while the scan reads every
-                   name and holds the file system for seconds, which slowed
-                   loading tracks on the iPod. */
+                /* Nothing to do without dcfrefs or tracks. Nor for a long
+                   playlist: a track's name is read from the file when it comes
+                   up, which is quick, while the scan reads every name and holds
+                   the file system for seconds, slowing track loads. */
                 if (!playlist->dcfrefs_handle || playlist->amount <= 0
                     || playlist->amount > DC_SCAN_MAX)
                 {
@@ -3745,8 +3732,8 @@ static void dc_thread_playlist(void)
                 for (index = 0; index < playlist->amount; index++)
                 {
                     /* Process only pointers that are superficially stale,
-                       and tracks their entry doesn't name now: of another
-                       database, or with the database's paths not in memory */
+                       and tracks their entry does not name now: of another
+                       database, or with its paths not in RAM */
                     if (dircache_search(DCS_FILEREF, &dcfrefs[index], NULL) > 0)
                         continue;
 #ifdef NAMES_FROM_ENTRIES
@@ -3791,15 +3778,13 @@ static void dc_thread_playlist(void)
 
             case SYS_USB_CONNECTED:
                 usb_acknowledge(SYS_USB_CONNECTED_ACK, ev.data);
-                /* Until the disconnect, with the disk the computer's: no
-                   scan, but the list's stops and starts counted still, as
-                   above. usb_wait_for_disconnect() let them go uncounted,
-                   and a change whose stop came before the connect and its
-                   start during it, as the boot's load of the list to resume
-                   given up at the connect, left the scan stopped until a
-                   reboot. A connect is acked as above, though none comes
-                   before the disconnect; the other broadcasts, which the
-                   loop above lets go, are let go here too. */
+                /* Until the disconnect, while the computer has the disk: no
+                   scan, but the list's stops and starts are still counted, as
+                   above; uncounted, a change stopped before the connect and
+                   started during it, as the boot's load of the list to resume
+                   given up at the connect, would leave the scan stopped until a
+                   reboot. A connect is acked as above, though none comes before
+                   the disconnect; the other broadcasts are let go here too. */
                 do
                 {
                     queue_wait(&playlist_queue, &ev);
@@ -3822,8 +3807,8 @@ static void dc_thread_playlist(void)
                     }
                 } while (ev.id != SYS_USB_DISCONNECTED);
                 /* the scan's wait after it as the counts ask, as at a start
-                   above: armed if a change still wants a scan and no change
-                   is under way */
+                   above: armed if a change still wants a scan and none is
+                   under way */
                 sleep_time = is_dirty && stop_count == 0 ? dc_scan_delay()
                                                          : TIMEOUT_BLOCK;
                 break;
@@ -3896,7 +3881,7 @@ void playlist_init(void)
     current_playlist.control_fd = -1;
     on_disk_playlist.control_fd = -1;
 #ifdef HAVE_TAGCACHE
-    /* the setting's; the library's once it's in memory
+    /* the setting's; the library's once it is in RAM
        (playlist_room_resize()) */
     int slots = tagcache_playlist_room(global_settings.max_files_in_playlist,
                                        sizeof(*playlist->indices)
@@ -3905,7 +3890,7 @@ void playlist_init(void)
     int slots = global_settings.max_files_in_playlist;
 #endif
 
-    /* smaller where the memory isn't there */
+    /* smaller where the memory is not there */
     while ((handle = core_alloc_ex(slots * sizeof(*playlist->indices),
                                    &ops)) <= 0)
     {
@@ -3954,13 +3939,12 @@ bool playlist_room_resize(int slots)
     if (room_lent || slots < playlist->amount || slots < PLAYLIST_LEAST)
         return false;
 #ifdef HAVE_DIRCACHE
-    /* the scan, which reads the references, stopped first */
+    /* the scan, which reads the references, is stopped first */
     queue_send(&playlist_queue, PLAYLIST_DC_SCAN_STOP, 0);
 #endif
     /* Taken outside the lock, as playlist_create() does: an allocation can
-       stop the music, which takes the lock. The references go first, made
-       again from the paths after; the indices are copied, as the tracks
-       stay. */
+       stop the music, which takes the lock. The references go first, remade
+       from the paths after; the indices are copied, as the tracks stay. */
     playlist_write_lock(playlist);
     const int refs = albums_room(playlist);
 #ifdef HAVE_DIRCACHE
@@ -3973,7 +3957,7 @@ bool playlist_room_resize(int slots)
         core_free(refs);
     int handle = core_alloc_ex(slots * sizeof(*playlist->indices), &ops);
     playlist_write_lock(playlist);
-    /* tracks added as the lock was let go, as by an accessory */
+    /* tracks added while the lock was released, as by an accessory */
     if (handle > 0 && playlist->amount > slots)
         handle = core_free(handle);
     if (handle > 0)
@@ -4000,13 +3984,13 @@ bool playlist_room_resize(int slots)
     return handle > 0;
 }
 
+/* The track to resume when USB came, kept while its name could be read:
+   after USB the control file is closed, and a track listed in it cannot be. */
+static char resume_path[MAX_PATH];
+
 /*
  * Clean playlist at shutdown
  */
-/* The track to resume as USB came, while its name could be read: after USB the
-   control file is shut, and a track put in a list from it can't be */
-static char resume_path[MAX_PATH];
-
 void playlist_shutdown(void)
 
 {
@@ -4014,10 +3998,10 @@ void playlist_shutdown(void)
     /*if (usb_detect() == USB_INSERTED)*/
     audio_stop();
     struct playlist_info* playlist = &current_playlist;
-    /* its name while it can be read, for playlist_resume_gone(); after USB
-       without a resume since, the control file is shut, and the name is the
-       one before. With no list loaded since the boot, the one the status
-       keeps: the track gone over USB is then seen without Resume Playback */
+    /* Its name while it can be read, for playlist_resume_gone(); after USB
+       without a resume since, the control file is closed and the name is the
+       one before. With no list loaded since boot, the one the status keeps, so
+       the track gone over USB is seen without Resume Playback. */
     char name[MAX_PATH];
     const char *kept;
     if (playlist->control_fd >= 0 && global_status.resume_index >= 0
@@ -4156,8 +4140,8 @@ int playlist_create(const char *dir, const char *file)
     return status;
 }
 
-/* As playlist_create() for a file whose tracks' places are already known, which
-   spares reading it: 13000 songs took over a second */
+/* As playlist_create(), for a file whose tracks' places are already known,
+   which spares reading it. */
 int playlist_create_indexed(const char *dir, const char *file,
                             const uint32_t *offsets, int count)
 {
@@ -4188,7 +4172,7 @@ int playlist_create_indexed(const char *dir, const char *file,
     return status;
 }
 
-/* The same with the places in an open file, for when no buffer can be spared */
+/* The same with the places in an open file, when no buffer can be spared. */
 int playlist_create_from_index(const char *dir, const char *file, int fd,
                                int count)
 {
@@ -4282,12 +4266,12 @@ void playlist_name_entries(const uint32_t *seeks, const int32_t *entries,
 }
 #endif
 
-/* The place in the current playlist of the track at seek in its file, if it
-   is that file of count tracks as it was loaded: none added or queued, none
-   moved or removed by hand, none skipped for failing to load, and in the
-   file's order. -1 if not. Then playing another of them needn't load the file
-   again, which writes the control file anew. Shuffled, it would be shuffled
-   again, and resume, which shuffles the file's order, would give another. */
+/* Returns the place in the current playlist of the track at seek in its file,
+   if it is that file of count tracks as loaded: none added, queued, moved or
+   removed by hand, none skipped for failing to load, and in file order; else
+   -1. Then playing another of them need not reload the file, which rewrites
+   the control file. A shuffled list would be shuffled again, and resume, which
+   shuffles the file's order, would give another. */
 int playlist_place_of(const char *dir, const char *file, int count,
                       unsigned long seek)
 {
@@ -4326,7 +4310,7 @@ int playlist_place_of(const char *dir, const char *file, int count,
 }
 
 /* Returns false if 'steps' is out of bounds, else true: for a manual skip,
-   which playlist_next() then takes stepping the same way */
+   which playlist_next() then takes stepping the same way. */
 bool playlist_check(int steps)
 {
     struct playlist_info* playlist = &current_playlist;
@@ -4440,9 +4424,9 @@ int playlist_directory_tracksearch(const char* dirname, bool recurse,
 
     for (i=0; i<num_files; i++)
     {
-        /* user abort; USB and the like wait for the screen after it
-           (action_userabort_busy()), as the songs go into a list or a file
-           held meanwhile */
+        /* user abort; USB and the like wait for the screen to finish
+           (action_userabort_busy()) while the songs go into a list or a held
+           file */
         if (action_userabort_busy())
         {
             result = -2;
@@ -4527,7 +4511,7 @@ int playlist_get_display_index(void)
     return (index+1);
 }
 
-/* the crc32 of a track's filename, as the resume point has it */
+/* Returns the crc32 of a track's filename, as the resume point has it. */
 static unsigned int filename_crc32(const char *filename)
 {
     const char *basename;
@@ -4555,17 +4539,14 @@ unsigned int playlist_get_filename_crc32(struct playlist_info *playlist,
     return filename_crc32(filename);
 }
 
-/* The track whose name's crc32 is crc nearest from start on, going round, as
-   a look from start a name at a time finds it: -1 for none. Its names are
-   read in their files' order, through a window, as the spread reads them
-   (spread_begin()): a read gives many lines, where a name read at its place
-   is a read of its own, 1-5 ms on the iPod (Up Next's, 2026-12-07). A song
-   an order read again after a sync had moved back a place had Now Playing
-   read nearly all the names of a 14,000-song Shuffle Songs list so, for
-   about 10 s, nothing drawn meanwhile. In the albums' room (on the iPod the
-   tracks' dircache references, reset after, as by a shuffle): nothing is
-   allocated. -2 without the room. The playlist's lock held, the dircache's
-   scan stopped. */
+/* Returns the track whose name's crc32 is crc nearest from start on, going
+   round, as a one-name-at-a-time search from start finds it; -1 for none, -2
+   without the room. Names are read in their files' order through a window, as
+   the spread reads them (spread_begin()): one read gives many lines, where a
+   name read at its place costs a read of its own. Uses the albums' room (on the
+   iPod the tracks' dircache references, reset after, as by a shuffle): nothing
+   is allocated. Call with the playlist's lock held and the dircache's scan
+   stopped. */
 static int find_name_crc_unlocked(struct playlist_info *playlist, int start,
                                   unsigned int crc)
 {
@@ -4587,13 +4568,13 @@ static int find_name_crc_unlocked(struct playlist_info *playlist, int start,
     struct lines_window w = {
         .buf = (char *)keys + keys_size, .size = room - keys_size, .fd = -1,
     };
-    /* on the disk's own boundary, or the iPod reads into it without DMA */
+    /* on the disk's boundary, or the iPod reads into it without DMA */
     STORAGE_ALIGN_BUFFER(w.buf, w.size);
     w.size = MIN(w.size & ~511u, 16u * 1024);
     const off_t control_at = playlist->control_fd >= 0
                              ? lseek(playlist->control_fd, 0, SEEK_CUR) : -1;
-    /* each track's line, the playlist's file's before the control file's,
-       and its place in the list: sorted, in the files' order */
+    /* each track's line, the playlist file's before the control file's, and
+       its place in the list: sorted, in the files' order */
     for (int p = 0; p < amount; p++)
     {
         const unsigned long index = playlist->indices[p];
@@ -4637,10 +4618,10 @@ static int find_name_crc_unlocked(struct playlist_info *playlist, int start,
     return found;
 }
 
-/* The resume point's crc32, for the track at index of the current playlist,
-   and its filename kept with it in the status: after a boot the playlist
-   isn't loaded until it's resumed, and the menus show that track's cover.
-   Both of one read of the name; neither if it can't be read. */
+/* Returns the resume point's crc32 for the track at index of the current
+   playlist, keeping its filename with it in the status: after a boot the
+   playlist is not loaded until resumed, and the menus show that track's cover.
+   Both come from one read of the name; neither if it cannot be read. */
 static unsigned int resume_point_crc32(int index)
 {
     char filename[MAX_PATH];
@@ -4719,9 +4700,9 @@ bool playlist_resume_gone(void)
     return true;
 }
 
-/* The first track of the current playlist from index on, going round, whose
-   file is still on the disk; *known false when a name couldn't be read or
-   looking took too long, nothing to be made of it then */
+/* Returns the first track of the current playlist from index on, going round,
+   whose file is still on disk; *known is false when a name could not be read
+   or the search took too long, so nothing can be concluded. */
 static int first_present(int index, bool *known)
 {
     struct playlist_info *playlist = &current_playlist;
@@ -4750,8 +4731,8 @@ static int first_present(int index, bool *known)
 void playlist_check_resume(void)
 {
     struct playlist_info *playlist = &current_playlist;
-    /* not with the control file shut, as by USB during the load: the list
-       may be part of it */
+    /* not with the control file closed, as by USB during the load: the list
+       may be partial */
     if (audio_status() || playlist->control_fd < 0)
         return;
     bool known = true;
@@ -4763,8 +4744,8 @@ void playlist_check_resume(void)
         return;
     if (index < 0)
     {
-        /* nothing to resume: let go of, its control file too, as Resume
-           Playback otherwise stayed in the main menu, playing nothing */
+        /* Nothing to resume: released, its control file too, else Resume
+           Playback would stay in the main menu playing nothing. */
         dc_thread_stop(playlist);
         playlist_write_lock(playlist);
         empty_playlist_unlocked(playlist, true);
@@ -4780,7 +4761,7 @@ void playlist_check_resume(void)
     else if (global_status.resume_index >= 0
              && index != global_status.resume_index)
     {
-        /* the track played gone: the next one there, from its start */
+        /* the track played is gone: the next one there, from its start */
         global_status.resume_index = index;
         global_status.resume_crc32 = resume_point_crc32(index);
         global_status.resume_elapsed = 0;
@@ -5004,9 +4985,9 @@ bool playlist_entries_iterate(const char *filename,
 
     while ((max = read_line(fd, temp_buf, sizeof(temp_buf))) > 0)
     {
-        /* user abort; USB and the like wait for the screen after it
-           (action_userabort_busy()), as the songs go into the list held
-           meanwhile, this file open */
+        /* user abort; USB and the like wait for the screen to finish
+           (action_userabort_busy()) while the songs go into the held list,
+           this file open */
         if (!action_cb && action_userabort_busy())
             break;
 
@@ -5274,9 +5255,9 @@ int playlist_move(struct playlist_info* playlist, int index, int new_index)
                                             new_index, queue, -1);
     if (result == -1)
         goto out;
-    /* synced, as remove_track_unlocked() syncs the delete's line: unsynced,
-       a reset resumed the list without the track, or from its top if it
-       was the one playing */
+    /* Synced, as remove_track_unlocked() syncs the delete's line: unsynced,
+       a reset would resume the list without the track, or from its top if
+       it was the one playing. */
     sync_control_unlocked(playlist);
 
     if (current)
@@ -5335,23 +5316,18 @@ char *playlist_name(const struct playlist_info* playlist, char *buf,
     return buf;
 }
 
-/* A mix's round's last songs kept out of the next one's first: a quarter
-   of its songs, one to MIX_APART. The next round is one shuffle, begun at
-   the place whose so many songs from it have the fewest of them (none but
-   at times in a small mix), the list's own first if it does as well: its S
-   line, the seed and that first index, alone replays it, at a resume and in
-   a firmware of before. One shuffle, as Repeat Shuffle's at its end: this
-   is the audio thread's at the boundary, and each shuffle also resets the
-   whole playlist's references twice (sort_playlist_unlocked(), spread_end()),
-   so seeds tried in turn cost a shuffle each.
-   Where the spread knows the songs' artists, two songs of an artist play
-   together only where no near place can take one of them (mix_order()):
-   the round begins with another artist than the old one ended with, and
-   with two artists' songs, where its first places allow it, and a song
-   beside one of its artist's, as where the order's end meets its start
-   inside the round, trades places with a near one. The trades are made
-   again from the seed and the first index at a resume; a firmware without
-   mixes replays the order without them */
+/* A mix round's last songs are kept out of the next one's start: a quarter of
+   its songs, from one up to MIX_APART. The next round is one shuffle, begun at
+   the place whose first that many songs have the fewest of them (none but at
+   times in a small mix), the list's own first if it does as well, so its S
+   line, seed and first index alone replay it, at a resume and in an older
+   firmware. One shuffle, as Repeat Shuffle's at its end: this runs on the audio
+   thread at the boundary, and each shuffle resets the whole playlist's
+   references twice (sort_playlist_unlocked(), spread_end()), so trying seeds
+   would cost a shuffle each. Where the spread knows the songs' artists, two
+   songs of an artist play together only where no near place can take one of
+   them (mix_order()). The trades are remade from the seed and first index at a
+   resume; a firmware without mixes replays the order without them. */
 #define MIX_APART  8
 #define MIX_REACH  16 /* places a song beside its artist's looks on, each way */
 #define MIX_SONG   (PLAYLIST_SEEK_MASK | PLAYLIST_INSERT_TYPE_MASK)
@@ -5372,8 +5348,8 @@ static int mix_last(const unsigned long *last, int apart, unsigned long song)
     return 0;
 }
 
-/* mix_next_round()'s round as it is shuffled: its first place is chosen in
-   mix_order(), where the spread knows the songs' artists */
+/* mix_next_round()'s round while it is shuffled: its first place is chosen in
+   mix_order() where the spread knows the songs' artists. */
 static struct
 {
     bool on;                       /* to be chosen there */
@@ -5382,15 +5358,16 @@ static struct
     unsigned long last[MIX_APART]; /* the old round's last songs, its last first */
 } mix_round;
 
-/* the round's place r in keys, its first there: first + r < 2 * amount */
+/* Returns the round's place r in keys, its first at first: first + r <
+   2 * amount. */
 static int mix_place(int amount, int first, int r)
 {
     const int at = first + r;
     return at < amount ? at : at - amount;
 }
 
-/* the songs at the round's places r and r + 1 are one artist's; first at
-   most amount */
+/* True if the songs at the round's places r and r + 1 are one artist's;
+   first is at most amount. */
 static bool mix_beside(const uint64_t *keys, int amount, int first, int r)
 {
     return r >= 0 && r + 1 < amount
@@ -5398,7 +5375,7 @@ static bool mix_beside(const uint64_t *keys, int amount, int first, int r)
               == SPREAD_GROUP(keys[mix_place(amount, first, r + 1)]);
 }
 
-/* the songs at the round's places m and q, below amount, traded */
+/* Swaps the songs at the round's places m and q, below amount. */
 static void mix_trade(uint64_t *keys, int amount, int first, int m, int q)
 {
     uint64_t *a = &keys[mix_place(amount, first, m)];
@@ -5408,9 +5385,9 @@ static void mix_trade(uint64_t *keys, int amount, int first, int m, int q)
     *b = e;
 }
 
-/* The song at the round's place m traded with the nearest at most MIX_REACH
-   away on its side of the round's first apart places, so that neither has
-   its artist's song beside it; each place tried costs one of *tries */
+/* Swaps the song at the round's place m with the nearest at most MIX_REACH
+   away on its side of the round's first apart places, so that neither has its
+   artist's song beside it; each place tried costs one of *tries. */
 static bool mix_trade_near(uint64_t *keys, int amount, int first, int apart,
                            int m, int *tries)
 {
@@ -5438,15 +5415,14 @@ static bool mix_trade_near(uint64_t *keys, int amount, int first, int apart,
 }
 
 /* keys: the spread's order (spread_artists()), each its song's artist and
-   place in indices. A new round's first place is at most amount - apart,
-   so that the seam, where the order's end meets its start, falls past the
-   round's first apart places. Two songs of an artist together, there or
-   where the spread left them at its order's end, are parted: the second,
-   else the first, trades places with a near song (mix_trade_near()). The
-   round's first apart places, chosen against the old round, keep their
-   songs, and its first song stays. Two stay together where no near song
-   will do, as where one artist has most of the songs, or once MIX_APART
-   tries a song are spent */
+   place in indices. A new round's first place is at most amount - apart, so the
+   seam, where the order's end meets its start, falls past the round's first
+   apart places. Two songs of an artist together, there or where the spread left
+   them at its order's end, are parted: the second, else the first, swaps with a
+   near song (mix_trade_near()). The round's first apart places, chosen against
+   the old round, keep their songs, and its first song stays. Two stay together
+   where no near song will do, as where one artist has most of the songs, or
+   once a song's MIX_APART tries are spent. */
 static int mix_order(const unsigned long *indices, int amount, int first,
                      uint64_t *keys)
 {
@@ -5473,10 +5449,10 @@ static int mix_order(const unsigned long *indices, int amount, int first,
             if ((indices[SPREAD_PLACE(keys[i])] & MIX_SONG) == last[0])
                 ended = SPREAD_GROUP(keys[i]);
         }
-        /* each of the old round's last songs among the first places counts
-           three; one each a first song of the artist it ended with, and a
-           first song with its artist's next, which no trade below parts
-           where the first places are two */
+        /* Each of the old round's last songs among the first places counts
+           three; one each for a first song of the artist it ended with, and a
+           first song with its artist's next, which no trade below parts where
+           the first places are two. */
         int met = 0;
         for (int i = 0; i < apart; i++)
             met += mix_last(last, apart, indices[SPREAD_PLACE(keys[i])]);
@@ -5575,17 +5551,17 @@ int playlist_next(int steps)
     const int old_index = playlist->index;
     int index;
     int repeat_mode = global_settings.repeat_mode;
-    /* a manual change steps as playlist_check() let it */
+    /* a manual change steps as playlist_check() allowed */
     const int skip_mode = is_manual_skip() ? skip_repeat_mode(playlist) : -1;
     if (skip_mode != -1)
         repeat_mode = skip_mode;
     repeat_mode = mix_repeat_mode(playlist, repeat_mode);
-    /* the steps asked for, as the queued songs removed below don't count */
+    /* the steps asked for, as the queued songs removed below do not count */
     const int asked = steps;
-    /* a queued song at the list's end, removed as it's left: the list ends
+    /* A queued song at the list's end, removed as it is left, ends the list
        there. The index is left at the list's first song (past the end if the
        list begins at 0), which only Repeat All, or Repeat Shuffle with one
-       song, goes on to */
+       song, goes on to. */
     bool ended = false;
     if (steps > 0)
     {
@@ -5599,7 +5575,7 @@ int playlist_next(int steps)
             const bool at_end = rotate_index(playlist, playlist->index)
                                 == playlist->amount - 1;
             /* We need to delete all the queued songs: the next comes to the
-               step of one removed, and is looked at there */
+               step of one removed, and is examined there */
             for (i=0, j=steps, at=0; i<j; i++)
             {
                 index = get_next_index(playlist, at, skip_mode);
@@ -5627,8 +5603,8 @@ int playlist_next(int steps)
         /* end of playlist... or is it */
         if (repeat_mode == REPEAT_SHUFFLE && (playlist->flags & PLAYLIST_FLAG_MIX))
         {
-            /* a mix's next round, Shuffle as it was; back from a round's
-               first song none, as playlist_check() said */
+            /* a mix's next round, Shuffle unchanged; none back from a round's
+               first song, as playlist_check() said */
             if (asked > 0 && playlist->amount > 1)
             {
                 mix_next_round(playlist);
@@ -5663,11 +5639,11 @@ int playlist_next(int steps)
                  && (playlist->flags & PLAYLIST_FLAG_ALBUM)
                  && global_settings.after_album != AFTER_ALBUM_STOP)
         {
-            /* an album started on its own, at its end: the music stops as
-               any list's, and After an Album's mix may then start, once it
-               has stopped at the list's end with the list as it is now
+            /* An album started on its own, at its end: the music stops as any
+               list's, and After an Album's mix may then start once it has
+               stopped at the list's end with the list as it is now
                (after_album.c). A manual Next at the last song is refused
-               before it comes here (playlist_check()) */
+               before it comes here (playlist_check()). */
             struct playlist_stamp stamp;
             stamp_unlocked(playlist, &stamp);
             after_album_mark(&stamp);
@@ -5729,12 +5705,11 @@ bool playlist_next_dir(int direction)
     return create_and_play_dir(direction, false) >= 0;
 }
 
-/* The song the list goes on from to the one steps away, for a played
-   episode the show's queue passes over (playback.c played_episode_next()):
-   the one before it, past songs queued (Play Next, Play Last), which the list
-   doesn't go on from, and past those passed over or skipped, which it went
-   on past. NULL if no queued song is crossed on the way: the track buffered
-   last then says as much as this */
+/* Returns the song the list goes on from to the one steps away, for a played
+   episode the show's queue skips (playback.c played_episode_next()): the one
+   before it, past queued songs (Play Next, Play Last), which the list does not
+   go on from, and past those skipped, which it went on past. NULL if no queued
+   song is crossed; the last buffered track then says as much as this. */
 const char *playlist_peek_past_queue(int steps, char *buf, size_t buf_size)
 {
     struct playlist_info *playlist = &current_playlist;
@@ -5805,9 +5780,9 @@ const char* playlist_peek(int steps, char* buf, size_t buf_size)
                       buf, buf_size);
 }
 
-/* The track a manual skip of steps goes to, as playlist_next() finds it:
-   a skip round the whole list aside, and none past a mix's round, whose
-   next is shuffled only then (mix_next_round()) */
+/* Returns the track a manual skip of steps goes to, as playlist_next() finds
+   it, without a skip round the whole list, and none past a mix's round, whose
+   next is shuffled only then (mix_next_round()). */
 const char *playlist_peek_skip(int steps, char *buf, size_t buf_size)
 {
     struct playlist_info *playlist = &current_playlist;
@@ -5937,8 +5912,8 @@ static enum playlist_command pl_cmds_run(char cmd)
 }
 
 /* An order's line of the control file, kept until the line after it: of
-   several with nothing between, each made from the sorted list, the last
-   alone tells, and an order by albums is a pass over every track */
+   several with nothing between, each made from the sorted list, only the last
+   counts, and an order by albums is a pass over every track. */
 struct resume_order
 {
     enum playlist_command command; /* shuffle, unshuffle, or comment for none */
@@ -5960,10 +5935,10 @@ static void resume_order_unlocked(struct playlist_info *playlist,
         /* Always sort list before shuffling */
         if (!*sorted)
             sort_playlist_unlocked(playlist, false, false);
-        /* A known limit: an order by albums or a spread one replayed
-           without the database in memory isn't the one it was made in (by
-           folders, or plain), and the D:, A: and Q: lines after it, places
-           in that order, then fall on other songs */
+        /* A known limit: an order by albums or a spread one replayed without
+           the database in RAM is not the one it was made in (by folders, or
+           plain), and the D:, A: and Q: lines after it, places in that order,
+           then fall on other songs. */
         if (order->albums)
             randomise_albums_unlocked(playlist, order->seed, false, false);
         else
@@ -5978,13 +5953,13 @@ static void resume_order_unlocked(struct playlist_info *playlist,
     order->command = PLAYLIST_COMMAND_COMMENT;
 }
 
-/* An order's first index, read from the control file, against the list as
-   it stands, which is as it will be when the order is applied (before the
-   next line that isn't an order's): up to its end, where a delete of the
-   first track at the end leaves it. Past it, as a library playlist shorter
-   since a sync leaves, the list starts at its top; taken as it was, it
-   became the list's first_index, an insert's place, unchecked. -1 for a
-   negative one, which no writer makes. */
+/* Returns an order's first index from the control file, checked against the
+   list as it stands, which is as it will be when the order is applied (before
+   the next line that is not an order's): up to its end, where deleting the
+   first track at the end leaves it. Past it, as a library playlist shortened
+   by a sync leaves it, the list starts at its top; unchecked, it would become
+   first_index, an insert's place. -1 for a negative one, which no writer
+   makes. */
 static int resume_first_index(const struct playlist_info *playlist,
                               int first_index)
 {
@@ -5993,7 +5968,7 @@ static int resume_first_index(const struct playlist_info *playlist,
     return first_index <= playlist->amount ? first_index : 0;
 }
 
-/* the line read after it is an order's too */
+/* Drops the order: the line read after it is an order's too. */
 static void resume_order_drop(struct playlist_info *playlist,
                               struct resume_order *order, bool *sorted)
 {
@@ -6021,14 +5996,14 @@ int playlist_resume(void)
     int total_read = 0;
     int control_file_size = 0;
     bool sorted = true;
-    bool complete = false; /* the control file read to its end */
+    bool complete = false; /* the control file was read to its end */
     struct resume_order order = { .command = PLAYLIST_COMMAND_COMMENT };
     int result = -1;
     enum playlist_command (*pl_cmd)(char) = &pl_cmds_start;
 
 #ifdef HAVE_TAGCACHE
-    /* the library's commit holds the memory: no room to load in, and the
-       music couldn't start after; the list as it is */
+    /* The library's commit holds the memory: no room to load in, and the
+       music could not start after; the list stays as it is. */
     if (tagcache_commit_holds_memory())
     {
         if (!resume_quiet)
@@ -6042,8 +6017,8 @@ int playlist_resume(void)
     const bool playback = resume_playback;
     const bool outer_shuffling = resume_shuffling;
     resume_playback = resume_shuffling = false;
-    /* Resume Playback's of a list in a shuffle's order: Shuffling Songs or
-       Shuffling Albums, if it takes long; else "Loading..." at once */
+    /* Resume Playback of a list in a shuffle's order shows Shuffling Songs
+       or Shuffling Albums if it takes long; else "Loading..." at once */
     if (!resume_quiet && !resume_unshown
         && !(playback && resume_screen_begin()))
         splash(0, ID2P(LANG_WAIT));
@@ -6051,7 +6026,7 @@ int playlist_resume(void)
 
     struct playlist_info* playlist = &current_playlist;
     dc_thread_stop(playlist);
-    /* before any of them is read: a change while it loads tells too */
+    /* before any of them is read: a change while it loads counts too */
     resume_inputs = resume_inputs_now();
 
     if (core_allocatable() < (1 << 10))
@@ -6069,9 +6044,9 @@ int playlist_resume(void)
         STORAGE_ALIGN_BUFFER(buffer, buflen);
         buflen = ALIGN_DOWN(buflen, 512); /* to avoid partial sector I/O */
     }
-    /* none, or too little for a line of it, as the scraps left while a
-       commit holds the memory were: the list in memory kept as it is, not
-       emptied for a load that reads nothing */
+    /* None, or too little for a line, as the scraps left while a commit
+       holds the memory: the list in RAM is kept rather than emptied for a
+       load that reads nothing. */
     if (handle <= 0 || buflen < PLAYLIST_COMMAND_SIZE)
     {
         if (!resume_quiet)
@@ -6087,8 +6062,8 @@ int playlist_resume(void)
         goto out;
 
     playlist->control_fd = open(playlist->control_filename, O_RDWR);
-    /* the load's own one change, the control file opened to be written
-       to later: any other since it began leaves the counts unequal */
+    /* The load's own one change, the control file opened to be written
+       later: any other since it began leaves the counts unequal. */
     resume_inputs.files++;
     if (playlist->control_fd < 0)
     {
@@ -6141,15 +6116,13 @@ int playlist_resume(void)
                              "%s (%s)", str(LANG_WAIT), str(LANG_OFF_ABORT));
             if (TIME_AFTER(current_tick, last_tick + HZ/4))
             {
-                /* a quiet load reads no keys: given up by its time. An
-                   unshown one, under USB's screen, reads none either:
-                   the keys pressed wait for the screen next; nor does
-                   one with the Shuffling screen (resume_screen_keys()).
-                   Any other reads Menu, and leaves USB and the other
-                   events that start work for the screen after it
-                   (action_userabort_busy()): a session answered here
-                   loaded the list again under this load, whose lines left
-                   then went over that list */
+                /* A quiet load reads no keys and gives up by its time. An
+                   unshown one, under USB's screen, reads none either, leaving
+                   the keys for the next screen; nor one with the Shuffling
+                   screen (resume_screen_keys()). Any other reads Menu and
+                   leaves USB and other work-starting events for the screen
+                   after it (action_userabort_busy()): a session answered here
+                   would reload the list under this load. */
                 if (resume_quiet ? TIME_AFTER(current_tick, resume_deadline)
                                  : !resume_unshown && resume_screen_keys()
                                    && action_userabort_busy())
@@ -6238,7 +6211,7 @@ int playlist_resume(void)
                                                         buflen) < 0
                                 && resume_quiet)
                             {
-                                /* not a part of it, quietly */
+                                /* not part of it, quietly */
                                 result = -1;
                                 goto out;
                             }
@@ -6272,13 +6245,12 @@ int playlist_resume(void)
 
                         /* A place in the list, or the one special value
                            written for one (add_track_to_playlist_unlocked()).
-                           A negative other, which no writer makes, ends the
-                           resume as a damaged line. A place past its end,
-                           as a library playlist shorter since a sync leaves,
-                           appends: taken as it was it indexed outside the
-                           list. The last insert's place is checked where it's
-                           used, against the list then; one at or past the
-                           list's room can be no place, and is none. */
+                           Another negative one, which no writer makes, ends
+                           the resume as a damaged line. A place past its end,
+                           as a library playlist shortened by a sync leaves,
+                           appends, rather than indexing outside the list. The
+                           last insert's place is checked where it is used;
+                           one at or past the list's room is none. */
                         if ((position < 0
                              && position != PLAYLIST_INSERT_LAST_ROTATED)
                             || last_position < -1)
@@ -6319,10 +6291,10 @@ int playlist_resume(void)
 
                         position = atoi(strp[0]);
 
-                        /* a track of the list as it stands: a negative
-                           one, which no writer makes, ends the resume; one
-                           past its end, as a library playlist shorter since
-                           a sync leaves, can't be matched: skipped */
+                        /* A track of the list as it stands: a negative one,
+                           which no writer makes, ends the resume; one past its
+                           end, as a library playlist shortened by a sync
+                           leaves, cannot be matched and is skipped. */
                         if (position < 0)
                         {
                             result = -20;
@@ -6466,11 +6438,11 @@ int playlist_resume(void)
             }
         }
 
-        /* A last line with no newline was cut as it was written, by a power
+        /* A last line without a newline was cut while written, by a power
            cut or a full disk (fsync() drops a last sector it has no room
-           for); the lines before it are whole. Read up to it, and cut it off
-           so that the next line written begins a line: kept, it failed
-           every resume until another list was played. Not a cut header. */
+           for); the lines before it are whole. Read up to it and cut it off
+           so the next line written begins a line; kept, it would fail every
+           resume until another list played. Not a cut header. */
         if (!newline && !exit_loop && pl_cmd == &pl_cmds_run
             && total_read + count >= control_file_size
             && ftruncate(playlist->control_fd, total_read + line_start) == 0)
@@ -6522,10 +6494,10 @@ int playlist_resume(void)
         }
     }
 
-    /* An order, a sort or a shuffle, by albums one pass over every track,
-       can't be given up part way: those of the lines read above ran to
-       their end, and so does the last one here, which a quiet load out of
-       time, or with a key waiting, doesn't begin */
+    /* An order (a sort or a shuffle; by albums, a pass over every track)
+       cannot stop part way: those of the lines above ran to their end, and so
+       does the last one here, which a quiet load out of time, or with a key
+       waiting, does not begin. */
     if (resume_quiet && (TIME_AFTER(current_tick, resume_deadline)
                          || resume_key_waits()))
     {
@@ -6537,16 +6509,14 @@ int playlist_resume(void)
     /* before the index is the resumed one: an order reads the track at it */
     resume_order_unlocked(playlist, &order, &sorted);
 
-    /* The resume point's song where the order read has put it: a spread
-       order or one by albums, read with a database a sync has changed since,
-       or a playlist's file written again since, puts the songs at other
-       places, and the place the status keeps is then another song's, which
-       Now Playing, Play Next with the music stopped and the check for the
-       song gone (playlist_check_resume()) went by. Not saved here: the
-       status writes it as it writes any place, a load with this database
-       reads it back and any other load looks it up again. Kept if the song
-       isn't in the list. Like the order, the look runs to its end once
-       begun: a key waiting or a quiet load out of time waits for it. */
+    /* The resume point's song, where the order read has put it: a spread or
+       album order read with a database a sync has changed, or a rewritten
+       playlist file, puts songs at other places, and the status's place is
+       then another song's, which Now Playing, Play Next with the music stopped
+       and playlist_check_resume() would use. Not saved here: the status writes
+       it as any place, a load with this database reads it back, and any other
+       load searches again. Kept if the song is not in the list. Like the order,
+       the search runs to its end once begun. */
     if (global_status.resume_index >= 0 && playlist->amount > 0
         && global_status.resume_crc32 != (uint32_t)-1
         && playlist_get_filename_crc32(playlist,
@@ -6572,8 +6542,8 @@ int playlist_resume(void)
 out:
     if (resume_quiet && !complete)
     {
-        /* a quiet load that didn't read it all leaves none, as before it:
-           Resume Playback loads it then, and says what's wrong */
+        /* a quiet load that did not read it all leaves none, as before it:
+           Resume Playback loads it then, and says what is wrong */
         order.command = PLAYLIST_COMMAND_COMMENT;
         empty_playlist_unlocked(playlist, true);
     }
@@ -6633,9 +6603,9 @@ bool playlist_preload_running(void)
 }
 
 /* The boot's preload, owed from its Updating Library (playlist_preload_later())
-   until it has run once as the boot's did, loaded or not, or the list is in
-   memory as a load would make it, or music plays (start_playing()); given
-   up for a key, it's owed still, PRELOAD_TRIES tries in all */
+   until it has run once, loaded or not, or the list is in RAM as a load would
+   make it, or music plays (start_playing()). Given up for a key, it stays
+   owed, PRELOAD_TRIES tries in all. */
 static bool preload_owed;
 static unsigned char preload_tries;
 #define PRELOAD_TRIES 4
@@ -6694,12 +6664,12 @@ bool playlist_resumed(void)
                now.commitid != resume_inputs.commitid
                || now.entries != resume_inputs.entries
                || now.finds != resume_inputs.finds);
-        resumed = false; /* for good: told once */
+        resumed = false; /* for good: said once */
     }
     return resumed;
 }
 
-/* Up Next's: how many songs are queued right after the one playing */
+/* Up Next's count of the songs queued right after the playing one. */
 int playlist_queue_count(void)
 {
     const struct playlist_info *playlist = &current_playlist;
@@ -6710,12 +6680,12 @@ int playlist_queue_count(void)
            - rotate_index(playlist, playlist->index) - 1;
 }
 
-/* Up Next's Clear Queue: the songs queued right after the one playing
-   leave the list, as Remove does each, a D: line apiece synced once after
-   all of them; the tracks buffered after the one playing are read again
-   once, as after a Remove. The number gone from memory, or -1 if the
-   control file couldn't be opened; a line not written midway stops it,
-   that song gone from memory only, as Remove leaves one. */
+/* Up Next's Clear Queue: the queued songs right after the playing one leave
+   the list as Remove does each, a D: line apiece synced once after all; the
+   tracks buffered after the playing one are reread once, as after a Remove.
+   Returns the number gone from RAM, or -1 if the control file could not be
+   opened; a line not written midway stops it, that song gone from RAM only, as
+   Remove leaves one. */
 int playlist_queue_clear(void)
 {
     struct playlist_info *playlist = &current_playlist;
@@ -6737,7 +6707,7 @@ int playlist_queue_clear(void)
         /* the first of the queue each time, as each leaves */
         const int next = unrotate_index(playlist,
                                         rotate_index(playlist, playlist->index) + 1);
-        /* gone from memory even if its line wasn't written */
+        /* gone from RAM even if its line was not written */
         const int result = remove_track_unlocked(playlist, next, true);
         removed++;
         if (result < 0)
@@ -6757,22 +6727,21 @@ out:
     return removed;
 }
 
-/* Play Next and Play Last with the music stopped queue into the list Now
+/* With the music stopped, Play Next and Play Last queue into the list Now
    Playing resumes, after the song it resumes at, which still plays first:
-   nothing starts, as on iOS. Possible while music plays or is paused, or
-   with a song to resume at; nothing is read to tell. */
+   nothing starts, as on iOS. Possible while music plays or is paused, or with
+   a song to resume at; nothing is read to tell. */
 bool playlist_queue_possible(void)
 {
     return (audio_status() & AUDIO_STATUS_PLAY)
            || global_status.resume_index != -1;
 }
 
-/* Before songs are queued: with the music stopped, the list in memory as Now
-   Playing loads it (root_menu.c resume_list()), at the song it resumes at.
-   False if there's none to queue into. */
-/* the list in memory was what playlist_resume() reads at prepare */
+/* The list in RAM was what playlist_resume() reads at prepare. */
 static bool queue_resumed;
 
+/* With the music stopped, loads the list as Now Playing would (root_menu.c
+   resume_list()), at the song it resumes at. */
 bool playlist_queue_prepare(void)
 {
     queue_resumed = false;
@@ -6791,15 +6760,12 @@ bool playlist_queue_prepare(void)
     return true;
 }
 
-/* and after, once the queue's own lines are written, its modified flag's
-   (playlist_set_modified()) too: where the song resumed at is now, past
-   songs queued before it at the list's end in its order from first_index.
-   The list is still what playlist_resume() would read: its lines are only
-   those written to the control file as the same changes were made in
-   memory, which aren't changes of a file (file_change_note()); so neither a
-   later Play Next nor Now Playing reads it again, as for a list of
-   thousands each Play Next did, if it was what playlist_resume() reads at
-   prepare */
+/* Moves the resume point to where the resumed song now is, past songs queued
+   before it at the list's end in its order from first_index, and keeps the
+   modified flag (playlist_set_modified()). The list is still what
+   playlist_resume() reads: its new lines went to the control file as the same
+   changes were made in RAM, which file_change_note() does not count, so a
+   later Play Next or Now Playing does not reload it. */
 void playlist_queue_done(void)
 {
     if (audio_status() & AUDIO_STATUS_PLAY)
@@ -6830,8 +6796,8 @@ static void resume_track(int start_index, unsigned int crc,
     unsigned int tmp_crc;
     struct playlist_info* playlist = &current_playlist;
 
-    /* where it was; else looked for in the files' order, a pass of reads
-       (find_name_crc_unlocked()), not a read for each name from there */
+    /* where it was; else searched in the files' order in one pass of reads
+       (find_name_crc_unlocked()), not a read per name from there */
     if (playlist->amount > 0 && start_index >= 0 && crc != (unsigned int)-1)
     {
         int found = start_index % playlist->amount;
@@ -7081,7 +7047,7 @@ void playlist_mark_album(bool album)
     {
         playlist->flags ^= PLAYLIST_FLAG_ALBUM;
         /* synced as an order's line (sync_order_unlocked()): by the start
-           that follows, or at once in a list started */
+           that follows, or at once in a started list */
         if (playlist->control_fd >= 0)
         {
             update_control_unlocked(playlist, PLAYLIST_COMMAND_FLAGS, mark,
@@ -7095,7 +7061,7 @@ void playlist_mark_album(bool album)
 
 int playlist_shuffle_order(int mode)
 {
-    /* a mix by songs whatever the setting is */
+    /* a mix is by songs whatever the setting */
     if (current_playlist.flags & PLAYLIST_FLAG_MIX)
         return SHUFFLE_SONGS;
     if (mode != SHUFFLE_EXCEPT_ALBUMS)
@@ -7106,8 +7072,8 @@ int playlist_shuffle_order(int mode)
 
 int playlist_shuffle_shown(void)
 {
-    /* not by playlist_shuffle_order(): a mix shows the setting too, as the
-       car is told it (iap_shuffle_byte()), though it plays shuffled */
+    /* Not playlist_shuffle_order(): a mix shows the setting too, as the car
+       is told it (iap_shuffle_byte()), though it plays shuffled. */
     const int mode = global_settings.playlist_shuffle;
     if (mode != SHUFFLE_EXCEPT_ALBUMS)
         return mode;
@@ -7116,17 +7082,17 @@ int playlist_shuffle_shown(void)
                                                             : SHUFFLE_SONGS;
 }
 
-/* Shuffle turned on or off as music plays: the rest of the list in its new
-   order, the queue as it was right after the song playing (iOS's). Its songs
-   leave first, D: lines, their entries kept in the index past its end; then
-   the order's line; then they come back after the song playing, Q: lines,
-   as Resume reads them too. Without that room, the list full, they're
-   ordered with the rest. Under the lock, the dircache's thread stopped */
+/* Shuffle turned on or off while music plays: the rest of the list in its new
+   order, the queue kept right after the playing song (as iOS). Its songs leave
+   first as D: lines, their entries kept in the index past its end; then the
+   order's line; then they come back after the playing song as Q: lines, as
+   Resume reads them too. Without that room, the list full, they are ordered
+   with the rest. Call under the lock, the dircache thread stopped. */
 static void reorder_unlocked(struct playlist_info *playlist, int mode)
 {
     check_control(playlist);
-    /* a mix by songs, shuffled again, whatever the mode: never put back in
-       order */
+    /* a mix by songs is shuffled again whatever the mode, never put back
+       in order */
     mode = playlist_shuffle_order(mode);
 
     /* its lines, the order's too, synced once after them all */
@@ -7207,7 +7173,7 @@ void playlist_reorder_asked(int mode, bool mix_again)
     if (reorder)
         reorder_unlocked(playlist, mode);
     playlist_write_unlock(playlist);
-    /* a scan again only for a list changed */
+    /* a scan again only for a changed list */
     dc_thread_start(playlist, reorder);
 }
 
@@ -7277,14 +7243,14 @@ int playlist_sort(struct playlist_info* playlist, bool start_current)
 
 /* start playing current playlist at specified index/offset */
 static unsigned int start_count;
-/* Goes up each time music is started from the beginning of something */
+/* Goes up each time music is started from the beginning of something. */
 unsigned int playlist_start_count(void)
 {
     return start_count;
 }
 
 /* chosen: a song of the list chosen to play (playlist_start()), which the
-   queue goes with; not one resumed */
+   queue follows; not one resumed */
 static void start_playing(int start_index, unsigned long elapsed,
                           unsigned long offset, bool paused, bool chosen)
 {
@@ -7292,13 +7258,13 @@ static void start_playing(int start_index, unsigned long elapsed,
     struct playlist_info* playlist = &current_playlist;
     resume_path[0] = '\0'; /* another list, or this one going on */
     resumed = false;       /* it plays from here: passed, stepped over */
-    /* the boot's load no longer: preload_due() sees music only at the main
-       menu's idles, and this list, stopped before one, would be read over */
+    /* No longer the boot's owed load: preload_due() sees music only at the
+       main menu's idles, and this list, stopped before one, would be reread. */
     preload_owed = false;
 
-    /* the dircache thread stopped first, as for every change of the list:
-       the queue's move below shifts the tracks' references, which that
-       thread writes without the lock as it names and scans them */
+    /* The dircache thread stops first, as for every change of the list: the
+       queue's move below shifts the tracks' references, which that thread
+       writes without the lock as it names and scans them. */
     dc_thread_stop(playlist);
     playlist_write_lock(playlist);
 
@@ -7309,7 +7275,7 @@ static void start_playing(int start_index, unsigned long elapsed,
         queue_follow_unlocked(playlist, old_index, true);
     /* playback starts afresh: nothing buffered from before to doubt */
     queue_changes = 0;
-    /* the one chosen plays, passed over before or not */
+    /* the chosen one plays, skipped before or not */
     if (playlist->index >= 0 && playlist->index < playlist->amount)
         playlist->indices[playlist->index] &= ~PLAYLIST_PASSED;
 
@@ -7341,17 +7307,17 @@ void playlist_start_paused(int start_index, unsigned long elapsed,
     start_playing(start_index, elapsed, offset, true, true);
 }
 
-/* A mix made from a song (song_mix.c), as music may play: worked out,
-   written and put in order in the room the current playlist lends, outside
-   its lock, which the audio thread takes at each track change. The lock is
-   held only to lend the room, to make the playlist the mix and to take the
-   room back. */
+/* A mix made from a song (song_mix.c), maybe while music plays, is worked
+   out, written and ordered in the room the current playlist lends, outside its
+   lock, which the audio thread takes at each track change. The lock is held
+   only to lend the room, to make the playlist the mix, and to take the room
+   back. */
 
 void *playlist_room_lend(size_t *size)
 {
     struct playlist_info *playlist = &current_playlist;
 #ifdef HAVE_DIRCACHE
-    /* the scan, which reads the references, stopped first */
+    /* the scan, which reads the references, is stopped first */
     queue_send(&playlist_queue, PLAYLIST_DC_SCAN_STOP, 0);
 #endif
     playlist_write_lock(playlist);
@@ -7359,7 +7325,7 @@ void *playlist_room_lend(size_t *size)
     void *room = NULL;
     if (handle > 0)
     {
-        /* none of the references, and no spread, until it's back */
+        /* none of the references, and no spread, until it is back */
         room_lent = handle;
 #ifdef HAVE_DIRCACHE
         playlist->dcfrefs_handle = 0;
@@ -7414,8 +7380,8 @@ int playlist_mix_order(unsigned long *order, void *keys_room, int count,
                 yield();
         }
     }
-    /* as randomise_playlist_unlocked() orders a list of the file's songs in
-       its order, which the order's line replays: nothing yields meanwhile */
+    /* As randomise_playlist_unlocked() orders a list of the file's songs in
+       its order, which the order's line replays: nothing yields meanwhile. */
     srand(seed);
     shuffle_keyed(order, keyed ? keys : NULL, count);
     int first = song ? -1 : 0;
@@ -7428,7 +7394,7 @@ int playlist_mix_order(unsigned long *order, void *keys_room, int count,
         mix_after_song = false;
     }
     srand(prng_newseed());
-    /* one artist's songs aren't spread (-1): without a song, the round
+    /* one artist's songs are not spread (-1): without a song, the round
        begins at the shuffle's start */
     if (first < 0 && !song)
         first = 0;
@@ -7469,7 +7435,7 @@ int playlist_swap_mix(const char *path, const unsigned long *order, int count,
         return PLAYLIST_SWAP_FAILED;
     char dir[MAX_PATH];
     strmemccpy(dir, path, MIN((size_t)(name - path) + 1, sizeof(dir)));
-    /* opened first: a file that can't be leaves the list as it was */
+    /* opened first: a file that cannot be leaves the list as it was */
     const int fd = open_utf8(path, O_RDONLY);
     if (fd < 0)
         return PLAYLIST_SWAP_FAILED;
@@ -7547,8 +7513,8 @@ int playlist_update_resume_info(const struct mp3entry* id3)
                         (playlist->flags & PLAYLIST_FLAG_MODIFIED));
     if (id3)
     {
-        /* or the name kept is another's: the index and its crc32 are set
-           without it as a file is played from its folder */
+        /* or the kept name is another's: the index and its crc32 are set
+           without it when a file is played from its folder */
         if (global_status.resume_index  != playlist->index ||
             global_status.resume_elapsed != id3->elapsed ||
             global_status.resume_offset != id3->offset ||
@@ -7824,9 +7790,9 @@ static int pl_save_update_control(struct playlist_info* playlist,
         }
     }
 
-    /* Clear dirplay flag, since we now point at a playlist; a playlist is no
-       album played as one nor a mix nor a show's or a book's own list, which
-       the new control file doesn't say either */
+    /* Clear dirplay flag, since we now point at a playlist; a playlist is not
+       an album played as one, a mix, or a show's or book's own list, which the
+       new control file does not say either */
     playlist->flags &= ~(PLAYLIST_FLAG_DIRPLAY | PLAYLIST_FLAG_ALBUM
                          | PLAYLIST_FLAG_MIX | PLAYLIST_FLAG_IN_ORDER);
 
@@ -7856,7 +7822,7 @@ error:
     return err;
 }
 
-/* whether any of the list's songs is queued */
+/* True if any of the list's songs is queued. */
 static bool queued_any_unlocked(const struct playlist_info *playlist)
 {
     for (int i = 0; i < playlist->amount; i++)
@@ -7881,14 +7847,14 @@ int playlist_save(struct playlist_info* playlist, char *filename)
     if (pathlen < 0)
         return -1;
 
-    /* Whether the queued songs are to leave the list, so that it can be
-       bookmarked after it's saved; its file has none of them either way
-       (pl_save_playlist()). Asked before the lock is taken: a question
-       under it held the audio thread at the next song's change, which takes
-       it too (get_track_filename()), and answered an unplug's pause, a send
-       to that thread, or a USB session within it. Those still queued as the
-       lock is taken leave: one played meanwhile has already left
-       (playlist_next()), one queued meanwhile leaves with them */
+    /* Whether queued songs leave the list, so it can be bookmarked after it
+       is saved; its file has none of them either way (pl_save_playlist()).
+       Asked before taking the lock: a question under it would hold the audio
+       thread at the next track change, which takes it too
+       (get_track_filename()), and would answer an unplug's pause, a send to
+       that thread, or a USB session within it. Those still queued when the lock
+       is taken leave: one played meanwhile has already left (playlist_next()),
+       one queued meanwhile leaves with them. */
     playlist_read_lock(playlist);
     const bool queued = queued_any_unlocked(playlist);
     const unsigned long created = playlist->created_tick;
@@ -7900,11 +7866,11 @@ int playlist_save(struct playlist_info* playlist, char *filename)
     dc_thread_stop(playlist);
     playlist_write_lock(playlist);
 
-    /* Not saved if it's empty, or if another list has taken its place since
-       it was looked at, as while the question was up (created_tick, set by
+    /* Not saved if empty, or if another list has replaced it since it was
+       checked, as while the question was up (created_tick, set by
        empty_playlist_unlocked()): After an Album's mix as the album ended, a
        car's load, or the reload at the end of a USB session the question
-       answered. The name was chosen for the list that was replaced */
+       answered. The name was chosen for the list replaced. */
     if (playlist->amount <= 0 || playlist->created_tick != created)
     {
         rc = -1;

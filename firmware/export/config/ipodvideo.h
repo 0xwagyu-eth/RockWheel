@@ -88,6 +88,11 @@
 
 /* Define this if you can switch on/off the accessory power supply */
 #define HAVE_ACCESSORY_SUPPLY
+#if !defined(SIMULATOR) && !defined(BOOTLOADER)
+/* The supply is ECO asleep and off at the power-off, as Apple's 1.3 has it
+   (powermgmt-ipod-pcf.c) */
+#define HAVE_ACCESSORY_SUPPLY_SLEEP
+#endif
 
 /* Define this, if you can switch on/off the lineout */
 #define HAVE_LINEOUT_POWEROFF
@@ -269,12 +274,122 @@
 /* without a description, hand a computer over to Apple's disk mode instead */
 #define USB_APPLE_DISK_MODE
 
-/* the part of a USB write taken at a time, instead of the 24 KB ATA targets
-   get by default: a copy onto the iPod ran at 8.6 MB/s with 32 KB, 8.5 with
-   16 KB and 7.9 with 64 KB */
+/* for a build without USB_WRITE_IN_IRAM: the part of a USB write taken at a
+   time, not ATA's 24 KB */
 #define USB_WRITE_BUFFER_SIZE (1024*32)
-/* write the blocks of one command while the next comes in */
+/* a computer's writes go to the disk from a thread of their own */
 #define USB_WRITE_BEHIND
+
+#if !defined(SIMULATOR) && !defined(BOOTLOADER)
+/* The USB controller, its PHY and the memory bus are set up as in Apple's
+   firmware for the iPod Video (1.3). Without a switch that part is as on the
+   other PP iPods. ipodcolor.h and ipod4g.h use these switches too, and
+   describe only their own. */
+
+/* XMB_RAM_CFG, the SDRAM's, stays as the boot left it, without the bits the
+   other PP targets set for USB (usb-fw-pp502x.c) */
+#define USB_KEEP_XMB_RAM_CFG
+
+/* a bulk transfer's dTDs are primed one at a time (usb-drv-arc.c) */
+#define USB_ONE_TD_PER_PRIME
+
+/* a computer's reads go from the disk into internal RAM and are sent from
+   there, in two halves by turns (usb_storage.c) */
+#define USB_READ_IN_IRAM
+#define USB_READ_BUFFER_SIZE (1024*32)
+
+/* a computer's writes are received into the same halves and go to the disk from
+   there (usb_storage.c) */
+#define USB_WRITE_IN_IRAM
+
+/* the register at 0x7000002C stays as the boot left it (usb-fw-pp502x.c) */
+#define USB_KEEP_7000002C
+
+/* a computer's CLEAR_FEATURE(HALT) ends the disk's transfer primed on that
+   endpoint as failed (usb-drv-arc.c), and the disk answers it at once
+   (usb_storage.c) */
+#define USB_CLEAR_HALT_ENDS_TRANSFER
+
+/* an error on the bus ends the disk's transfer as failed (usb-drv-arc.c), and
+   the rest of its data is halted before the answer (usb_storage.c). Needs
+   USB_CLEAR_HALT_ENDS_TRANSFER */
+#define USB_ERROR_ENDS_TRANSFER
+
+/* a command that moved less data than the host asked for halts the data's
+   endpoint before its answer, even if it went well (usb_storage.c) */
+#define USB_HALT_SHORT_DATA
+
+/* the next command is received only once the last answer was taken; anything
+   but a whole command is received again or halts both endpoints
+   (usb_storage.c). Needs USB_ERROR_ENDS_TRANSFER */
+#define USB_CBW_AFTER_CSW
+
+/* a command of this many bytes or more overlaps: the disk works on one part
+   while the computer has the next. In a shorter one they take turns
+   (usb_storage.c) */
+#define USB_OVERLAP_FROM (128*512)
+
+/* CLEAR_FEATURE(HALT) also flushes what is primed on the other endpoints and
+   primes it again (usb-drv-arc.c) */
+#define USB_CLEAR_HALT_REPRIMES
+
+/* 100 ms from a Bulk-Only reset's flush to its answer and to the next
+   command's receive (usb_storage.c) */
+#define USB_BULK_RESET_WAIT
+
+/* the disk uses 0x82 IN and 0x01 OUT, and the endpoint directions not in use
+   stay off (usb_core.c, usb-drv-arc.c) */
+#define USB_DISK_IN_FROM_TOP
+
+/* the controller interrupts at once, not once a millisecond, and for a
+   suspended bus too (usb-drv-arc.c) */
+#define USB_NO_INT_THRESHOLD
+
+/* while the disk's endpoints are in use, a thread does the interrupts' work,
+   and most of them are off until it is done (usb-drv-arc.c) */
+#define USB_WORK_IN_THREAD
+
+/* after a second without an interrupt, what is primed on the disk's endpoints
+   and not begun is flushed and primed again, as Apple's firmware does on a
+   PP5022 (usb-drv-arc.c). Needs USB_CLEAR_HALT_REPRIMES and
+   USB_WORK_IN_THREAD */
+#define USB_IDLE_REPRIMES
+
+/* the end of the cable's power interrupts too while the controller runs, and
+   is only acknowledged (usb-drv-arc.c) */
+#define USB_SESSION_END_INT
+
+/* a request that comes while a bus reset waits for the USB thread, busy with
+   the disk, is answered after the reset (usb_core.c) */
+#define USB_KEEP_SETUP_AT_RESET
+
+/* a flush of all endpoints, as at a bus reset, is repeated until nothing is
+   primed (usb-drv-arc.c) */
+#define USB_FLUSH_ALL_AGAIN
+
+/* the controller and its PHY start and stop in Apple's order: 100 ms from the
+   PHY's start to the controller's reset, and a second reset before the clocks
+   go off (usb-fw-pp502x.c, usb-drv-arc.c) */
+#define USB_APPLE_POWER_ORDER
+
+/* when the bus goes silent amid a disk command, as the computer shuts the
+   port, the iPod leaves the bus and comes back; the disk stays the computer's
+   (usb.c) */
+#define USB_SILENT_RECONNECT
+
+/* how long USB's pin must be steady for a plug or an unplug to count: a
+   shorter dip of the power doesn't end the connection (usb-fw-pp502x.c) */
+#define USB_PIN_STEADY (2*HZ/5)
+
+/* the data lines are measured before USB starts: an adapter that Apple's
+   firmware knows by them gets 500 mA at once, and USB isn't started for it
+   (usb.c, usb-fw-pp502x.c). Needs USB_APPLE_POWER_ORDER */
+#define USB_LOOKS_FOR_ADAPTER
+
+/* the dips of USB's power and what the last plug met are kept for health.log
+   (usb.h). Needs USB_LOOKS_FOR_ADAPTER */
+#define USB_LOGS_PLUGS
+#endif
 
 /* start with a logo on black, the way the stock firmware starts, instead of
    the Rockbox logo and version; its top where the stock boot screen has one */
@@ -301,12 +416,11 @@
 #endif
 
 #ifndef BOOTLOADER
-/* Four thread slots more than the 17: those in use reach 17 in normal use,
-   the serial iAP thread made at boot among them, 18 once a car or dock over
-   USB was used (its iAP worker, usbstack/usb_iap.c) and 19 with a voice file
-   as well; a thread that can't be made costs MP3 playback, Cover Flow or USB's
-   write-behind */
-#define TARGET_EXTRA_THREADS 4
+/* 22 thread slots with the 17, the most in use at once: 18 usually, and one
+   each for a car's or dock's iAP over USB (usbstack/usb_iap.c), a voice file,
+   the dircache while it builds and a resident plugin. A thread that can't be
+   made costs MP3 playback, Cover Flow or USB's write-behind */
+#define TARGET_EXTRA_THREADS 5
 #endif
 
 /* define this if the device has larger sectors when accessed via USB */
@@ -333,11 +447,13 @@
 #define HAVE_IAP_ACCESSORY_POLL
 #endif
 
-/* DMA is used only for reading on PP502x because although reads are ~8x faster
- * writes appear to be ~25% slower.
- */
+/* reads and writes by DMA, as in Apple's firmware */
 #ifndef BOOTLOADER
 #define HAVE_ATA_DMA
+/* bits 16-18 of the disk's DMA control (ata-pp5020.c), from Apple's 1.3 */
+#define ATA_DMA_RANGE 3
+/* a hard disk is written by DMA too, not flash alone */
+#define ATA_DMA_WRITES_ANY_DISK
 #endif
 
 /* Define this if a programmable hotkey is mapped */

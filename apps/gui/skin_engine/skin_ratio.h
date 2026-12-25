@@ -21,8 +21,8 @@
 #include <stdint.h>
 
 /* scale * part / whole, worked out in 64 bits: an unsigned long has 32 on
-   the iPod, where 100 * a time in ms wrapped past 11.9 h and 1000 * it past
-   71.6 min. whole > 0 */
+   the iPod, where 100 * a time in ms would wrap past 11.9 h and 1000 * it
+   past 71.6 min. whole > 0 */
 static inline unsigned long skin_part_of(unsigned long scale, unsigned long part,
                                          unsigned long whole)
 {
@@ -30,8 +30,8 @@ static inline unsigned long skin_part_of(unsigned long scale, unsigned long part
 }
 
 /* Where a bar's slider stands along the size pixels it goes, at end of
-   length (> 0), no further than the bar's end. size * end in 32 bits wrapped
-   past 2^32: a 276 px bar's slider past 4 h 19 min of a track */
+   length (> 0), no further than the bar's end. size * end in 32 bits would
+   wrap past 2^32: a 276 px bar's slider past 4 h 19 min of a track */
 static inline int skin_bar_place(int size, unsigned long end, unsigned long length)
 {
     if (size <= 0)

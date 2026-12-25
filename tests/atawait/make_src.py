@@ -5,6 +5,8 @@
 # Run from anywhere in the repository:
 #
 #   python3 -I tests/atawait/make_src.py ref|new OUT   writes OUT if it differs
+#
+# pp for ref|new gives the PortalPlayer's DMA alone, for tests/ataretry.
 
 import os, re, subprocess, sys
 
@@ -34,8 +36,10 @@ PIECES = {
                    'ata_dma_yield_always']),
             (PP, COMMON_PP), (CLASSIC, COMMON_CLASSIC)],
     # ata_wait.c whole, as the firmware builds it
-    'new': [(ATA, ['wait_for_bsy']), (PP, COMMON_PP),
-            (CLASSIC, COMMON_CLASSIC)],
+    'new': [(ATA, ['#define BSY_TIMEOUT ', 'wait_for_bsy_ticks',
+                   'wait_for_bsy']),
+            (PP, COMMON_PP), (CLASSIC, COMMON_CLASSIC)],
+    'pp': [(PP, COMMON_PP)],
 }
 
 def source(which, path):
@@ -65,7 +69,7 @@ def piece(lines, what, label):
 
 def main():
     if len(sys.argv) != 3 or sys.argv[1] not in PIECES:
-        print('usage: make_src.py ref|new OUT', file=sys.stderr)
+        print('usage: make_src.py ref|new|pp OUT', file=sys.stderr)
         return 2
     which, out = sys.argv[1], sys.argv[2]
     origin = BASE if which == 'ref' else 'tree'

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The charging screen's big battery in Modern, Neo and Dieter
-(apps/gui/usb_screen.c), as the stock 5G drew it and the mockup's sheet 3 v2
-redrew it in our own art; Classic's is the iPod classic's
-(make_classic_charge.py):
+(apps/gui/usb_screen.c), the stock 5G's redrawn in our own art; Classic's is
+the iPod classic's (make_classic_charge.py), Classic (5G)'s a stock 5G's
+(make_classic5g_theme.py):
 
     themes/tools/make_charge_glyphs.py
 

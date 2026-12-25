@@ -79,9 +79,9 @@ struct font {
     /* default width in pixels (can be overwritten at char level) */
     int default_width;
 
-    /* each block of 128 codes' usual advance, for its marks (bdf_glyph_cell()) */
+    /* each 128-code block's usual advance, for its marks (bdf_glyph_cell()) */
     unsigned char *block_advance;
-    int widest_advance; /* of all glyphs' */
+    int widest_advance; /* of all glyphs */
 };
 /* END font.h */
 
@@ -147,7 +147,7 @@ int bdf_analyze_font(FILE *fp, struct font* pf);
 void bdf_correct_bbx(int *width, int *bbx); /* Corrects bbx and width if bbx<0 */
 /* Fills pf->block_advance; returns 0 on failure */
 int bdf_block_advances(FILE *fp, struct font* pf);
-/* A glyph's width and its bits' offset in it, from its advance and its BBX */
+/* A glyph's width and its bits' offset in it, from its advance and its BBX. */
 void bdf_glyph_cell(const struct font *pf, int encoding, int *width, int *bbx,
                     int bbw);
 
@@ -771,9 +771,9 @@ int bdf_read_bitmaps(FILE *fp, struct font* pf)
                 print_error("bad 'DWIDTH'\n");
                 return 0;
             }
-            /* a mark's 0 kept, as bdf_analyze_font() keeps it
-               (bdf_glyph_cell()): the font's bounding box in its place made
-               glyphs wider than the maxwidth that pass found */
+            /* A mark's 0 is kept, as bdf_analyze_font() keeps it
+               (bdf_glyph_cell()): the font's bounding box in its place would
+               make glyphs wider than the maxwidth that pass found. */
             continue;
         }
         if (isprefix(buf, "BBX ")) {
@@ -804,8 +804,8 @@ int bdf_read_bitmaps(FILE *fp, struct font* pf)
 
             /* calc char width */
             bdf_glyph_cell(pf, encoding, &width, &bbx, bbw);
-            /* as bdf_analyze_font() made maxwidth: the firmware reads a
-               glyph into a cache slot of that width */
+            /* as bdf_analyze_font() made maxwidth: the firmware reads a glyph
+               into a cache slot of that width */
             if (width > pf->maxwidth) {
                 print_error("character %d is %d pixels wide, the font %d\n",
                         encoding, width, pf->maxwidth);
@@ -851,10 +851,10 @@ int bdf_read_bitmaps(FILE *fp, struct font* pf)
             }
 
             y = bby_orig + bbh_orig; /* 0-based y within the char */
-            /* ink past the glyph's words, which a glyph of it can't hold: a
-               BDF's past its advance, or past its BBX. Ink past its width
-               but in its last word is kept here, and dropped as the glyph
-               is rotated */
+            /* Ink past the glyph's words, which a glyph of it can't hold: a
+               BDF's past its advance, or past its BBX. Ink past its width but
+               in its last word is kept here, and dropped as the glyph is
+               rotated. */
             int ink_cut = 0;
 
             /* read bitmaps */
@@ -878,8 +878,8 @@ int bdf_read_bitmaps(FILE *fp, struct font* pf)
 
                 hexnibbles = strlen(buf);
                 /* the ink bbx columns into the cell, by whole words and then
-                   bits: a mark's cell can put it 16 columns and more in,
-                   which a shift alone took out of its word */
+                   bits: a mark's cell can put it 16 columns and more in, which
+                   a shift alone would take out of its word */
                 const int word_ofs = bbx / (int)BITMAP_BITSPERIMAGE;
                 const int bit_ofs = bbx % (int)BITMAP_BITSPERIMAGE;
                 for (k=0; k * (int)BITMAP_NIBBLES < hexnibbles; ++k) {
@@ -899,8 +899,8 @@ int bdf_read_bitmaps(FILE *fp, struct font* pf)
                             value >> bit_ofs;
                     else if (value)
                         ink_cut = 1;
-                    /* handle overflow into next image word, of this row: past
-                       the glyph's words it was the next row's first */
+                    /* handle overflow into next image word, of this row; past
+                       the glyph's words it would be the next row's first */
                     if (bit_ofs) {
                         const bitmap_t over = value << (BITMAP_BITSPERIMAGE - bit_ofs);
                         if (k + word_ofs + 1 < ch_words)
@@ -1015,13 +1015,13 @@ void bdf_correct_bbx(int *width, int *bbx) {
     }
 }
 
-/* Blocks of 128 codes, of all Unicode's */
+/* blocks of 128 codes, of all Unicode's */
 #define ADVANCE_BLOCKS (0x110000 >> 7)
 #define ADVANCE_MAX 256
 
-/* The advance most glyphs of each block of 128 codes have, the font's most
+/* The advance most glyphs of each block of 128 codes have, or the font's most
    common one for a block with none: the letters' that the block's marks of no
-   advance go over (bdf_glyph_cell()) */
+   advance go over (bdf_glyph_cell()). */
 int bdf_block_advances(FILE *fp, struct font* pf)
 {
     char buf[256];
@@ -1075,7 +1075,7 @@ int bdf_block_advances(FILE *fp, struct font* pf)
 }
 
 /* A glyph's width, and where its bits are in it (BBX's x offset, which then
-   is 0 or more): a glyph that advances as DWIDTH says, its ink moved into it
+   is 0 or more): a glyph advances as DWIDTH says, its ink moved into it
    (bdf_correct_bbx()). One of no advance (DWIDTH 0) is a mark over a letter,
    which the firmware draws centred on the letter it comes with
    (lcd-bitmap-common.c): its cell is as wide as a letter of its block's usual
@@ -1083,9 +1083,9 @@ int bdf_block_advances(FILE *fp, struct font* pf)
    for one over the letter after it, as a right-to-left script's marks are,
    and the mark in it where it is over that letter; wider for ink beyond it,
    but no wider than the font's widest advance unless its ink is, the side
-   away from the pen cut. As wide as the font's bounding box and its offset,
-   as it was, the marks were drawn far left of their letters, and wider than
-   the font's widest glyph, which the firmware's cache is made for */
+   away from the pen cut. A cell of the font's bounding box and its offset
+   would draw the marks far left of their letters, and wider than the font's
+   widest glyph, which the firmware's cache is made for. */
 void bdf_glyph_cell(const struct font *pf, int encoding, int *width, int *bbx,
                     int bbw)
 {

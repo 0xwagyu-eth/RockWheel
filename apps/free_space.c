@@ -16,21 +16,13 @@
  *
  ****************************************************************************/
 
-/* The volume's free space as the FAT has it. The file system takes FAT32's
-   count of free clusters from the FSInfo sector at the mount, and keeps it by
-   its own writes; a computer needn't keep that count right, it's a hint, and
-   after a sync About said 119 GB free of a card that had 60. So the FAT
-   itself is counted again after each USB session, and at the first boot of a
-   firmware, as one before it may have left FSInfo off; the count found is
-   written to FSInfo when the mount trusted it (fat.c's fat_recount_free(),
-   update_fsinfo32()). After a session only the
-   parts of the FAT the computer wrote are read again, and none if it wrote
-   none, once a count was made since the boot; the first after a boot reads
-   all of it (fat.c says when else). After USB it comes before
-   the library's check, so that what goes by the free space has it right from
-   then on: the room the import, Cover Flow's covers, the lists' covers and
-   Songs' files are checked for, whose lack is the Not Enough Space screen;
-   About; the theme's disk tags and its disk ring. */
+/* The volume's free space as the FAT has it. The mount takes the count from
+   FSInfo, which a computer needn't keep right, so the FAT is counted again
+   - after each USB session, only the parts the computer wrote if there was a
+     count since the boot, and before the library's check, which goes by it;
+   - at a firmware's first boot;
+   - at a boot that finds the disk changed without RockWheel (disk_use.c).
+   The count goes to FSInfo if the mount trusted it (fat_recount_free()). */
 
 #include "config.h"
 #include <stdbool.h>
@@ -49,11 +41,10 @@
 #include "health_log.h"
 #include "free_space.h"
 
-/* The firmware whose count was made: a boot of another counts again, and so
-   does a boot with no file, as after a USB session whose count wasn't made:
-   one that ended in Apple's disk mode, which reboots (usb.c), or in a
-   switch-off or a reset before the count. Removed as USB connects, before the
-   main thread lets the disk go, written after the next count. */
+/* The firmware that made the count. A boot of another one counts again, and so
+   does a boot without the file: it is removed as USB connects, before the main
+   thread lets the disk go, and as a change made without RockWheel is found, and
+   written after the next count. */
 #define MARK_FILE   ROCKBOX_DIR "/free_count.dat"
 #define MARK_MAGIC  0x46524545  /* "FREE" */
 
@@ -68,6 +59,7 @@ struct free_mark
 
 static bool mark_looked;    /* the file read, at the first call */
 static bool mark_done;      /* and it says this firmware's count was made */
+static bool counted;        /* since the boot, or the last USB session */
 static bool owed;
 static const char *owed_for = "at boot";
 
@@ -102,7 +94,19 @@ void free_space_usb_ended(void)
 {
     mark_look();
     owed = true;
+    counted = false;
     owed_for = "after USB";
+}
+
+void free_space_disk_changed(void)
+{
+    mark_look();
+    if (counted || owed)
+        return;
+    owed = true;
+    owed_for = "after a change without RockWheel";
+    if (mark_done && remove(MARK_FILE) == 0)
+        mark_done = false;
 }
 
 static void note(const struct fat_recount *r)
@@ -178,6 +182,7 @@ bool free_space_recount(bool (*go_on)(void))
         return true;
     }
     note(&r);
+    counted = true;
     if (!mark_done)
     {
         const struct free_mark m = { MARK_MAGIC, firmware() };

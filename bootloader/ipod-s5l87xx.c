@@ -493,10 +493,10 @@ static bool of_has_lba48(void)
 
 /* The OF for the hold switch, with the storage up. An OF limited to LBA28
    trashes the partition table and file system of a drive of 2^28 sectors or
-   more (ad6cc2f099), so then it isn't started. Upstream let LEFT held say
-   otherwise, but with Hold on the wheel driver drops what is held and turns
-   the wheel off (button_read_device()), so no LEFT can come. Returns only if
-   the OF could not be loaded */
+   more (upstream ad6cc2f099), so then it isn't started; upstream's LEFT held
+   can't say otherwise here, as with Hold on the wheel driver drops what is
+   held and turns the wheel off (button_read_device()). Returns only if the
+   OF could not be loaded */
 static int hold_launch_onb(void)
 {
 #ifdef SYSCFG_MAX_ENTRIES

@@ -34,7 +34,7 @@
    list's covers before a frame (ata_spin_waits()) among them, aren't cut
    into turns of the threads beside it, yet end within a fiftieth of
    HANG_NO_YIELD_S. A hard disk is found busy at a transfer's first look and
-   yields there: its waits are left as they were. */
+   yields there. */
 #define ATA_HOLD_USEC     8000
 #define ATA_UI_HOLD_USEC  200000
 

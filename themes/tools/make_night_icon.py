@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Make the moon of the iClassic Square status bar, shown while Night Mode is on:
+# Make the moon of themes/iClassic-Square's status bar, shown while Night Mode is on:
 #
 #     themes/tools/make_night_icon.py
 #

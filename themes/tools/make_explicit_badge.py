@@ -4,21 +4,20 @@ rounded square with an E cut through it, of the sizes below, and print it as the
 apps/gui/line.c draws it from (apps/gui/explicit_badge.h): alpha masks in Rockbox' format, 4 bits
 a pixel from 0 opaque to 15 transparent, the low nibble first, the rows running on without
 padding. The firmware colours them, as a font's glyphs. A screen has one badge, the same in
-every theme (the owner, 2026-12-04), never scaled: by a title font of taller capitals it is
-centred on their height, and a font of shorter ones has none. The E's three arms are as long,
-its strokes a pixel wide and crisp:
+every theme, never scaled: by a title font of taller capitals it is centred on their height, and
+a font of shorter ones has none. The E's three arms are as long, its strokes a pixel wide and
+crisp:
 
   9 (the iPod photo, its themes' Inter 15): 9 x 9, the E 3 x 5 at (3, 2), 5 px after the
-     title's last ink column, by the same rules (not yet seen by the owner);
+     title's last ink column, by the same rules;
   11 (the iPod Video, Inter 18/19 and in Classic (5G) RockWheel Sans of capitals 13): 11 x 11,
      the E 3 x 5 at (4, 3), in five equal bands, centred both ways, 4 px clear at either
-     side (the owner's choice, 2026-12-04); 6 px after the title's last ink column;
-  12 (Nimbus Sans L Bold 16/17, for a Classic (7G)): 12 x 12, the E 4 x 6 at (4, 3), centred
-     both ways, its middle arm a row above the centre; 7 px after the title. No screen draws
-     it now.
+     side; 6 px after the title's last ink column;
+  12 (Nimbus Sans L Bold 16/17): 12 x 12, the E 4 x 6 at (4, 3), centred both ways, its middle
+     arm a row above the centre; 7 px after the title. No screen draws it.
 
-The corners have a radius of 0.2 of the side, supersampled into the 16 levels (the owner's
-pick of plans-2.1+/badge-all-themes/e-arms, 2026-12-04). Plain Python. Usage:
+The corners have a radius of 0.2 of the side, supersampled into the 16 levels. Plain Python.
+Usage:
 
     python3 themes/tools/make_explicit_badge.py > apps/gui/explicit_badge.h
 """

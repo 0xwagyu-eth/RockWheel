@@ -39,11 +39,11 @@
 /* These defines must match the initial bytes in the binary lang file */
 /* See tools/genlang (TODO: Use common include for both) */
 #define LANGUAGE_COOKIE   0x1a
-/* RockWheel's own count from 0x86 (upstream's is 0x06): raised whenever the
-   phrases' numbers move, by a phrase put before the last one of english.lang
-   or by a feature the target gains or loses (0x87: the iPod Video's alarm).
-   A .lng of another count is refused, English shows, and the release's own
-   .lng files take its place */
+/* RockWheel's own count from 0x86 (upstream's is 0x06): raise it whenever
+   the phrases' numbers move, by a phrase put before the last one of
+   english.lang or by a feature the target gains or loses. A .lng of another
+   count is refused, English shows, and the release's own .lng files take its
+   place. */
 #define LANGUAGE_VERSION  0x87
 
 #define LANGUAGE_FLAG_RTL         0x01
@@ -148,8 +148,9 @@ void lang_extras_reset(void)
         language_strings[i] = (unsigned char *)no_phrase;
 }
 
-/* a language file's section of extras into buf, at most size: its phrases
-   in their places among language_strings; how much of buf it took, or -1 */
+/* Reads a language file's section of extras into buf, at most size, its
+   phrases in their places among language_strings; returns how much of buf it
+   took, or -1. */
 static int lang_extras_read(const char *filename, unsigned char *buf, size_t size)
 {
     unsigned char head[HEADER_SIZE + 2 * SUBHEADER_SIZE];

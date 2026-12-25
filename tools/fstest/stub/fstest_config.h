@@ -40,15 +40,18 @@
 #define CONFIG_RTC            1
 
 #ifndef MEMORYSIZE
-#define MEMORYSIZE 32 /* the owner's iPod; the Makefile may say less */
+#define MEMORYSIZE 32 /* an iPod of 32 MB; the Makefile may say another */
 #endif
 #define UNICODE32
 #define ucschar_t unsigned int
 
 #define ROCKBOX_DIR "/.rockbox"
 
-/* lets fat.c mount a FAT32 volume smaller than the spec's minimum */
+/* lets fat.c mount a FAT32 volume smaller than the spec's minimum, and has it
+   panic at a chain longer than its file, as one failed read may leave it */
+#ifndef FAT_AS_ON_IPOD
 #define TEST_FAT
+#endif
 
 #define IBSS_ATTR
 #define IDATA_ATTR

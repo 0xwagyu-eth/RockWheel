@@ -23,33 +23,14 @@
  *
  ****************************************************************************/
 
-/* iAP2's control session, with the iPod as the phone. A message is 40 40,
- * its length and its ID, then parameters, each its length, its ID and its
- * data; a group parameter's data is more parameters. On the worker (iap2.h).
- *
- * - building and reading messages;
- * - the conversation, in the order a car takes it: once the link is up the
- *   iPod asks for the car's certificate, sends a challenge and accepts
- *   whatever answers it (the car proves itself to the phone, so no secret
- *   is needed and nothing is verified), asks the car to identify itself and
- *   accepts that too, then sends what an iPhone sends next. The car then
- *   starts what it wants: USB audio, now playing, its buttons;
- * - USB audio: the iAP sink takes playback, and the iPod announces the
- *   stream's rate, again whenever the car sets another;
- * - power: the answer to the car's StartPowerUpdates;
- * - the media library: every track in the table, sent as the link has
- *   room, then the playlists, each with its tracks as a file transfer; the
- *   tracks the car picks are played;
- * - now playing: the attributes the car asked for, whenever the track
- *   changes, its playback attributes whenever the state changes or the
- *   position jumps, the position twice a second, and the cover as a file
- *   transfer;
- * - the car's buttons: its HID report descriptor read for the consumer
- *   controls, and a control's press posted as the multimedia button the
- *   iPod's own remotes use;
- * - what waits for room: the answers and the changes told once that find
- *   the link full go as it empties, in order; one past OWED_MAX waiting
- *   is dropped, and logged. */
+/* iAP2's control session, with the iPod as the phone, on the worker
+ * (iap2.h). A message is 40 40, its length and its ID, then parameters,
+ * each its length, its ID and its data; a group parameter's data is more
+ * parameters. Once the link is up the iPod asks for the car's certificate,
+ * challenges it and accepts any answer (the car proves itself to the phone,
+ * so nothing is verified), accepts its identification, then sends what an
+ * iPhone sends next. The car then starts what it wants: USB audio, now
+ * playing, its buttons. */
 
 #include <stdio.h>
 #include <string.h>
@@ -98,11 +79,11 @@
 #define USB_AUDIO_INFORMATION      0xDA01
 #define STOP_USB_AUDIO             0xDA02
 
-/* The iPod's UUID and its library's ID, RockWheel's own in an iPhone's
- * form, the last digits the iPod's (iap2_device_id()), so that a car tells
- * two apart. The library's is a UUID, then -MPN- for the device's own
- * library, then a version. Keep that form: PodBox found an ID ending
- * otherwise may be what silenced its car, and nothing has ruled that out. */
+/* The iPod's UUID and its library's ID take an iPhone's form and end in the
+ * iPod's own digits (iap2_device_id()), so that a car tells two apart. The
+ * library's is a UUID, then -MPN- for the device's own library, then a
+ * version. Keep that form: PodBox found an ID ending otherwise may be what
+ * silenced its car, and nothing has ruled that out. */
 #define ID_LEN (36 + 1)
 #define LIBRARY_ID_LEN (36 + 12 + 1)
 static char device_uuid[ID_LEN];
@@ -117,16 +98,14 @@ static void make_ids(void)
              "52570000-6970-6F64-2D77-%08lX0002-MPN-26.6.2", id);
 }
 
-/* The car's choice of songs to play (PlayMediaLibraryItems) is not taken
- * for this long after it identifies: cars send one at once, which would
- * replace what the user was listening to. Its plain Play resumes in place
- * meanwhile, as later (RevisionOS's idea; this is RockWheel's own code). */
+/* The car's choice of songs to play (PlayMediaLibraryItems) is ignored for
+ * this long after it identifies: cars send one at once, which would replace
+ * what the user was listening to. Its plain Play resumes in place meanwhile
+ * (RevisionOS's idea; this is RockWheel's own code). */
 #define PLAY_GUARD (6 * HZ)
 
 /* the iPod's name, read as the car identifies */
 static char device_name[32];
-
-/* ---- building and reading messages -------------------------------------- */
 
 static struct
 {
@@ -237,8 +216,8 @@ static void group_end(void)
     m.b[m.group + 1] = n;
 }
 
-/* quiet: not logged, as each of the library's updates and the position
- * twice a second, which would push the session's start out of the log */
+/* quiet: not logged, for the library's updates and the twice-a-second
+ * position, which would push the session's start out of the log */
 static bool msg_send_as(bool quiet)
 {
     if (!m.ok)
@@ -293,8 +272,6 @@ static uint32_t get_be(const uint8_t *p, size_t n)
     return v;
 }
 
-/* ---- state -------------------------------------------------------------- */
-
 static uint16_t car_receives[64];  /* what identification says it takes */
 static size_t car_receives_n, car_sends_n;
 static int bt_component = -1;      /* the car's Bluetooth component, or -1 */
@@ -307,7 +284,7 @@ static unsigned car_current;       /* mA PowerSourceUpdate offers, or 0 */
  * logs, with PodBox's Mazda and a Lexus); the iPod does the same */
 static long auth_due, ident_due;   /* when to send each, or 0 */
 
-/* a time for the tick to act at, which is made to come then */
+/* a deadline for the tick, which is woken to act then */
 static long due_in(long ticks)
 {
     const long due = current_tick + ticks;
@@ -317,7 +294,7 @@ static long due_in(long ticks)
 
 static uint8_t next_transfer = 0x80; /* file transfer IDs run 80 to FF */
 static uint8_t artwork;            /* the artwork transfer just named, or 0 */
-/* the cover's transfer: see the now playing part */
+/* the cover's file transfer (artwork_pump()) */
 enum { ART_IDLE, ART_MAKING, ART_SETUP, ART_ANNOUNCED, ART_SENDING };
 static struct
 {
@@ -331,31 +308,28 @@ static struct
     long changed;           /* when the track's cover was asked for */
     long started;           /* when the making, or the setup, began */
 } aw;
-/* How long a cover is waited for, mid-session, before its track's transfer
- * goes empty and the cover late, as at a session's start after 300 ms. A
- * song's JPEG's head comes in tens of milliseconds from a disk that spins or
- * a flash one, a cover made in about half a second; a hard disk asleep
- * takes 1 to 2 s to spin up, longer than this: woken before a track's end
- * for the next one's (WAKE_BEFORE_END), at a skip its cover goes late. Not
- * longer: a car may hold its Now Playing screen while a transfer it was
- * told of isn't open, or time it out. Each cover's note gives the time it
- * took, to tune this by (the owner's choice, 1 s). */
+/* How long a mid-session cover is waited for before its track's transfer
+ * goes empty and the cover follows late (300 ms at a session's start). A
+ * song's JPEG starts in tens of ms and a made cover takes about half a
+ * second, but a sleeping hard disk's 1 to 2 s spin-up is longer: see
+ * WAKE_BEFORE_END. Longer risks a car holding its Now Playing screen or
+ * timing the transfer out; each cover's log note gives its time. */
 #define COVER_WAIT HZ
-/* How long before the playing track's end, in ms, a hard disk is woken for
- * the next track's cover, read at the change: 1 to 2 s of spin-up, and the
- * disk then on for its usual idle time, through the change. A crossfade's
- * change comes its fade-out earlier, and so does the wake. */
+/* ms before the playing track's end at which a hard disk is woken for the
+ * next track's cover: 1 to 2 s of spin-up, then the disk stays on for its
+ * idle time through the change. A crossfade moves the change, and the wake,
+ * a fade-out earlier. */
 #define WAKE_BEFORE_END 3000
 static uint32_t woken_for;        /* the track whose end the disk was woken for */
 static bool no_file_session;      /* a file packet found the link without one */
-/* the library on its way to the car: see the media library part */
+/* the library on its way to the car (library_pump()) */
 static struct
 {
     bool active;            /* the tracks are going */
     bool reset;             /* the next update opens with a reset */
     bool waiting;           /* for the table, to send it unasked */
     int lists;              /* LS_*: the playlists' progress */
-    int next, slots;        /* the slot to send next, of */
+    int next, slots;        /* the next slot to send, and their number */
     int n, rec, xfer;       /* playlists; the next record, the next tracks */
     uint32_t mask;          /* the item properties the car asked for */
     uint32_t tracks;        /* sent */
@@ -405,7 +379,7 @@ static bool report_ids;
 static uint8_t last_report[4][16];
 static uint16_t last_report_id[4];  /* the ID + 1, 0 for a free slot */
 
-/* the answers waiting for room, oldest first: see what waits for room */
+/* answers waiting for room, oldest first (owe()) */
 enum
 {
     OWE_POWER,          /* PowerUpdate: its attribute */
@@ -428,8 +402,8 @@ static unsigned owed_first, owed_n;
 static void owe(uint8_t what, uint16_t arg);
 static void owed_pump(void);
 
-/* The slots the library, the playlists, the cover, now playing and the
- * stream's rate may take: none while an answer waits, which goes first */
+/* Slots the library, playlists, cover, now playing and rate may take: none
+ * while an answer waits, as answers go first. */
 static size_t free_slots(void)
 {
     return owed_n ? 0 : iap2_room();
@@ -484,8 +458,6 @@ void iap2_control_reset(void)
     }
 }
 
-/* ---- USB audio ---------------------------------------------------------- */
-
 /* The rate as an index into an iPhone's nine, in a uint8; an iPhone at
  * 44100 sends 7. It follows that with two uint32s, both 0 from the iPhone,
  * whose meaning is unknown. The stream is the iAP1 one's, at 32, 44.1 or
@@ -494,8 +466,8 @@ static const unsigned long rates[] = {
     8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000,
 };
 
-/* not while the link is full or an answer waits: the tick sends it then,
- * the rate sent not being the stream's */
+/* Not while the link is full or an answer waits: the tick sends it later, as
+ * the rate sent then differs from the stream's. */
 static void send_rate(unsigned long rate)
 {
     size_t i = 0;
@@ -510,13 +482,9 @@ static void send_rate(unsigned long rate)
     rate_sent = rate;
 }
 
-/* The rate is the stream's own, the sink's as playback sets it (the
- * Playback Frequency setting and the track), told at each start, by the
- * tick if the link has no room now, and again whenever it changes; the car
- * then sets the stream to it, 44.1 kHz said while the rate is not known.
- * Then the music resumes as an iAP1 car's would at its session's start: at
- * the first connection, and after a bus reset that paused it
- * (iap2_player_autoplay()). */
+/* Announces the sink's rate, or 44.1 kHz while it isn't known, and the car sets
+ * the stream to it; the tick announces each change. The music then resumes as
+ * at an iAP1 car's session start (iap2_player_autoplay()). */
 static void start_audio(void)
 {
     audio_on = true;
@@ -535,18 +503,14 @@ static void stop_audio(void)
     iap2_port_audio(false);
 }
 
-/* ---- power -------------------------------------------------------------- */
-
-/* StartPowerUpdates lists the attributes the car wants, as a group of empty
- * parameters like StartNowPlayingUpdates'. An iPhone answers each one asked
- * for in a message of its own, 4, 5, 0, 1 and then 6: 4 `01`; 5 `02` at full
- * charge, read as the charging state (0 none, 1 charging, 2 charged);
- * 0 `uint16` 1500; 1 `01`; 6 `uint16` 100 at full charge, read as the
- * battery percentage. Attribute 0 is never more than the car's
- * PowerSourceUpdate offers: an iPhone gives a Lexus offering 1000 mA 1000,
- * and PodBox's Mazda, offering 3000, 1500. Each waits for room, the values
- * read as it goes: the Honda Civic asked behind its library's first
- * updates, and lost the battery's two to a full link. */
+/* StartPowerUpdates lists the attributes the car wants as a group of empty
+ * parameters, like StartNowPlayingUpdates. An iPhone answers each in its own
+ * message, in the order 4, 5, 0, 1, 6: 4 `01`; 5 the charging state (0
+ * none, 1 charging, 2 charged; `02` at full charge); 0 `uint16` 1500, never
+ * above the car's PowerSourceUpdate offer (a Lexus offering 1000 mA gets
+ * 1000, PodBox's Mazda offering 3000 gets 1500); 1 `01`; 6 `uint16` the
+ * battery percentage. Each waits for room and reads its value as it goes: a
+ * car that asked during its library's first updates lost two to a full link. */
 static void power_update(unsigned a)
 {
     if (!msg_start(POWER_UPDATE))
@@ -570,31 +534,27 @@ static void send_power_update(uint32_t wanted_mask)
             owe(OWE_POWER, order[i]);
 }
 
-/* ---- media library ------------------------------------------------------ */
-
 /* The library: 4C01 is a group per library (0 name, 1 ID, 2 type, 0 the
  * device's own). To 4C03, which names the revision the car holds and the
- * item properties it wants (parameter 2), the 4C04s an iPhone sends: the
- * first with 8 `00`, the second 9 `01`; then, unless the car holds this
- * revision already, the items (parameter 2, a group each) in updates of up
- * to a packet, the first opening with 6, a reset; the last carries the
- * revision and 7, the progress, 100. An update on the way carries the
- * revision before this one and progress 0, so a car cut off mid-way asks
- * again from the start. Every track goes, by its key, from the table in
- * memory, as fast as packets leave and a few slots short of full; without
- * the table the library is the playing track alone. An iPhone's own library
- * always holds tracks, and PodBox's car read nothing more after an empty
- * one.
+ * item properties it wants (parameter 2), an iPhone sends 4C04s: the first
+ * with 8 `00`, the second with 9 `01`; then, unless the car holds this
+ * revision, the items (parameter 2, a group each) in updates of up to a
+ * packet, the first opening with 6, a reset; the last carries the revision
+ * and 7, the progress, 100. An update on the way carries the previous
+ * revision and progress 0, so a car cut off midway asks again from the
+ * start. Every track goes by its key from the table in memory, as fast as
+ * packets leave and a few slots short of full. Without the table the library
+ * is the playing track alone: an iPhone's library always holds tracks, and
+ * PodBox's car read nothing more after an empty one.
  *
- * The playlists follow the tracks, each as parameter 3, a group of 0 its
- * ID, 1 its name, 2 the folder it is in, 3 0 and 4 whether it is a folder,
- * then 5 the ID of the file transfer that sends its tracks: [ID, 04, 8-byte
- * size, 00 04, the playlist's 8-byte ID, the library ID and a 0], then the
- * tracks' keys, 8 bytes each in order. The car plays one by sending those
- * keys back. They go as many to an update as a packet holds, each update
- * complete in itself with a revision of its own and progress 100, as an
- * iPhone sends a change. Trap: PodBox's car reloads its library at every
- * complete update, and holding 100 back leaves it reading. */
+ * The playlists follow, each as parameter 3: a group of 0 its ID, 1 its
+ * name, 2 its folder, 3 0 and 4 whether it is a folder, then 5 the ID of the
+ * file transfer with its tracks: [ID, 04, 8-byte size, 00 04, the playlist's
+ * 8-byte ID, the library ID and a 0], then the tracks' 8-byte keys in order.
+ * The car plays one by sending those keys back. They go as many to an update
+ * as a packet holds, each complete with its own revision and progress 100,
+ * as an iPhone sends a change. Trap: PodBox's car reloads its library at
+ * every complete update, and holding 100 back leaves it reading. */
 
 static void send_library_information(void)
 {
@@ -783,8 +743,8 @@ static void library_pump(void)
 static void library_start(uint32_t revision, uint32_t mask,
                           const char *car_revision);
 
-/* Each of the answer's own messages waits for room, and the tracks or the
- * playlists after them */
+/* The answer's own messages each wait for room (owe()); the tracks or the
+ * playlists follow them. */
 static void send_library_updates(uint32_t mask, const char *car_revision)
 {
     const uint32_t revision = iap2_lib_revision();
@@ -920,9 +880,9 @@ static void list_pump(void)
 {
     const struct iap2_list *all;
 
-    /* the playlists of a table made again since their round began: the
-     * transfer under way ended, the whole library sent again as the tick
-     * sends it once the table is back */
+    /* The table was remade since the playlists' round began: end the
+     * transfer under way; the tick sends the whole library again once the
+     * table is back. */
     if (lib.lists != LS_IDLE && lib.table != iap2_lib_table_gen())
     {
         lists_stop();
@@ -1022,8 +982,6 @@ void iap2_control_room(void)
     list_pump();
 }
 
-/* ---- now playing -------------------------------------------------------- */
-
 /* MediaItemAttributes and PlaybackAttributes sub-parameters */
 #define MI_PERSISTENT_ID 0x00
 #define MI_TITLE         0x01
@@ -1082,27 +1040,24 @@ static uint32_t wanted(const uint8_t *g, size_t len, uint32_t fallback)
     return mask;
 }
 
-/* Artwork goes on the file transfer session, a transfer named by its ID in
- * the track's attribute 26. An iPhone opens one with every track, even with
- * nothing to send: [ID, 04 setup, 8-byte size, 00 02 for artwork]; the car
- * answers [ID, 01] to go; the data follows in pieces of [ID, op, bytes], op
- * C0 for the only piece, else 80 the first, 00 the middle ones and 40 the
- * last; the car answers [ID, 05], and [ID, 02] cancels either way. Without
- * it PodBox's car waited half a second before its media library. The cover
- * (artwork.c) is fetched at each change of track, the song's own JPEG or one
- * made from ArtworkDB, and its setup, which states its size, goes when it
- * has come. At a session's start the transfer goes empty after 300 ms if it
- * hasn't, for that half second; later the cover is waited for up to
- * COVER_WAIT, as a car may miss a late cover after an empty transfer (the
- * Honda Civic's covers came only now and then). A cover that comes after an
- * empty one follows as an iPhone sends one: the track's attribute 26 again,
- * naming a new transfer, and the cover in that. Trap: a track left with only
- * the empty one shows the car's own picture, often the artist's. The pieces
- * are as long as the car takes packets, up to IAP2_MAX_PACKET at high speed
- * and a control message's at full speed (link.c). Each cover's setup is
- * noted with what it is and how long it took, and the car's answers to
- * it. Op values for pieces after the first from Nocturne
- * (session/file_transfer.rs), facts only. */
+/* Artwork goes on the file transfer session, in a transfer named by its ID
+ * in the track's attribute 26. An iPhone opens one with every track, even
+ * with nothing to send; without it PodBox's car waited half a second before
+ * its media library. The setup is [ID, 04, 8-byte size, 00 02 for artwork];
+ * the car answers [ID, 01] to go; the data follows in pieces of [ID, op,
+ * bytes], op C0 for the only piece, else 80 the first, 00 the middle ones
+ * and 40 the last; the car answers [ID, 05], and [ID, 02] cancels either way
+ * (op values after the first from Nocturne's session/file_transfer.rs, facts
+ * only). Pieces are as long as the car takes packets: up to IAP2_MAX_PACKET
+ * at high speed, a control message's at full speed (link.c).
+ *
+ * The cover (artwork.c), the song's JPEG or one made from ArtworkDB, is
+ * fetched at each change of track, and its setup goes when it has come. At a
+ * session's start the transfer goes empty after 300 ms; later the cover is
+ * waited for up to COVER_WAIT, as a car may miss a cover that follows an
+ * empty transfer. A late cover follows as an iPhone sends one: attribute 26
+ * again, naming a new transfer. Trap: a track left with only the empty
+ * transfer shows the car's own picture, often the artist's. */
 
 /* False when it did not go: no free slot, more than a packet holds, or no
  * file transfer session on the link */
@@ -1255,9 +1210,9 @@ static void artwork_pump(void)
             else if (!announce_late_artwork(size))
                 return;
         }
-        /* mid-session the track's own transfer waits for its cover, a while;
-         * at the session's start it goes empty after 300 ms, as PodBox's
-         * car waited for it before its library */
+        /* mid-session the track's transfer waits up to COVER_WAIT for its
+         * cover; at the session's start it goes empty after 300 ms, as
+         * PodBox's car waits for it before its library */
         else if (!aw.late && free_slots() > 0 &&
                  TIME_AFTER(current_tick, aw.started
                             + (aw.mid ? COVER_WAIT : HZ * 3 / 10)))
@@ -1452,11 +1407,11 @@ static bool send_position(unsigned long elapsed)
     return msg_send_as(true);
 }
 
-/* A hard disk woken, or kept on, WAKE_BEFORE_END before the playing
- * track's end for the next track's cover: while covers go to the car, the
- * music plays and another track follows by itself. Once on a track's way to
- * its end, again only if it is wound back before that. The wake is posted to
- * the storage's thread, not waited for here. */
+/* Wakes a hard disk WAKE_BEFORE_END before the playing track's end for the
+ * next track's cover, while covers go to the car, the music plays and
+ * another track follows by itself. Once per track, unless it is wound back
+ * before that point. The wake is posted to the storage thread, not waited
+ * for. */
 static void wake_for_next_cover(const struct iap2_now *np, int state)
 {
     if (!np->length || !(media_mask & 1u << MI_ARTWORK) || no_file_session)
@@ -1518,8 +1473,6 @@ static void poll_now_playing(void)
     np_full = false;
     send_now_playing(track);
 }
-
-/* ---- the car's buttons -------------------------------------------------- */
 
 /* The input controls of a HID report descriptor on the consumer page: each
  * one-bit variable as itself, each array as its run of usages. */
@@ -1647,8 +1600,6 @@ static void take_hid_report(const uint8_t *r, size_t len)
     }
     memcpy(last, r, len);
 }
-
-/* ---- the conversation --------------------------------------------------- */
 
 static uint32_t rnd;
 
@@ -1821,11 +1772,11 @@ void iap2_control_receive(const uint8_t *msg, size_t len)
         send_power_update(wanted(p, plen, 0));
         break;
     case POWER_SOURCE_UPDATE:
-        /* CarPlayAvailability before this, or within a millisecond of it,
-         * and PodBox's car went quiet after StartHID; 10 ms after, behind
-         * StartHID, and it went on to StartPowerUpdates. An iPhone sends it
-         * 8 to 115 ms after accepting identification. Sent from the tick,
-         * 50 to 150 ms on, or at StartHID if that comes first. */
+        /* CarPlayAvailability sent before this, or within a millisecond,
+         * made PodBox's car go quiet after StartHID; sent 10 ms after,
+         * behind StartHID, it went on to StartPowerUpdates. An iPhone sends
+         * it 8 to 115 ms after accepting identification. The tick sends it
+         * 50 to 150 ms on, or StartHID does if sooner. */
         if ((v = find(p, plen, 0, &n)) && n == 2)
             car_current = get_be(v, 2);
         if (identified && car_takes(CARPLAY_AVAILABILITY))
@@ -1945,24 +1896,6 @@ void iap2_control_tick(void)
     library_pump();
 }
 
-/* ---- what waits for room ------------------------------------------------ */
-
-/* An answer to the car's request, or a change it is told once, that finds the
- * link full waits here and goes as the link has room again, in the order owed,
- * ahead of what the library, the playlists, the cover, now playing and the
- * stream's rate send, which wait while one does (free_slots()): the car gets
- * every one, but past OWED_MAX waiting at once, more than every kind of them,
- * which only a car that has stopped reading its link makes: that one is
- * dropped, and logged. The Honda Civic lost two PowerUpdates to a full link,
- * behind its library's first updates. Each is built as it goes, from the state
- * then; one owed again while it waits goes once. PodBox df287ce13f's idea, the
- * state kept and sent again, as the cover's setup has it.
- *
- * The conversation's start, from the certificate's request to what follows
- * IdentificationAccepted, is sent without: the car answers each of the
- * iPod's messages there before the next, its answer acknowledging them, so
- * the link holds the six after identification at most, of its eight. */
-
 static void send_owed(uint8_t what, uint16_t arg)
 {
     switch (what)
@@ -2010,9 +1943,14 @@ static void owed_pump(void)
     }
 }
 
-/* Sent now if nothing waits and there is room, else as there is. Lost, and
- * logged as before, only past OWED_MAX waiting: more than every kind owed
- * at once, as a car that has stopped reading its link might make. */
+/* Sends an answer or a one-time change now if nothing waits and there is
+ * room; else it waits and goes in order as the link empties, ahead of the
+ * library, playlists, cover, now playing and rate (free_slots()). It is
+ * built from the state as it goes; one owed twice goes once (PodBox
+ * df287ce13f). Past OWED_MAX waiting, only from a car that stopped reading,
+ * it is dropped and logged. The conversation's start needs none: the car
+ * answers each message there before the next, so the link holds at most the
+ * six after identification, of its eight. */
 static void owe(uint8_t what, uint16_t arg)
 {
     for (unsigned i = 0; i < owed_n; i++)

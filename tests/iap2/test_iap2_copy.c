@@ -100,8 +100,8 @@ static int by_key(const void *a, const void *b)
     return x < y ? -1 : x > y;
 }
 
-/* A table of entries, with lists playlists over at most pool songs: one
-   entry in five without a song, as a podcast or a deleted one */
+/* A table of entries, with lists playlists over at most pool songs: one entry
+   in five has no song, as a podcast's or a deleted one's. */
 static void make_table(struct iap2_table *t, struct arrays *a, int entries,
                        int lists, int pool, uint32_t seed)
 {
@@ -151,7 +151,7 @@ static bool same(const struct iap2_table *x, const struct iap2_table *y)
         && !memcmp(x->pool, y->pool, x->used * sizeof(*x->pool));
 }
 
-/* read into B, which has other bytes first */
+/* Reads into B, which has other bytes first. */
 static enum iap2_copy_result load(struct iap2_table *t, uint64_t stamp,
                                   int entries, int capacity)
 {
@@ -212,7 +212,7 @@ static void written_then_read(void)
             CHECK_EQ(r.used, IAP2_POOL_MAX);
         }
     }
-    /* none of the songs music */
+    /* none of the songs is music */
     struct iap2_table t, r;
     make_table(&t, &A, 50, 0, 0, 3);
     memset(A.keys, 0, sizeof(A.keys));
@@ -277,8 +277,8 @@ static void cut_and_changed(void)
     host_write(work, size + 1);
     CHECK_EQ(load(&r, stamp, E, CAP), IAP2_COPY_DAMAGED);
 
-    /* a bit, or the whole byte, changed anywhere: the head's stamp and
-       count say another library, the rest is damaged */
+    /* A bit, or the whole byte, changed anywhere: the head's stamp and count
+       say another library, and the rest is damaged. */
     const long stamp_at = offsetof(struct copy_head, stamp);
     const long count_at = offsetof(struct copy_head, entries);
     taken = 0;
@@ -308,8 +308,8 @@ static void cut_and_changed(void)
     free(data);
 }
 
-/* copy.c writes what it's given: one not as library.c makes them, saved
-   whole, is still never taken */
+/* copy.c writes what it's given: one not made as library.c makes them, saved
+   whole, is still never taken. */
 static void made_otherwise(void)
 {
     enum { TWO_SWAPPED, KEY_TWICE, ORDER_PAST, KEY_WITHOUT_SONG, SONG_PAST,
@@ -404,8 +404,8 @@ static void head_beyond(void)
         CHECK_EQ(load(&r, 3, E, CAP), IAP2_COPY_DAMAGED);
         free(work);
     }
-    /* the head unchanged, its crc made so: taken, which says the cases
-       above were refused for their fields */
+    /* The head unchanged, its crc made so, is taken, which says the cases
+       above were refused for their fields. */
     unsigned char *work = malloc(size);
     memcpy(work, data, size);
     host_write(work, size);

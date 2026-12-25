@@ -25,7 +25,11 @@ a computer writes over it at a sync, its iTunesDB always of another size:
     sync-all    every cover again, under new numbers (107-109)
     sync-part   the third song's alone (107); the first two songs' links
                 left as numbers of the old artwork's, each another song's
-    sync-none   iTunesDB alone, its links as they were
+    sync-none   iTunesDB alone, its links as they were, and the podcast
+                linked to an image (110) that never came
+    connect     iTunesDB alone, its links as they were, as Finder writes it
+                at a connection without a sync
+    connect-gone  the same again, the first song deleted
     sync-other  iTunesDB alone, as a sync after sync-part that brings
                 none of the songs still to come
     sync-same   an ArtworkDB as big as RockWheel's empty one that lists an
@@ -52,8 +56,8 @@ links its own (7), and a stale image (9) names it too. Over it:
                 songs waiting brought
     sync-finder-none  iTunesDB alone, each song linked to another's or the
                 stale old image: the first to 9, the second to 7, the third
-                to 3
-    sync-finder-again the same again
+                to 3; and the podcast to one (11) that never came
+    sync-finder-again the same again, the podcast's link cleared
     sync-finder-all   every cover, the second song sharing the first's
                 image (101) again
 
@@ -81,11 +85,13 @@ NEW_IDS = (108, 109, 107)
 SONGS = (101, 102, 103)
 
 
-def tracks(links, name):
-    """make_itunesdb's tracks, the songs' links as given, the podcast with
-    none"""
+def tracks(links, name, gone=()):
+    """make_itunesdb's tracks but those gone, the songs' links as given, the
+    podcast with none"""
     out = []
     for t in m.TRACKS:
+        if t[0] in gone:
+            continue
         extra = dict(t[5])
         extra.pop('art_id', None)
         if t[0] in links:
@@ -201,7 +207,11 @@ def main():
     ipod(root, 'sync-part', tracks({101: 105, 102: 104, 103: 107},
                                    'Test iPod part'),
          artworkdb(new[:1], 108), ithmb([0x2202]))
-    ipod(root, 'sync-none', tracks(old_links, 'Test iPod none'))
+    ipod(root, 'sync-none', tracks({**old_links, 104: 110},
+                                   'Test iPod none'))
+    ipod(root, 'connect', tracks(old_links, 'Test iPod connect'))
+    ipod(root, 'connect-gone', tracks(old_links, 'Test iPod gone',
+                                      gone=(101,)))
     ipod(root, 'sync-other', tracks({101: 105, 102: 104, 103: 107},
                                     'Test iPod other'))
     ipod(root, 'sync-same', tracks({101: 105, 102: 104, 103: 107},
@@ -231,7 +241,7 @@ def main():
     ipod(root, 'sync-finder-other',
          tracks({101: 3, 102: 3, 103: 100, 104: 101}, 'Test iPod F other'))
     ipod(root, 'sync-finder-none',
-         tracks({101: 9, 102: 7, 103: 3}, 'Test iPod F none'))
+         tracks({101: 9, 102: 7, 103: 3, 104: 11}, 'Test iPod F none'))
     ipod(root, 'sync-finder-again',
          tracks({101: 9, 102: 7, 103: 3}, 'Test iPod F again'))
     ipod(root, 'sync-finder-all',

@@ -133,8 +133,8 @@ static bool alloc_ogg_buffers(ogg_sync_state *oy, ogg_stream_state *os,
     return false;
 }
 
-/* Searched a block at a time: byte by byte through the codec API, a picture
-   of 300 KB in OpusTags held a track's start for 2.7 s on the iPod */
+/* Searched a block at a time: byte by byte through the codec API, a large
+   picture in OpusTags would hold a track's start for seconds */
 #define SCAN_BLOCK 4096
 
 /* Find the first copy of what, len bytes of it, at or after pos: leave the

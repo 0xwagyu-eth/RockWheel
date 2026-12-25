@@ -43,7 +43,7 @@
 #include "lang.h"
 #include "debug.h"
 
-/* as read from the file, and as UTF-8 which can take up to twice as much */
+/* as read from the file, and as UTF-8, which can take up to twice as much */
 #define LYRICS_RAW_SIZE  8192
 #define LYRICS_TEXT_SIZE (2 * LYRICS_RAW_SIZE)
 #define LYRICS_MAX_LINES 512
@@ -52,33 +52,22 @@
 #define LYRICS_DIR       "/Lyrics"
 /* the view stays where the wheel left it this long, then follows again */
 #define LYRICS_HOLD      (4*HZ)
-/* Synced lyrics' view moves on to a line with words' times in time to read
-   it (times_lead()), in ms: LYRICS_LEAD before it is first heard, at its
-   first word's time, or its own for text before that word, but not before
-   the line before is seen to end, nor after the line is first heard. To a
-   line without words' times, an empty one too, it moves on at the line's
-   own time, which is often ahead of the singing already, as it does to one
-   first heard no earlier than the next line's time. Lines of one time come
-   together, all but the last passed over as before, as the one of them with
-   words' times heard first would: a translation without them comes with its
-   line. A line keeps the view at least as long as it did at the lines' own
-   times, or LYRICS_SHOWN_MIN if that is less, where that does not keep the
-   next line from the view as it is first heard: in very fast short lines
-   the lead shrinks so that each line keeps its old time */
+/* the view's lead before a line is first heard, and the least time a line
+   keeps the view, in ms (times_lead()) */
 #define LYRICS_LEAD       300
 #define LYRICS_SHOWN_MIN  500
 
-/* aligned for words[], which it holds once the file read into it is
-   decoded into text and parsed */
+/* aligned for words[], which it holds once the file read into it is decoded
+   into text and parsed */
 static unsigned char raw[LYRICS_RAW_SIZE] __attribute__((aligned(4)));
 static char text[LYRICS_TEXT_SIZE];
-/* the text in text[] is the start of a longer one, which the read cut at
-   LYRICS_RAW_SIZE, or the import at ITUNESDB_NOTES_MAX (text_cut_mark()) */
+/* text[] holds the start of a longer text, cut by the read at
+   LYRICS_RAW_SIZE or by the import at ITUNESDB_NOTES_MAX (text_cut_mark()) */
 static bool text_cut;
 static struct {
     unsigned short start, len; /* in text */
     short time;                /* the timed line it shows, or -1 */
-    signed char form;          /* of the ideographs of its whole line */
+    signed char form;          /* the ideograph form of its whole line */
 } lines[LYRICS_MAX_LINES];
 static int line_count;
 static int top_line;           /* of the header's lines and the text's */
@@ -87,34 +76,32 @@ static int rows_shown = 1;
    (lyrics_load()'s head) */
 static int head_lines;
 
-/* Synced lyrics, as LRC has them and a SYLT frame is read into
-   (read_sylt()): when each line is sung, in ms, in that order; none for
-   plain text */
+/* Synced lyrics, from LRC or a SYLT frame (read_sylt()): when each line is
+   sung, in ms, in that order; none for plain text */
 static struct timed_line {
     long ms;
     unsigned short start, len; /* in text */
     short line;                /* its first line in lines[] */
-    short lead;                /* the view on it this long before ms, after
-                                  it where less than 0 */
+    short lead;                /* the view comes to it this long before ms,
+                                  after it where negative */
 } times[LYRICS_MAX_TIMES];
 static int time_count;
-/* the line sung now, as the view has it: from as the view moves on to it,
+/* the line sung now as the view has it: from when the view moves on to it,
    a moment before it is first heard (times_lead()), its words still lit at
    their own times; -1 before the first */
 static int current = -1;
 static long hold_until;
 
 /* An enhanced LRC times each word too, <mm:ss.xx> before it: where each
-   starts in text and when, in ms after its line's first time, so that a
-   line sung again (a chorus timed more than once) has its words sung again
-   with it; a SYLT frame's entries in a line are its words. In raw[],
-   which holds the file only until it is parsed: no memory of their own.
-   In text order, as the lines are packed there */
+   starts in text and when, in ms after its line's first time, so that a line
+   sung again (a chorus timed twice) sings its words again. A SYLT frame's
+   entries in a line are its words. Held in raw[] once the file is parsed, in
+   text order: no memory of their own */
 struct lyrics_word {
     unsigned short at;         /* its first byte in text */
     unsigned short ms;         /* after its line's first time; with
-                                  WORD_END, at the line's end, when the
-                                  line's last word ends */
+                                  WORD_END, at the line's end, when its
+                                  last word ends */
 };
 #define WORD_END   0x8000
 #define WORD_MS(w) ((long)((w).ms & 0x7fff))
@@ -122,47 +109,42 @@ struct lyrics_word {
 static struct lyrics_word *const words = (struct lyrics_word *)raw;
 static int word_count;
 
-/* The large view (Large Lyrics): synced lyrics in a font of their own, far
-   larger than the lists', within margins of a 25th of the width; from the
-   line at its top (big_anchor), the line sung now unless the wheel moved
-   it, each line's rows a font's height apart and half of that between
-   lines, as many rows as fit whole; the line sung now lit word by word,
-   those to come faint, those sung gone. Not for plain lyrics, nor for those
-   with a letter of an alphabet the font lacks or more characters than its
-   cache holds (big_alphabet()) */
+/* The large view (Large Lyrics): synced lyrics in a font of their own, within
+   margins of a 25th of the width, from the line at its top (big_anchor); a
+   line's rows a font's height apart and half that between lines. Not for
+   plain lyrics, nor for those with letters the font lacks or more characters
+   than its cache holds (big_alphabet()) */
 #if LCD_HEIGHT >= 240
 #define LARGE_FONT   FONT_DIR "/37-Inter-Bold-Lyrics.fnt"
 #else
 #define LARGE_FONT   FONT_DIR "/28-Inter-Bold-Lyrics.fnt"
 #endif
-/* the glyphs its cache is made for, of which it holds 126: all of a song's
-   lyrics, read as they are loaded (big_glyphs_read()), the disk busy for
-   them anyway, so that the font's own glyphs aren't read as they are drawn;
-   a song in one alphabet has 55 to 80, one in Latin and Cyrillic both about
-   110 (big_alphabet()). A sign past the font's last, U+266B, comes from the
-   fallback font, Unifont, as it does in today's view */
+/* The glyphs its cache is made for, of which it holds 126: all of a song's
+   lyrics, read as they are loaded (big_glyphs_read()) while the disk is busy
+   anyway, so the font's glyphs aren't read as they are drawn. A song in one
+   alphabet has 55 to 80, one in Latin and Cyrillic about 110. U+266B, past
+   the font's last, comes from the fallback font, Unifont */
 #define LARGE_GLYPHS 128
 static int large_font = -1;    /* loaded (lyrics_large_apply()), or -1 */
 static bool large_due;         /* to be loaded at the next start from stopped:
                                   turned on from another thread, or while
                                   recording */
 static bool large_started;     /* by the skins' first load */
-static unsigned int large_thread; /* that loads it: the one of the skins */
+static unsigned int large_thread; /* the skins' thread, which loads it */
 
-static bool big;               /* the lyrics loaded are in the large view */
+static bool big;               /* the loaded lyrics are in the large view */
 static int big_anchor = -1;    /* the timed line at its top, -1 the first */
-/* The sweep: the word being sung lit across from its start to its end, a
-   soft edge of a third of the font's height ahead of what is lit, its
-   columns each drawn alone in its own mix of the two colours, so that it
-   takes no memory; its frame every LYRICS_SWEEP_TICKS while a word is
-   sung, only the rows whose light moved drawn again and pushed, each
-   alone. sweep_at: the song's time for it (sweep_time()) */
+/* The sweep lights the word being sung from its start to its end, with a soft
+   edge a third of the font's height ahead, each column drawn alone in its own
+   mix of the two colours, so it takes no memory. A frame every
+   LYRICS_SWEEP_TICKS while a word is sung redraws and pushes only the rows
+   whose light moved. sweep_at: the song's time for it (sweep_time()) */
 #define LYRICS_SWEEP_TICKS 3
 #define BIG_ROWS 16            /* of a line, lit; a longer one's rest faint */
 static long sweep_at;
-/* how a row of the line sung now is lit: to sung in its colour, from there
-   to edge in the soft edge, whose front is at front (0 with no edge), the
-   rest still to be sung; in pixels of the row */
+/* How a row of the line sung now is lit, in pixels of the row: to sung in its
+   colour, from there to edge in the soft edge whose front is at front (0 for
+   none), the rest still to be sung */
 struct row_lit {
     short sung, edge, front;
 };
@@ -171,29 +153,27 @@ static int big_live = -1;
 static int big_rows;
 static short big_row_y[BIG_ROWS];   /* each one's top in the viewport, or -1 */
 static struct row_lit big_lit[BIG_ROWS];
-/* a line taller than the view at its top: its rows passed over, so that
-   the one being sung shows (big_skip_at()); big_fit: the rows it holds */
+/* a line taller than the view at its top: its rows passed over so that the
+   one being sung shows (big_skip_at()); big_fit: the rows it holds */
 static int big_skip;
 static int big_fit = BIG_ROWS;
-/* A long pause, as Apple Music shows one: three round dots in the place of
-   the line sung now, the lines to come below them, lit one after another so
-   that they count down to the next line. Where the view is at a pause, an
-   empty timed line, or before the first line, and the next line comes on
-   LYRICS_DOTS_MIN or more after the pause starts (big_pause()); a shorter
-   one, a breath between lines as most of lrclib's of 2 to 4 s are, stays as
-   it was, the next line at the top, faint. All three are lit
-   LYRICS_DOTS_LAST before that line comes (dots_lit()). big_dots: those lit
-   as drawn, 0 for none; big_dots_y: their row's top in the viewport */
+/* A long pause shows three round dots in place of the line sung now, lit one
+   after another to count down to the next line, as Apple Music does: where
+   the view is at an empty timed line, or before the first, and the next line
+   comes LYRICS_DOTS_MIN or more after the pause starts (big_pause()). All
+   three are lit LYRICS_DOTS_LAST before that line (dots_lit()). big_dots:
+   those lit as drawn, 0 none; big_dots_y: their row's top in the viewport.
+   LYRICS_DOTS_MIN is past most of lrclib's breaths between lines, 2 to 4 s */
 #define LYRICS_DOTS_MIN   4000
 #define LYRICS_DOTS_LAST  1000
 static int big_dots;
 static int big_dots_y;
 
-/* what the lines are of, also when the track has none: of which page
-   (enum lyrics_page), as both are read into the same buffer. For that
-   track and layout, each page as it was found, and where it was when the
-   other took the buffer: a page without text isn't looked for again, one
-   with text is read again and shown where it was left */
+/* What the lines are of, also when the track has none, and of which page
+   (enum lyrics_page), as both are read into the same buffer. For that track
+   and layout, each page as found and where it was when the other took the
+   buffer: a page without text isn't looked for again, one with text is read
+   again and shown where it was left */
 static struct {
     char path[MAX_PATH];
     int width, font, height, head, large, page;
@@ -205,9 +185,9 @@ static struct {
     } pages[LYRICS_PAGE_NOTES + 1];
 } loaded;
 
-/* The codepage of an .lrc that isn't UTF-8: the one set for tags, unless
-   that is UTF-8 too, as it is by default; then Cyrillic when a third of
-   the letters are high bytes, as in an old Russian file, else Western */
+/* The codepage of an .lrc that isn't UTF-8: the one set for tags, unless that
+   is UTF-8 too (the default); then Cyrillic when a third of the letters are
+   high bytes, as in an old Russian file, else Western */
 static int legacy_codepage(int n)
 {
     if (global_settings.default_codepage != UTF_8)
@@ -224,8 +204,8 @@ static int legacy_codepage(int n)
     return high * 3 > letters ? WIN_1251 : WIN_1252;
 }
 
-/* n less a UTF-8 character cut at its end, as the 8 KB read cuts a
-   longer text */
+/* n less a UTF-8 character cut at its end, as the 8 KB read cuts a longer
+   text */
 static int utf8_whole(int n)
 {
     int i = n;
@@ -281,7 +261,7 @@ static bool read_embedded(const struct mp3entry *id3)
                                  MIN(lyrics->size, LYRICS_RAW_SIZE));
     close(fd);
     text_cut = lyrics->size > LYRICS_RAW_SIZE;
-    /* without the mark of a .lrc put in as it was */
+    /* without the byte order mark of an .lrc put in as it was */
     if (lyrics->encoding == CHAR_ENC_UTF_8 && n >= 3
         && raw[0] == 0xef && raw[1] == 0xbb && raw[2] == 0xbf)
     {
@@ -294,7 +274,8 @@ static bool read_embedded(const struct mp3entry *id3)
     return true;
 }
 
-/* whole: the n bytes aren't cut by a read, a character at their end as well */
+/* whole: the n bytes aren't cut by a read, so a character at their end must
+   be whole too */
 static bool valid_utf8(const unsigned char *s, int n, bool whole)
 {
     for (int i = 0; i < n; i++)
@@ -325,8 +306,8 @@ static bool read_file(const char *path)
         return false;
     text_cut = cut;
 
-    /* UTF-8 with or without its mark, UTF-16 by its mark, else a
-       codepage of one byte a letter, as the old players' files are */
+    /* UTF-8 with or without its mark, UTF-16 by its mark, else a one-byte
+       codepage, as old players' files are */
     if (n >= 3 && raw[0] == 0xef && raw[1] == 0xbb && raw[2] == 0xbf)
     {
         memmove(raw, raw + 3, n - 3);
@@ -347,9 +328,8 @@ static bool read_file(const char *path)
     return true;
 }
 
-/* An .lrc file for the track: of the same name beside it, else in /Lyrics
-   by "artist - title" or by the title, as Finder's own file names are
-   random */
+/* An .lrc file for the track: of the same name beside it, else in /Lyrics by
+   "artist - title" or by the title, as Finder's own file names are random */
 static bool read_lrc(const struct mp3entry *id3)
 {
     char path[MAX_PATH];
@@ -388,8 +368,8 @@ static bool read_lrc(const struct mp3entry *id3)
     return false;
 }
 
-/* [mm:ss], [mm:ss.x] to [mm:ss.xxx] or [mm:ss:xx] at p, or the same in <>
-   as an enhanced file times each word: its length, 0 if it is none */
+/* [mm:ss], [mm:ss.x] to [mm:ss.xxx] or [mm:ss:xx] at p, or the same in <> as
+   an enhanced file times each word: its length, 0 if it is none */
 static int parse_time(const char *p, char open, char close, long *ms)
 {
     const char *s = p;
@@ -450,9 +430,9 @@ static const char *next_line(const char *s)
     return s;
 }
 
-/* The parts of a timed line, for LRC's and a SYLT frame's alike: its text
+/* The parts of a timed line, for LRC's and a SYLT frame's alike: its text is
    packed at the end of text so far, out, from start; its words' times in
-   words[] from first_word on. */
+   words[] from first_word on */
 
 /* A word starting at out, after ms past its line's first time: a time
    right after another, as an end before the next start, moves that one */
@@ -469,9 +449,8 @@ static void word_add(int first_word, const char *out, long after)
     }
 }
 
-/* The line's end, its spaces at the end left out; where it ends: a time
-   after the last word starts none, and is kept at the line's end, as its
-   last word ends then */
+/* Closes the line, its trailing spaces left out. A time after the last word
+   starts none and is kept at the line's end, as its last word ends then */
 static char *line_close(char *start, char *out, int first_word)
 {
     while (out > start && out[-1] == ' ')
@@ -510,10 +489,10 @@ static void times_reverse(struct timed_line *a, struct timed_line *b)
     }
 }
 
-/* Two runs in the order they are sung, [a, m) and [m, b), as one in place,
-   lines of the same time in the order they came: the longer run's middle
-   line and the place it goes in the other found, the lines between them
-   swapped round, and each side so again */
+/* Merges two runs in the order they are sung, [a, m) and [m, b), in place,
+   lines of the same time in the order they came: the longer run's middle line
+   and its place in the other are found, the lines between swapped round, and
+   each side merged so again */
 static void times_merge(struct timed_line *a, struct timed_line *m,
                         struct timed_line *b)
 {
@@ -562,9 +541,9 @@ static void times_merge(struct timed_line *a, struct timed_line *m,
     times_merge(middle, cut2, b);
 }
 
-/* in the order they are sung, the same line where a chorus repeats; a
-   positive offset shows the lines sooner. Runs of 1, 2, 4... merged, which
-   keeps lines of the same time in the order they came */
+/* Sorts into the order sung, the same line where a chorus repeats; a positive
+   offset shows the lines sooner. Runs of 1, 2, 4... are merged, which keeps
+   lines of the same time in the order they came */
 static void times_sort(long offset)
 {
     for (int i = 0; i < time_count; i++)
@@ -575,10 +554,10 @@ static void times_sort(long offset)
                         times + MIN(i + 2 * width, time_count));
 }
 
-/* Lyrics in LRC, two lines or more starting with a time: the lines in
-   times[], sorted, their words packed at the start of text without the
-   times. Lines without one, as [ar:] and the like, are left out, and
-   [offset:] applies. Plain text is left as it is. */
+/* LRC lyrics, two lines or more starting with a time: the lines in times[],
+   sorted, their words packed at the start of text without the times. Lines
+   without one, as [ar:], are left out, and [offset:] applies. Plain text is
+   left as it is */
 static void parse_synced(void)
 {
     long ms;
@@ -646,21 +625,20 @@ static void parse_synced(void)
     times_sort(offset);
 }
 
-/* A SYLT frame's body, the synced lyrics of an ID3 tag (ID3v2.3 4.10,
-   ID3v2.4 4.9), as read into raw[]: its text encoding, its language, the
-   format of its times, the kind of its text and a description; then its
-   entries, each a text ended by a nil, two in UTF-16, and the time it is
-   sung, 4 bytes from the most significant. */
+/* A SYLT frame's body, an ID3 tag's synced lyrics (ID3v2.3 4.10, ID3v2.4
+   4.9), as read into raw[]: its text encoding, language, time format, content
+   type and a description; then its entries, each a text ended by a nil (two
+   in UTF-16) and the time it is sung, 4 bytes, most significant first */
 struct sylt {
     const unsigned char *p;   /* the next string */
-    const unsigned char *end; /* of what was read */
+    const unsigned char *end; /* the end of what was read */
     int encoding;             /* the frame's: 0 Latin-1, 1 UTF-16 with a
                                  byte order mark, 2 UTF-16BE, 3 UTF-8 */
     int unit;                 /* its bytes a character, at least */
     int le;                   /* UTF-16 little-endian, 0 big, -1 not known */
 };
 
-/* the times past the latest an LRC can give, [9999:59.999], taken as it */
+/* times past the latest an LRC can give, [9999:59.999], are taken as it */
 #define LYRICS_LAST_MS 599999999L
 
 static int sylt_char(const struct sylt *y, const unsigned char *u)
@@ -675,9 +653,9 @@ static bool line_break(int c)
     return c == '\n' || c == '\r';
 }
 
-/* The string at y->p, from *s to *e, its nil left out; after a byte order
-   mark, which sets UTF-16's from there on; y->p after its nil. None
-   without a nil before the end */
+/* The string at y->p, from *s to *e without its nil; after a byte order mark,
+   which sets UTF-16's order from there on; y->p after its nil. None without
+   a nil before the end */
 static bool sylt_string(struct sylt *y, const unsigned char **s,
                         const unsigned char **e)
 {
@@ -701,7 +679,7 @@ static bool sylt_string(struct sylt *y, const unsigned char **s,
     return true;
 }
 
-/* An entry whole, its text as sylt_string() gives it, its time in *stamp */
+/* an entry whole: its text as sylt_string() gives it, its time in *stamp */
 static bool sylt_entry(struct sylt *y, const unsigned char **s,
                        const unsigned char **e, unsigned long *stamp)
 {
@@ -714,9 +692,8 @@ static bool sylt_entry(struct sylt *y, const unsigned char **s,
 }
 
 /* UTF-16's byte order where no mark gives it before a string: that of the
-   first mark after, else, as utf16_has_bom() guesses, by the first
-   character with one byte nil, as Latin letters, spaces and line breaks
-   are; else little-endian */
+   first mark after, else as utf16_has_bom() guesses by the first character
+   with one byte nil (Latin letters, spaces, line breaks), else little-endian */
 static int sylt_order(struct sylt y)
 {
     const unsigned char *s, *e;
@@ -734,8 +711,8 @@ static int sylt_order(struct sylt y)
     return 1;
 }
 
-/* Whether the entries say where lines break, as ID3 has it: a line break
-   that starts an entry but the first starts a line, one that ends an
+/* Whether the entries say where lines break, as ID3 has it: a line break at
+   the start of an entry but the first starts a line, one at the end of an
    entry but the last ends one. Else each entry is a line, as many tools
    write them */
 static bool sylt_breaks(struct sylt y)
@@ -752,8 +729,8 @@ static bool sylt_breaks(struct sylt y)
     return false;
 }
 
-/* an MPEG audio frame's samples, for times in frames; 0 if the track
-   isn't MPEG audio of a known rate */
+/* an MPEG audio frame's samples, for times in frames; 0 if the track isn't
+   MPEG audio of a known rate */
 static int mpeg_frame_samples(const struct mp3entry *id3)
 {
     if (id3->frequency == 0)
@@ -771,7 +748,7 @@ static int mpeg_frame_samples(const struct mp3entry *id3)
     }
 }
 
-/* A line of the frame's ended: one of a single entry timed as a line, as
+/* closes a line of the frame: one of a single entry is timed as a line, as
    an LRC line without words' times */
 static char *sylt_line_close(char *start, char *out, int first_word,
                              int entries, long ms)
@@ -783,15 +760,14 @@ static char *sylt_line_close(char *start, char *out, int first_word,
     return out;
 }
 
-/* The track's SYLT frame into the lines and words LRC's are parsed into,
-   packed at the start of text, sorted as LRC's are: a line from each entry
-   with a line break before it, the entries of a line its words, its time
-   the first's; where no entry breaks a line, a line from each. An entry
-   timed before the one before it in its line is held at that one's time.
-   Its times in ms, or in MPEG frames, which an MPEG track's rate turns
-   into ms; another format, or frames in another track, is refused. Up to
-   the last whole entry that raw[] and text hold. False, with text perhaps
-   written over, if none has text. */
+/* Reads the track's SYLT frame into the lines and words LRC's are parsed
+   into, packed at the start of text and sorted as LRC's: a line at each entry
+   with a line break before it, its entries its words, its time the first's;
+   with no line breaks, a line per entry. An entry timed before the one before
+   it in its line is held at that one's time. Times in ms, or in MPEG frames
+   turned into ms by an MPEG track's rate; others are refused. Up to the last
+   whole entry raw[] and text hold. False, text perhaps overwritten, if none
+   has text */
 static bool read_sylt(const struct mp3entry *id3)
 {
     text_cut = false; /* synced: its lines' times stay as they are */
@@ -800,8 +776,8 @@ static bool read_sylt(const struct mp3entry *id3)
         return false;
     const int n = id3_read_synced_lyrics(fd, id3, raw, sizeof(raw));
     close(fd);
-    /* its encoding, language, times' format: 1 MPEG frames, 2 ms; and the
-       kind of its text, which read_frames() chose it by */
+    /* its encoding, language, time format (1 MPEG frames, 2 ms) and content
+       type, which read_frames() chose it by */
     if (n < 6 || raw[0] > 3)
         return false;
     const int samples = raw[4] == 1 ? mpeg_frame_samples(id3) : 0;
@@ -820,9 +796,8 @@ static bool read_sylt(const struct mp3entry *id3)
     const bool breaks = sylt_breaks(y);
     const bool cp_utf8 = global_settings.default_codepage == UTF_8;
 
-    /* the words go into raw[] behind the entries read: an entry takes 5
-       bytes at least, after a header of 7, a word 4, and an entry gives
-       one at most */
+    /* The words go into raw[] behind the entries read: an entry takes 5 bytes
+       at least after a header of 7, a word 4, and an entry gives one at most */
     char *out = text, *start = text;
     char *const limit = text + sizeof(text) - 1;
     long line_ms = 0, held = 0;
@@ -843,8 +818,8 @@ static bool read_sylt(const struct mp3entry *id3)
             e -= y.unit;
             after = true;
         }
-        /* all of it in text, decoded: UTF-8 as it is, UTF-16 up to 3
-           bytes a character, a codepage's as many a byte */
+        /* all of it in text, decoded: UTF-8 as it is, UTF-16 up to 3 bytes a
+           character, a codepage's as many a byte */
         const int len = e - s;
         if ((y.encoding == 3 ? len : y.unit == 2 ? len / 2 * 3 : len * 3)
             > limit - out)
@@ -875,9 +850,8 @@ static bool read_sylt(const struct mp3entry *id3)
         else if (y.encoding == 3
                  || (y.encoding == 0 && cp_utf8 && valid_utf8(s, len, true)))
         {
-            /* Latin-1 by the frame, UTF-8 by its bytes, as many tools
-               write it, and as the other tags are read with the codepage
-               set to UTF-8 */
+            /* Latin-1 by the frame but UTF-8 by its bytes, as many tools write
+               it and as the other tags are read with the codepage UTF-8 */
             memcpy(out, s, len);
             out += len;
         }
@@ -890,8 +864,8 @@ static bool read_sylt(const struct mp3entry *id3)
             if (line_break(*c))
                 *c = ' ';
         }
-        /* the spaces before a word part it from the one before, and a line
-           starts without them */
+        /* the spaces before a word part it from the one before; a line starts
+           without them */
         char *word = w;
         while (word < out && (*word == ' ' || *word == '\t'))
             word++;
@@ -932,9 +906,9 @@ static void add_line(const char *start, int len, int time, int form)
     }
 }
 
-/* One line of the text, p to pend, into lines that fit width: at spaces,
-   or anywhere in a word too long for a line; with dashes, after a hyphen
-   of it first, as a large font comes to such words often */
+/* Wraps one line of the text, p to pend, into lines that fit width: at
+   spaces, or anywhere in a word too long for a line; with dashes, after a
+   hyphen first, as a large font often meets such words */
 static void wrap_span(const char *p, const char *pend, int time,
                       int width, int font, bool dashes)
 {
@@ -944,8 +918,8 @@ static void wrap_span(const char *p, const char *pend, int time,
     font_set_text_form(form);
     while (p < pend && line_count < LYRICS_MAX_LINES)
     {
-        /* what fits, measured once: measuring the line again for each
-           letter took the iPod most of the time the view took to show */
+        /* what fits, measured once: measuring the line again for each letter
+           is too slow */
         const char *q = p + font_measurestring((const unsigned char *)p,
                                                pend - p, width,
                                                NULL, NULL, font);
@@ -998,8 +972,8 @@ static void wrap_span(const char *p, const char *pend, int time,
     font_set_text_form(-1);
 }
 
-/* the lines of the text at its own line breaks (any of \r\n, \n and \r,
-   iTunes uses \r), or of each timed line */
+/* the lines of the text at its own line breaks (\r\n, \n or \r; iTunes uses
+   \r), or of each timed line */
 static void wrap_lyrics(int width, int font, bool dashes)
 {
     line_count = 0;
@@ -1025,8 +999,8 @@ static void wrap_lyrics(int width, int font, bool dashes)
         line_count--;
 }
 
-/* A podcast's or an audiobook's notes where it has no lyrics: its title, its date
-   and length, an empty line, then the import's notes; well inside text[]. */
+/* A podcast's or audiobook's notes where it has no lyrics: its title, date
+   and length, an empty line, then the import's notes; well inside text[] */
 static bool read_notes(const struct mp3entry *id3)
 {
 #ifdef HAVE_TAGCACHE
@@ -1064,8 +1038,8 @@ static bool read_notes(const struct mp3entry *id3)
 
 #ifdef HAVE_TAGCACHE
 /* Finder writes no more of a song's Comments into iTunesDB than this many
-   UTF-16 units, cutting longer ones there, mid-word; the song's file has
-   them whole */
+   UTF-16 units, cutting longer ones there mid-word; the song's file has them
+   whole */
 #define FINDER_COMMENTS_MAX 255
 
 /* the UTF-16 units of the n bytes of UTF-8 at s */
@@ -1081,9 +1055,9 @@ static int utf16_units(const char *s, int n)
     return units;
 }
 
-/* s, Music's Comments as Finder kept them, begins t, the song file's: their
-   line ends alike as CR LF, CR or LF, and the spaces at s's end left out,
-   as the cut can leave one there */
+/* whether s, Music's Comments as Finder kept them, begins t, the song file's:
+   CR LF, CR and LF match, and spaces at s's end, where the cut can leave one,
+   are ignored */
 static bool comments_begin(const char *s, const char *t)
 {
     size_t n = strlen(s);
@@ -1106,17 +1080,16 @@ static bool comments_begin(const char *s, const char *t)
                 j++;
         }
         if (a != b)
-            return false; /* the file's ended too, at its nil */
+            return false; /* the file's text ended too, at its nil */
     }
     return true;
 }
 
-/* The song file's own comment (embedded_comment), read as the embedded
-   lyrics are: the at bytes of text[] before it hold Finder's start of the
-   Comments, which the file's must begin with (comments_begin()), as a file
-   Finder didn't copy again after the Comments were changed in Music has
-   the old ones. Its text then at the start of text[], 8 KB of it at most;
-   false, text[] as it was before at, for none such */
+/* Reads the song file's own comment (embedded_comment) as the embedded lyrics
+   are. The at bytes of text[] before it hold Finder's start of the Comments,
+   which the file's must begin with (comments_begin()): a file Finder didn't
+   copy again after the Comments changed has the old ones. Puts its text at
+   the start of text[], 8 KB at most; false, text[] as before at, for none */
 static bool read_file_comment(const struct mp3entry *id3, size_t at)
 {
     const struct embedded_lyrics *comment = &id3->embedded_comment;
@@ -1136,21 +1109,19 @@ static bool read_file_comment(const struct mp3entry *id3, size_t at)
         return false;
     const size_t len = strlen(text + at);
     memmove(text, text + at, len + 1);
-    /* cut by the read, or by text[] where a codepage's letters take more
-       room as UTF-8 */
+    /* cut by the read, or by text[] where a codepage's letters take more room
+       as UTF-8 */
     text_cut = comment->size > LYRICS_RAW_SIZE
                || at + len >= sizeof(text) - 4;
     return true;
 }
 #endif
 
-/* Album Notes (LYRICS_PAGE_NOTES), plain text whatever it has, not parsed
-   for times. A song of Finder's: its Comments, which the import keeps in
-   its notes' file as it does a podcast's notes; where Finder kept only
-   their start, as it does for longer ones, the song file's own, whole.
-   Any other song: the first of an info.txt and an album.txt in its own
-   folder, read as an .lrc is; not for Finder's songs, as its folders
-   aren't an album's each */
+/* Album Notes (LYRICS_PAGE_NOTES), plain text, not parsed for times. For a
+   song of Finder's its Comments, which the import keeps in its notes' file;
+   where Finder kept only their start, the song file's own, whole. For any
+   other song the first of an info.txt and an album.txt in its folder, read
+   as an .lrc is; not for Finder's songs, whose folders aren't one an album */
 static bool read_album_notes(const struct mp3entry *id3)
 {
     static const char *const names[] = { "info.txt", "album.txt" };
@@ -1166,8 +1137,8 @@ static bool read_album_notes(const struct mp3entry *id3)
         memcpy(text, raw, n);
         text[n] = '\0';
         text_cut = n > ITUNESDB_NOTES_MAX - 4;
-        /* Finder's start: the file's whole text, else the start with the
-           mark of a text cut short. Fewer units are the whole Comments */
+        /* Finder's start: the file's whole text, else the start marked as cut
+           short. Fewer units are the whole Comments */
         if (utf16_units(text, n) == FINDER_COMMENTS_MAX
             && !read_file_comment(id3, n + 1))
             text_cut = true;
@@ -1191,8 +1162,8 @@ static bool read_album_notes(const struct mp3entry *id3)
     return false;
 }
 
-/* the most of a word cut short that the ellipsis takes the place of: past
-   that, as in a text without spaces, it goes at the cut itself */
+/* the most of a cut word the ellipsis replaces: past that, as in a text
+   without spaces, it goes at the cut itself */
 #define CUT_WORD_MAX 32
 
 static bool cut_break(char c)
@@ -1201,9 +1172,8 @@ static bool cut_break(char c)
 }
 
 /* Plain text that was cut short (text_cut): its last word, which the cut may
-   have split, left out, the spaces before it too, and an ellipsis in its
-   place, so that the page shows there is more; between characters, and
-   within text[] */
+   have split, is dropped with the spaces before it and an ellipsis takes its
+   place, between characters and within text[] */
 static void text_cut_mark(void)
 {
     size_t end = strlen(text);
@@ -1221,7 +1191,7 @@ static void text_cut_mark(void)
     memcpy(text + end, "\xe2\x80\xa6", 4); /* U+2026, and the end */
 }
 
-/* the end of the timed lines in text, which they are packed at the start of */
+/* the end of the timed lines packed at the start of text */
 static const unsigned char *big_text_end(void)
 {
     int end = 0;
@@ -1231,19 +1201,17 @@ static const unsigned char *big_text_end(void)
 }
 
 /* Whether the large view can show the timed lines: every letter the large
-   font's own, none of an alphabet it lacks, which would come from a smaller
-   font, nor written from the right, which the sweep's split of a row from
-   its left can't light (font_other_alphabet()); and no more characters, the
-   marks over letters among them, than its cache holds, LARGE_GLYPHS less
-   its own blank one, in an even count, so that once read
+   font's own, none of an alphabet it lacks nor written from the right, which
+   the sweep's left-to-right split of a row can't light (font_other_alphabet());
+   and no more characters, combining marks included, than its cache holds
+   (LARGE_GLYPHS less its blank one, an even count), so that once read
    (big_glyphs_read()) all of them stay in it */
 static bool big_alphabet(void)
 {
-    /* the characters seen, a bit each: up to U+04FF Latin, Greek and
-       Cyrillic, the marks over letters among them; from U+1E00 to U+21FF
-       Vietnamese's letters and Greek's with their accents, typography's
-       quotes, dashes and ellipsis, currency, letterlike signs and arrows;
-       any other one by one, as few as a song has */
+    /* The characters seen, a bit each: up to U+04FF Latin, Greek and Cyrillic
+       with their marks; from U+1E00 to U+21FF Vietnamese, accented Greek,
+       punctuation, currency, letterlike signs and arrows; any other one by
+       one, as few as a song has */
     unsigned char low[0x500 / 8], high[0x400 / 8];
     ucschar_t others[16];
     int count = 0, other_count = 0;
@@ -1289,11 +1257,10 @@ static bool big_alphabet(void)
     return true;
 }
 
-/* The glyphs the large font draws the timed lines with read into its cache
-   now, in the forms drawn (font_drawn_char()): the marks over letters too,
-   which measuring the lines passes over; not those another font draws. As
-   big_alphabet() found them no more than it holds, none is read again as
-   the lines are drawn */
+/* Reads into the large font's cache the glyphs it draws the timed lines with,
+   in their drawn forms (font_drawn_char()), the marks over letters too,
+   which measuring passes over, but not those another font draws. As
+   big_alphabet() found they fit, none is read again as the lines are drawn */
 static void big_glyphs_read(void)
 {
     const unsigned char *s = (const unsigned char *)text;
@@ -1338,12 +1305,12 @@ bool lyrics_load(const struct mp3entry *id3, struct viewport *vp, int head,
         && loaded.font == font && loaded.height == height
         && loaded.head == head && loaded.large == large_font
         && !strcmp(loaded.path, id3->path);
-    /* the view again for the same track: the lines as they were, and
-       scrolled where they were; or none, without looking again */
+    /* the view again for the same track: the lines as they were, scrolled
+       where they were; or none, without looking again */
     if (same && loaded.page == (int)page)
         return loaded.found;
-    /* the other page's lines kept, rather than lost to a page found to have
-       nothing for this track already */
+    /* the other page's lines are kept rather than lost to a page already
+       found to have nothing for this track */
     if (same && loaded.pages[page].seen < 0)
         return false;
     if (!same)
@@ -1364,10 +1331,9 @@ bool lyrics_load(const struct mp3entry *id3, struct viewport *vp, int head,
     rows_shown = MAX(1, vp->height / height);
     text_cut = false;
 
-    /* the track's own lyrics, unless they aren't synced and an .lrc is,
-       or its synced ones (SYLT) are: synced lyrics before plain text, an
-       .lrc's before the SYLT's, the track's own plain text before an
-       .lrc's. Album Notes' text instead, as plain text */
+    /* Synced lyrics come before plain text, an .lrc's before the SYLT's, and
+       the track's own plain text before an .lrc's. Album Notes' text
+       instead, as plain text */
     const bool lyrics = page == LYRICS_PAGE_LYRICS;
     bool embedded = lyrics && id3->has_embedded_lyrics && read_embedded(id3);
     if (embedded)
@@ -1395,9 +1361,8 @@ bool lyrics_load(const struct mp3entry *id3, struct viewport *vp, int head,
         times_lead();
     else if (found && text_cut)
         text_cut_mark();
-    /* synced, in the large view if its font has all their letters: all
-       their glyphs read into its cache now, then wrapped in it within its
-       margins, no header */
+    /* synced, in the large view if its font has all their letters: their
+       glyphs read into its cache now, then wrapped in its margins, no header */
     big = found && time_count > 0 && global_settings.large_lyrics
           && large_font >= 0 && big_alphabet();
     if (big)
@@ -1435,8 +1400,8 @@ void lyrics_forget(void)
     loaded.path[0] = '\0';
 }
 
-/* With the music stopped. Refused, or its file missing, the setting goes off
-   rather than saying On over today's view; true if loaded */
+/* Runs with the music stopped. Refused, or with its file missing, the setting
+   goes off rather than saying On over the normal view; true if loaded */
 static bool large_load(void)
 {
     large_font = font_load_ex(LARGE_FONT, 0, LARGE_GLYPHS);
@@ -1449,8 +1414,8 @@ static bool large_load(void)
     return large_font >= 0;
 }
 
-/* freed, its cache's glyphs written down for the next load (font_unload()),
-   nothing more due */
+/* frees it, its cache's glyphs written down for the next load
+   (font_unload()), nothing more due */
 static void large_unload(void)
 {
     large_due = false;
@@ -1491,20 +1456,18 @@ void lyrics_large_changed(bool on)
     large_due = false;
     if (large_font >= 0)
         return;
-    /* not on a thread other than the skins', which loads the fonts, nor while
+    /* Not on a thread other than the skins', which loads the fonts, nor while
        recording, which a reload doesn't stop: at the next start from stopped
-       on theirs (lyrics_large_start()). Settings' row is on the skins' */
+       on theirs (lyrics_large_start()). Settings' row runs on the skins' */
     if (thread_self() != large_thread || (audio_status() & AUDIO_STATUS_RECORD))
     {
         large_due = true;
         DEBUGF("lyrics: the large font at the next start from stopped\n");
         return;
     }
-    /* At once, in a reload as for a theme's fonts and Reset Settings: music
-       that plays or is paused stops, the audio buffer gives way to the font,
-       and the music goes on from its place, paused if it was. A break in the
-       music, rather than the setting taking effect later; nothing stops with
-       nothing playing */
+    /* At once, in a reload as for a theme's fonts and Reset Settings: playing
+       or paused music stops, the audio buffer gives way to the font, and the
+       music resumes from its place, paused if it was */
     DEBUGF("lyrics: the large font in a reload\n");
     audio_reload_begin();
     const bool loaded = large_load();
@@ -1521,11 +1484,10 @@ void lyrics_large_start(void)
         large_load();
 }
 
-/* The song's time for the sweep: elapsed moves a buffer at a time, some 46
-   ms on the iPod, so on from where it last moved at the pace it moved then
-   (its last step over the ticks it took), no further than that step, and
-   not while paused; never back by less than a quarter second, as a seek
-   goes back */
+/* The song's time for the sweep: elapsed moves a buffer at a time (some 46
+   ms on the iPod), so it goes on from its last move at that pace, no further
+   than that step and not while paused; back only by a quarter second or
+   more, as a seek goes back */
 static long sweep_time(long elapsed)
 {
     static long seen = -1, seen_tick, step_ms, step_ticks = 1, shown;
@@ -1554,9 +1516,9 @@ static long sweep_time(long elapsed)
     return t;
 }
 
-/* the first of the timed line's words in words[], and in *last one past
-   its last; in *end_ms, if given, the end of its last word after the
-   line's time, -1 if the file gives none */
+/* the first of the timed line's words in words[], one past its last in
+   *last; in *end_ms, if given, its last word's end after the line's time, -1
+   if the file gives none */
 static int line_words(int line, int *last, long *end_ms)
 {
     const int start = times[line].start, end = start + times[line].len;
@@ -1583,14 +1545,13 @@ static int line_words(int line, int *last, long *end_ms)
     return lo;
 }
 
-/* The word of the timed line sung at t: its text from *a0 to *a1 without
-   the spaces after it, sung from *t0 to *t1. -1 before the line's first
-   word, *a0 and *a1 both where that starts, what is before it lit with the
-   line; and for a line without words' times, both at its end, all of it
-   lit so; before the line's own time, which the view may come to it ahead
-   of (times_lead()), both at its start, none of it lit. The last word's end,
-   where the file gives none, as long as the line's words took on average,
-   a second for one alone, and no later than the next line */
+/* The word of the timed line sung at t: its text from *a0 to *a1 without the
+   spaces after it, sung from *t0 to *t1. -1 before the line's first word,
+   *a0 and *a1 both at that word's start; for a line without words' times
+   both at the line's end, all lit; before the line's own time (times_lead())
+   both at the line's start, none lit. Without a given end the last word
+   lasts the line's mean word time (a second alone), no later than the next
+   line */
 static int sung_word(int line, long t, int *a0, int *a1, long *t0, long *t1)
 {
     int last;
@@ -1627,10 +1588,9 @@ static int sung_word(int line, long t, int *a0, int *a1, long *t0, long *t1)
     return w;
 }
 
-/* when the timed line, one with another after it, is seen to end: as its
-   last word ends, by the file or as sung_word() reckons it; one without
-   words' times, lit whole at its time, at the next line; a line of none, a
-   pause, at its time */
+/* when the timed line, with another after it, is seen to end: as its last
+   word ends, by the file or as sung_word() reckons it; without words' times
+   at the next line; a pause at its time */
 static long sung_end(int line)
 {
     int a0, a1;
@@ -1642,21 +1602,17 @@ static long sung_end(int line)
     return t1;
 }
 
-/* Each timed line's lead, once the lines are read, the same for the lines of
-   one time, as a duet or a line with its translation: the view passes over
-   all but the last, as before. They are first heard as the earliest of them
-   with words' times is, at its first word's time, or at its own for text
-   before that word: the view comes to them LYRICS_LEAD before then, but not
-   before the lines before are seen to end, as the latest of those with
-   words' times does, or the last where none has them, nor after they are
-   first heard; the song's start counts as an end for the first. Lines none
-   of which has words' times, and those first heard no earlier than the next
-   lines' time, come at their own time. Then the lines before keep the view
-   at least as long as they did at the lines' own times, or LYRICS_SHOWN_MIN
-   if that is less, unless the lines would come after they are first heard.
-   So they come in their order, none passed over but as before, each by when
-   it is first heard; the lead is at most LYRICS_LEAD, and less than 0 where
-   the lines come after their own time, by no more than a word's time after
+/* Each timed line's lead, once the lines are read, the same for lines of one
+   time (a duet, a translation): the view passes over all but the last. The
+   view comes to a line LYRICS_LEAD before it is first heard (its earliest
+   first word's time, or its own for text before that word), but not before
+   the lines before are seen to end, nor after it is first heard; the song's
+   start counts as an end for the first. Lines without words' times, and
+   those first heard no earlier than the next lines' time, come at their own
+   time. The lines before keep the view at least as long as at the lines' own
+   times, or LYRICS_SHOWN_MIN if that is less, unless the lines would then
+   come after they are first heard. The lead is at most LYRICS_LEAD; negative
+   where lines come after their own time, by no more than a word's time after
    its line can be (word_add()), which a short holds */
 static void times_lead(void)
 {
@@ -1692,8 +1648,8 @@ static void times_lead(void)
             due = MIN(from, MAX(from - LYRICS_LEAD, end_before));
         else
             from = ms;
-        /* later than due_before, as that is before this line's time,
-           which from never is */
+        /* later than due_before, as that is before this line's time, which
+           from never is */
         if (i > 0)
             due = MAX(due, MIN(from, due_before + MIN(LYRICS_SHOWN_MIN,
                                                  ms - times[i - 1].ms)));
@@ -1710,9 +1666,9 @@ static long line_due(int line)
     return times[line].ms - times[line].lead;
 }
 
-/* the first timed line from t on with words, which the large view shows:
-   a pause between lines, a line of none, takes no room in it but for a long
-   one's dots (big_pause()) */
+/* the first timed line from t on with words, which the large view shows: a
+   pause or empty line takes no room in it but for a long one's dots
+   (big_pause()) */
 static int big_shown(int t)
 {
     while (t < time_count && times[t].len == 0)
@@ -1721,11 +1677,10 @@ static int big_shown(int t)
 }
 
 /* Whether the large view is at a long pause: the line sung now a pause, or
-   none sung yet, with a line of words to come; in *from and *to, of the
-   song's time, from the song's start, or from as the view moved on to the
-   first of the pauses in a row before that line, to as it moves on to that
-   line, LYRICS_DOTS_MIN or more apart. None at the song's end, with no line
-   to come */
+   none sung yet, with a line of words to come. *from and *to, in song time:
+   from the song's start or the first of the pauses in a row before that line,
+   to when the view moves on to it, LYRICS_DOTS_MIN or more apart. None at the
+   song's end */
 static bool big_pause(long *from, long *to)
 {
     if (current >= 0 && times[current].len > 0)
@@ -1742,9 +1697,8 @@ static bool big_pause(long *from, long *to)
 }
 
 /* The dots lit at t of the pause from from to to: the first from its start,
-   all three LYRICS_DOTS_LAST before its end, or a third of the pause if
-   that is less, the second half way between; in *next when more are lit,
-   -1 with all three */
+   all three LYRICS_DOTS_LAST before its end (or a third of the pause if less),
+   the second half way; *next when more are lit, -1 with all three */
 static int dots_lit(long t, long from, long to, long *next)
 {
     const long last = to - MIN(LYRICS_DOTS_LAST, (to - from) / 3);
@@ -1753,12 +1707,10 @@ static int dots_lit(long t, long from, long to, long *next)
     return t < second ? 1 : t < last ? 2 : 3;
 }
 
-/* The rows of the line sung now to pass over at t when it is taller than
-   the view: a row at a time, as the word being sung comes to one below the
-   last shown, the rows above it sung already; for a line without words'
-   times, as the share of its time gone reaches one when the view moves on
-   to the next line, which is after this line's own time but for a next of
-   the same time, which it is passed over for (times_lead()) */
+/* The rows of the line sung now to pass over at t when it is taller than the
+   view: a row at a time as the word being sung reaches one below the last
+   shown; for a line without words' times, by the share of its time gone
+   until the view moves on to the next line */
 static int big_skip_at(long t)
 {
     if (current < 0)
@@ -1826,7 +1778,7 @@ bool lyrics_follow(unsigned long elapsed)
     }
 
     /* the line sung now a third of the way down the text; the header above
-       it until then, whole, and scrolled away at once after */
+       it whole until then, scrolled away at once after */
     int top = current < 0 ? -1 : times[current].line - rows_shown / 3;
     top = top < 0 ? 0 : head_lines + top;
     top = MAX(0, MIN(top, head_lines + line_count - rows_shown));
@@ -1839,7 +1791,7 @@ bool lyrics_follow(unsigned long elapsed)
 }
 
 #ifdef HAVE_LCD_COLOR
-/* the lines not sung now: half way from the text's color to the ground */
+/* the lines not sung now: half way from the text's colour to the ground */
 static unsigned dimmed(unsigned fg, unsigned bg)
 {
     return LCD_RGBPACK((RGB_UNPACK_RED(fg) + RGB_UNPACK_RED(bg)) / 2,
@@ -1848,9 +1800,8 @@ static unsigned dimmed(unsigned fg, unsigned bg)
 }
 #endif
 
-/* The colour of the synced lines not sung now, from fg, the line sung
-   now's, for vp, the display's viewport; the ground they are on in
-   *ground */
+/* The colour of the synced lines not sung now, from fg (the sung line's) for
+   vp, the display's viewport; the ground they are on in *ground */
 static unsigned lyrics_dim(struct screen *display, const struct viewport *vp,
                            unsigned fg, unsigned *ground)
 {
@@ -1858,8 +1809,8 @@ static unsigned lyrics_dim(struct screen *display, const struct viewport *vp,
     unsigned dim = fg;
 #ifdef HAVE_LCD_COLOR
 #if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
-    /* on the colours of the cover, toward their ground, not the theme's:
-       toward white they were pale on a coloured one */
+    /* on the cover's colours, toward their ground, not the theme's: toward
+       white they are pale on a coloured one */
     const struct cover_palette *palette = cover_palette_get();
     if (palette && palette->whole_screen)
         *ground = palette->background;
@@ -1912,12 +1863,11 @@ static int big_width(const char *s, int n)
                                        large_font) : 0;
 }
 
-/* How the rows of the line sung now are lit at t, up to BIG_ROWS of them
-   into lit: those before the word being sung all, those after it none, and
-   its own from its start lit across as it is sung, by the time it takes
-   over all its width, the soft edge coming in at its start and gone at
-   its end, never on another word; across its rows as one, should it wrap.
-   The rows of the line */
+/* How the rows of the line sung now are lit at t, up to BIG_ROWS into lit:
+   those before the word being sung all, those after it none, and its own lit
+   across as it is sung, the soft edge coming in at its start and gone at its
+   end, never on another word; across its rows as one, should it wrap.
+   Returns the rows of the line */
 static int big_lit_rows(long t, struct row_lit *lit)
 {
     const int edge = big_edge();
@@ -1950,9 +1900,9 @@ static int big_lit_rows(long t, struct row_lit *lit)
     return n;
 }
 
-/* buf drawn in colour within columns from to to of row, the display's
+/* Draws buf in colour within columns from to to of row, the display's
    viewport before and after: from the character that part starts in, the
-   edge's columns each a character or two, not all of the row each time */
+   edge's columns a character or two each, not the whole row each time */
 static void row_part(struct screen *display, struct viewport *row,
                      const char *buf, int len, int from, int to, unsigned colour)
 {
@@ -1975,9 +1925,8 @@ static void row_part(struct screen *display, struct viewport *row,
 }
 
 /* Row l of the lines at y of vp, within the margins, in the large font: in
-   colour, or as lit, a row of the line sung now, sung, its edge, waiting;
-   alone: cleared first and pushed. vp is the display's viewport before and
-   after */
+   colour, or for a row of the line sung now as lit; alone, cleared first and
+   pushed. vp is the display's viewport before and after */
 static void big_row_draw(struct screen *display, struct viewport *vp, int l,
                          int y, const struct row_lit *lit, unsigned colour,
                          unsigned sung, unsigned waiting, bool alone)
@@ -1991,8 +1940,8 @@ static void big_row_draw(struct screen *display, struct viewport *vp, int l,
     row.y += y;
     row.height = font_get(large_font)->height;
     row.font = large_font;
-    /* from the left, as the letters it has are written, whatever the
-       language of the menus */
+    /* left to right, as its letters are written, whatever the menus'
+       language */
     row.flags &= ~VP_FLAG_ALIGNMENT_MASK;
     display->set_viewport_ex(&row, VP_FLAG_VP_SET_CLEAN);
     if (alone)
@@ -2023,26 +1972,25 @@ static void big_row_draw(struct screen *display, struct viewport *vp, int l,
     display->set_viewport_ex(vp, VP_FLAG_VP_SET_CLEAN);
 }
 
-/* A pause's dots in the row at big_dots_y of vp, the display's viewport
-   before and after, big_dots of them lit, in the colour of the words sung,
-   the others as those still to be sung of a line: round, in the large
-   font's measures, none of its glyphs, from the row's start within the
-   margins, as a line's text is, on the middle of its small letters, Inter's
-   0.56 of its ascent; alone: only they, cleared first and pushed */
+/* A pause's dots in the row at big_dots_y of vp (the display's viewport
+   before and after), big_dots of them lit in the sung words' colour, the
+   others as words to come: round, in the large font's measures, from the
+   row's start within the margins, on the middle of its small letters
+   (Inter's 0.56 of its ascent); alone, cleared first and pushed */
 static void big_dots_draw(struct screen *display, struct viewport *vp,
                           unsigned lit, unsigned waiting, bool alone)
 {
     const struct font *pf = font_get(large_font);
     const int small = pf->ascent * 56 / 100;
-    /* across, 0.7 of the small letters' height, even, as a round of half
-       that: 12 pixels in the 37 pixels' font, 8 in the photo's 28 */
+    /* across, 0.7 of the small letters' height, even, as a round of half that:
+       12 px in the 37 px font, 8 in the photo's 28 */
     const int size = (small * 7 / 10 + 1) & ~1, gap = size / 2;
     struct viewport dots = *vp;
     dots.x += big_margin(vp->width) + size / 4;
     dots.y += big_dots_y + pf->ascent - small / 2 - size / 2;
     dots.width = 3 * size + 2 * gap;
     dots.height = size;
-    dots.flags &= ~VP_FLAG_ALIGNMENT_MASK; /* from the left, as the lines */
+    dots.flags &= ~VP_FLAG_ALIGNMENT_MASK; /* left to right, as the lines */
     display->set_viewport_ex(&dots, VP_FLAG_VP_SET_CLEAN);
     if (alone)
     {
@@ -2064,11 +2012,10 @@ static void big_dots_draw(struct screen *display, struct viewport *vp,
     display->set_viewport_ex(vp, VP_FLAG_VP_SET_CLEAN);
 }
 
-/* All of vp, the display's viewport, in the large view: from the line at
-   its top on, the line sung now as lit, the others faint, the rows that fit
-   whole, the line sung now at the top from its row big_skip; at a long
-   pause its dots at the top first; where that line's rows are kept for the
-   sweep */
+/* All of vp, the display's viewport, in the large view: from the line at its
+   top, the line sung now lit, the others faint, the rows that fit whole, the
+   line sung now from its row big_skip; at a long pause its dots first. Notes
+   where that line's rows are, for the sweep */
 static void big_draw(struct screen *display, struct viewport *vp)
 {
     const int height = font_get(large_font)->height, gap = height / 2;
@@ -2094,8 +2041,8 @@ static void big_draw(struct screen *display, struct viewport *vp)
     int y = height / 4;
     big_fit = MAX(1, (vp->height - y) / height);
     big_skip = big_skip_at(sweep_at);
-    /* a long pause's dots in the place of the line sung now, where the view
-       is on it, not where the wheel moved it */
+    /* a long pause's dots in place of the line sung now, where the view is on
+       it, not where the wheel moved it */
     long from, to, next;
     big_dots = big_anchor == current && big_pause(&from, &to)
                ? dots_lit(sweep_at, from, to, &next) : 0;
@@ -2195,7 +2142,7 @@ int lyrics_next_step(unsigned long elapsed)
     long next = -1;
     if (big_dots > 0)
     {
-        /* a long pause's dots: as more of them are lit */
+        /* a long pause's dots, as more of them are lit */
         long from, to, at;
         if (big_pause(&from, &to) && dots_lit(t, from, to, &at) < 3)
             next = at - t;
@@ -2226,8 +2173,7 @@ int lyrics_next_step(unsigned long elapsed)
         }
     }
     /* or the next line, by the song's own time, as the view moves on to it
-       (times_lead()): then that line is current, and nothing wakes again
-       for it */
+       (times_lead()): then that line is current, and nothing wakes for it */
     if (current + 1 < time_count)
     {
         const long line = line_due(current + 1) - (long)elapsed;
@@ -2242,7 +2188,7 @@ int lyrics_next_step(unsigned long elapsed)
 void lyrics_draw(struct screen *display, struct viewport *vp,
                  void (*head_draw)(struct screen *display, int y))
 {
-    /* clean, as the skin sets its viewports: a dirty one made the WPS
+    /* Set clean, as the skin sets its viewports: a dirty one makes the WPS
        redraw everything at its next turn, five times a second */
     struct viewport *last_vp = display->set_viewport_ex(vp,
                                                         VP_FLAG_VP_SET_CLEAN);
@@ -2255,8 +2201,8 @@ void lyrics_draw(struct screen *display, struct viewport *vp,
     int height = line_pitch(vp->font);
     char buf[256];
 
-    /* a plain background, the backdrop can have other things here; the
-       text only draws its foreground as its background would be the
+    /* a plain background, as the backdrop can have other things here; the
+       text draws only its foreground, as its background would be the
        backdrop again */
     unsigned fg = display->get_foreground();
     unsigned dim = fg;
@@ -2306,7 +2252,7 @@ void lyrics_draw(struct screen *display, struct viewport *vp,
 bool lyrics_shown(int *count, int *first, int *last)
 {
     const int lines = head_lines + line_count;
-    /* none beside the large view, as Apple Music has none beside its lyrics */
+    /* no scrollbar beside the large view, as Apple Music has none */
     if (big || lines <= rows_shown)
         return false;
     *count = lines;
@@ -2315,15 +2261,15 @@ bool lyrics_shown(int *count, int *first, int *last)
     return true;
 }
 
-/* where a scroll by delta lines takes the view, nothing changed: in *to
-   the large view's timed line at its top, else the first line shown; false
+/* where a scroll by delta lines takes the view, nothing changed: in *to the
+   large view's timed line at its top, else the first line shown; false
    where it stays */
 static bool scroll_target(int delta, int *to)
 {
     if (big)
     {
-        /* a timed line at a time, of those it shows; from a long pause's
-           dots, the line under them first */
+        /* a timed line at a time, of those it shows; from a long pause's dots,
+           the line under them first */
         const int from = big_shown(MAX(big_anchor, 0));
         int top = from;
         const bool off_dots = delta > 0 && big_dots > 0

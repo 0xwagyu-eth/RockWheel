@@ -13,8 +13,8 @@
 #                                             (HAVE_DISK_STORAGE) that isn't ATA
 #
 # Each block of the reference is between "BASE <file>:<first>-<last>" and
-# "END" markers. menu_cover.c's are there too: it keeps its own copy until
-# the cover work moves it onto the shared one, and the test shows how.
+# "END" markers. menu_cover.c's are there too: it keeps its own copy, which
+# the test checks against the shared one.
 
 import os, re, subprocess, sys
 

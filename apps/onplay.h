@@ -95,37 +95,39 @@ const struct hotkey_assignment *get_hotkey(int action);
 int hotkey_run_menu(intptr_t flag, bool execute, int current_action);
 
 int onplay(char* file, int attr, int from_context, bool hotkey, int customaction);
-/* the title of the next menu of a song or the like that onplay() opens: its name */
+/* Sets the title of the next menu of a song or the like that onplay() opens:
+   its name. */
 void onplay_set_title(const char *title);
-/* Remove in the next menu, for a song of a playlist made on the iPod */
+/* Offers Remove in the next menu, for a song of a playlist made on the
+   iPod. */
 void onplay_set_removable(bool removable);
-/* whether a row of a menu is hidden by Settings > Now Playing Menu */
 struct menu_item_ex;
+/* Whether a row of a menu is hidden by Settings > Now Playing Menu. */
 bool onplay_row_hidden(const struct menu_item_ex *menu, int i);
-/* with all of them hidden, held Select over Now Playing opens nothing */
+/* With all of them hidden, held Select over Now Playing opens nothing. */
 bool onplay_wps_menu_empty(void);
-/* whether a menu is the one held Select opens over Now Playing */
+/* Whether a menu is the one held Select opens over Now Playing. */
 bool onplay_is_wps_menu(const struct menu_item_ex *menu);
-/* The menus a held Select opens end with Cancel, as on a stock iPod: Select
-   on that last row is Menu (ACTION_STD_CANCEL), the action given otherwise;
-   and the same as the callback of such a menu of strings, its last string
-   LANG_CANCEL_0 */
 struct gui_synclist;
+/* The menus a held Select opens end with Cancel, as on a stock iPod: Select
+   on that last row is Menu (ACTION_STD_CANCEL), the action given otherwise. */
 int onplay_cancel_row(int action, struct gui_synclist *list);
+/* The same as the callback of such a menu of strings, its last string
+   LANG_CANCEL_0. */
 int onplay_cancel_callback(int action, const struct menu_item_ex *this_item,
                            struct gui_synclist *this_list);
 int get_onplay_context(void);
-/* Sort By switched to the next order of the list a held Select's menu was
-   opened in (tree_sort_setting()), said if the menus are; the list in it as
-   it's loaded again (tree_sort_chosen()). False for a list without one */
+/* Switches Sort By to the next order of the list a held Select's menu was
+   opened in (tree_sort_setting()), said if the menus are, and loads the list
+   again in it (tree_sort_chosen()). False for a list without one. */
 bool onplay_sort_next(void);
-/* a menu of Sort By and Cancel, for a row of such a list with no menu of its
+/* A menu of Sort By and Cancel, for a row of such a list with no menu of its
    own or a place of it with no rows, in Playlists its New rows before them
-   (tree_catalog_makes()); title the row's name or the place's. folder, if
-   not NULL, the path of the folder made on the iPod whose row it is, title
-   its name: its Rename and Delete before Cancel, under This Folder.
-   ONPLAY_MAINMENU for USB, ONPLAY_RELOAD_DIR once a New row, Rename or
-   Delete was chosen or the order changed, else ONPLAY_OK */
+   (tree_catalog_makes()); title is the row's name or the place's. folder, if
+   not NULL, is the path of the folder made on the iPod whose row it is: its
+   Rename and Delete go before Cancel, under This Folder. ONPLAY_MAINMENU for
+   USB, ONPLAY_RELOAD_DIR once a New row, Rename or Delete was chosen or the
+   order changed, else ONPLAY_OK. */
 int onplay_sort_menu(const char *title, const char *folder);
 
 /* needed for the playlist viewer.. eventually clean this up */

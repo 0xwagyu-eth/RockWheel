@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
 """Updating Library's sign, shown on its screen as each theme's USB screen
 is drawn (apps/gui/usb_screen.c library_screen_show()): two refresh
-arrows, no note inside them (owner, 2026-12-05), Modern's drawn here at its
-screen's size from its geometry, never scaled as pixels. Neo's screen draws
-its large sync (apps/gui/glass.h); Dieter's draws its USB sign's arrows
-(apps/gui/dieter_glyphs.h); the Classics' disc has Classic (7G)'s sync
-arrows, which apps/gui/classic_power.c draws itself.
+arrows, no note inside them, Modern's drawn here at its screen's size from
+its geometry, never scaled as pixels. Neo's screen draws its large sync
+(apps/gui/glass.h); Dieter's draws its USB sign's arrows
+(apps/gui/dieter_glyphs.h); the Classic family's disc has the sync arrows
+that apps/gui/classic_power.c draws itself.
 
-And Not Enough Space's (no_space_screen_show()), a drive alone (owner,
-2026-12-05: its variant A, no capacity bar): front on, its outline, a
-line across it and a light in the band under that line, the drive in the
-line of the theme's signs and the light in its accent (Dieter's signal
-orange); the Classics', on their disc in the connector's black, a drive a
-little from above as the owner's line icon shows one, drawn from its own
-geometry here: its top narrower at the back, a line across where it
-meets the face, the face with a round light on the right and four vent
-ticks along its foot, left of its middle, one line throughout.
+And Not Enough Space's (no_space_screen_show()), a drive alone with no
+capacity bar: front on, its outline, a line across it and a light in the
+band under that line, the drive in the line of the theme's signs and the
+light in its accent (Dieter's signal orange); the Classic family's, on its
+disc in the connector's black, a drive a little from above as a line icon
+shows one, drawn from its own geometry here: its top narrower at the back,
+a line across where it meets the face, the face with a round light on the
+right and four vent ticks along its foot, left of its middle, one line
+throughout.
 
     python3 themes/tools/make_library_signs.py
 
@@ -26,9 +26,9 @@ writes apps/gui/library_signs.h:
 - Not Enough Space's: Modern's, in a line of 4 as its other signs, one
   mask on both screens (Neo's is its large drive); Dieter's in its sync
   sign's line, on the Video and the photo. Each as two masks, the drive
-  and its light. Classic's, all one ink, for the Video's disc and the
-  photo's, with the lit line over the drive's top that the car has over
-  its roof.
+  and its light. The Classic family's, all one ink, for the Video's disc
+  and the photo's, with the lit line over the drive's top that the car has
+  over its roof.
 
 The masks are in Rockbox's alpha format, as an anti-aliased font's
 glyphs: 4 bits a pixel from 0 opaque to 15 clear, the low nibble first,
@@ -52,7 +52,7 @@ GUI = os.path.join(HERE, '..', '..', 'apps', 'gui')
 SS = 8
 
 
-# ---- shapes as signed distances (negative inside), sampled at SS x SS a pixel ----------------------------------
+# shapes as signed distances (negative inside), sampled at SS x SS a pixel
 def grid(w, h, ox, oy):
     ys = (np.arange(h * SS) + 0.5) / SS - oy
     xs = (np.arange(w * SS) + 0.5) / SS - ox
@@ -92,7 +92,6 @@ def arrows(X, Y, r, w, s, length, span):
     return d
 
 
-# ---- each theme's ---------------------------------------------------------------------------------------------
 def modern_sign():
     """the arrows a line of 4 with round ends on a circle of 31, the heads 16 across and 8.5 long,
     each arc 2.35 rad. Its ink's box"""
@@ -103,7 +102,6 @@ def modern_sign():
     return a[y0:y1, x0:x1]
 
 
-# ---- Not Enough Space's ---------------------------------------------------------------------------------------
 def full_parts(X, Y, s, lw):
     """the drive front on with its middle at (0, 0), s its scale (1 Modern's, 70 x 46 px), its lines lw
     wide: its outline rounded 8 and a line across at 0.64 of its height; and the light in the band
@@ -130,10 +128,9 @@ def full_sign(s, lw):
     return x1 - x0, y1 - y0, parts
 
 
-# the Classics' drive, a little from above, in units of its scale: its outline's corners clockwise
+# the Classic family's drive, a little from above, in units of its scale: its outline's corners clockwise
 # from the back's left, each with its rounding; the back 52 wide, the front 70, the top 14 deep and
-# the face under it 28 high as first drawn, each height times CLASSIC_LOW (owner, 2026-12-05: "a
-# little lower", his pick of four: 36 px high on the Video, 24 on the photo, from 42 and 28)
+# the face under it 28 high, each height times CLASSIC_LOW: 36 px high on the Video, 24 on the photo
 CLASSIC_LOW = 0.85
 CLASSIC_MEET = -7 * CLASSIC_LOW  # where the top meets the face
 CLASSIC_FOOT = 21 * CLASSIC_LOW
@@ -167,9 +164,9 @@ def rounded_line(X, Y, corners, lw):
 
 
 def classic_parts(X, Y, s, lw):
-    """the Classics' drive with its middle at (0, 0), s its scale, its lines lw wide: the outline, the
+    """the Classic family's drive with its middle at (0, 0), s its scale, its lines lw wide: the outline, the
     line across where the top meets the face, four vent ticks along the face's foot left of its
-    middle, 4 long and 6 above the foot as first drawn, and the light on its right, in the face's
+    middle, 4 long and 6 above the foot before CLASSIC_LOW, and the light on its right, in the face's
     middle. Their signed distance, all one ink"""
     d = rounded_line(X, Y, [(x * s, y * s, r * s) for x, y, r in CLASSIC_DRIVE], lw)
     d = np.minimum(d, CS.seg_dist(X, Y, (-35 * s + lw / 2, CLASSIC_MEET * s),
@@ -211,7 +208,6 @@ def full_out(out, prefix, w, h, parts, note):
         CS.mask_out(out, '%s_%s' % (prefix, name), m)
 
 
-# ---- the header -----------------------------------------------------------------------------------------------
 HEAD = '/* Made by themes/tools/make_library_signs.py: made anew, not edited.'
 
 

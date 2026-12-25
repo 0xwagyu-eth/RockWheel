@@ -105,6 +105,9 @@ int usb_drv_send(int endpoint, void* ptr, int length);
 int usb_drv_send_nonblocking(int endpoint, void* ptr, int length);
 int usb_drv_recv_blocking(int endpoint, void* ptr, int length);
 int usb_drv_recv_nonblocking(int endpoint, void* ptr, int length);
+/* the status of a disk's transfer that an error ended, not the host
+   (USB_ERROR_ENDS_TRANSFER) */
+#define USB_TRANSFER_ERROR 0x08
 /* SET_ADDRESS is owned by the driver, including its status stage. */
 static inline bool usb_drv_is_set_address(const struct usb_ctrlrequest *req)
 {
@@ -119,6 +122,37 @@ void usb_drv_set_test_mode(int mode);
 bool usb_drv_connected(void);
 
 #if CONFIG_USBOTG == USBOTG_ARC
+/* A connection as the controller saw it, from usb_drv_init() to
+   usb_drv_exit() */
+struct usb_drv_connection
+{
+    unsigned int resets;        /* bus resets; the cable's end can look like
+                                   one */
+    unsigned int setups;        /* control requests come in */
+    unsigned int addresses;     /* SET_ADDRESS done, its status taken */
+    unsigned int suspends;      /* times the bus went silent */
+    unsigned long portsc;       /* PORTSC1 at its end, the PHY still on */
+};
+
+/* The driver's first wait given up since boot, and the controller's state then,
+   before RUN went off */
+struct usb_drv_stuck
+{
+    const char *wait;       /* what for; NULL: none given up */
+    long tick;
+    bool registers;         /* whether those below were read: only if the
+                               controller was given up with the wait */
+    long idle;              /* ticks since the last transfer's end */
+    unsigned long status;   /* USBSTS; 0x10: its bus master met an error */
+    unsigned long portsc, prime, flush, ready, complete;
+    int pipe;               /* twice the endpoint, 1 more for IN: the first
+                               with a transfer but control, else the disk's
+                               OUT; its dTD's place in the transfer, and
+                               the dQH's copy of its token and buffer */
+    int td;
+    unsigned long token, buffer;
+};
+
 /* What went wrong on the bus since boot (usb-drv-arc.c), which nothing else
    tells: a computer that gets no answer just resets the device and goes on */
 struct usb_drv_counters
@@ -135,12 +169,44 @@ struct usb_drv_counters
     unsigned int prime_failed;  /* transfers the controller didn't take */
     unsigned int waits_given_up; /* waits for the controller or its PHY
                                     given up at their bound */
+    unsigned int unaddressed;   /* connections a computer reset or asked
+                                   something but gave no address */
+    unsigned int silences;      /* the bus silent amid a disk's command
+                                   (usb_drv_note_silence()), and at the last
+                                   one PORTSC1, ENDPTPRIME, ENDPTSTATUS */
+    unsigned long silent_portsc, silent_prime, silent_status;
+    struct usb_drv_stuck stuck;
+    struct usb_drv_connection last; /* the last one that ended */
 };
 const struct usb_drv_counters *usb_drv_get_counters(void);
 /* A wait for the controller or its PHY given up at its bound, in any
-   context: counted, and marked in a restart's record */
-void usb_drv_wait_given_up(void);
+   context: counted, named if the first, and marked in a restart's record */
+void usb_drv_wait_given_up(const char *wait);
+/* A transfer to the host was still primed as the last connection's endpoints
+   or controller stopped: its packets may have been stuck */
+bool usb_drv_stopped_sending(void);
+#ifdef USB_SILENT_RECONNECT
+/* True if the bus has been silent for at least ticks: the computer sleeps or
+   has shut the port. Needs the controller's clocks on. */
+bool usb_drv_silent_for(long ticks);
+/* counts such a silence amid a disk command, before the bus is left */
+void usb_drv_note_silence(void);
+/* True if the controller was given up in this connection, not just a wait for
+   the PHY: it is off the bus until the next usb_drv_init() */
+bool usb_drv_gave_up(void);
+#endif
 #elif CONFIG_USBOTG == USBOTG_DESIGNWARE
+/* The driver's waits for its core, each with a limit */
+enum usb_dw_wait
+{
+    USB_DW_WAIT_RESET,          /* the core's reset */
+    USB_DW_WAIT_AHB,            /* its DMA idle */
+    USB_DW_WAIT_FIFO,           /* a FIFO's flush */
+    USB_DW_WAIT_DISABLE,        /* an endpoint's */
+    USB_DW_WAIT_OUT_NAK,        /* the NAK of every OUT endpoint in effect */
+    USB_DW_WAIT_IN_NAK,         /* an IN endpoint's */
+    USB_DW_WAITS
+};
 /* What went wrong on the bus since boot (usb-designware.c), as the ARC's */
 struct usb_drv_counters
 {
@@ -149,8 +215,32 @@ struct usb_drv_counters
     unsigned int ahb_errors;    /* the endpoints' DMA's AHB errors */
     unsigned int timeouts;      /* control transfers to the host that it
                                    didn't take in time */
+    unsigned int waits_over[USB_DW_WAITS]; /* waits at their limit, gone on
+                                              from without what they were for */
+    unsigned int hw_refused;    /* connections kept off the bus, the core not
+                                   the one its driver is set up for */
+#ifdef USB_DW_SUSPEND
+    unsigned int suspends;      /* told by usb_drv_suspended_for() */
+#endif
+#ifdef USB_DW_FIFOS_FROM_HW
+#define USB_DW_FIFOS 9
+    uint16_t fifos[USB_DW_FIFOS]; /* the FIFOs' words: receive, EP0, the IN
+                                     endpoints'; 0 unless sized so */
+#endif
 };
 const struct usb_drv_counters *usb_drv_get_counters(void);
+/* True if the endpoint is still receiving. After usb_drv_reset_endpoint() that
+   means it didn't stop, and the controller may yet write to its buffer. */
+bool usb_drv_receiving(int endpoint);
+#ifdef USB_DW_SUSPEND
+/* true, once for each suspend, if the bus has been suspended for ticks */
+bool usb_drv_suspended_for(long ticks);
+#endif
+#endif
+#ifdef USB_LOOKS_FOR_ADAPTER
+/* The data lines' state: 0 both low, 3 both high, which no computer has. Needs
+   USB's clocks on and the PP502x's PHY awake, not the controller running. */
+int usb_drv_lines(void);
 #endif
 #ifdef USB_HAS_ISOCHRONOUS
 /* returns the last received frame number (the 11-bit number contained in the last SOF):

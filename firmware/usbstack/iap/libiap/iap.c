@@ -170,11 +170,11 @@ static IAPBool send_artwork_chunk(struct IAPContext* ctx) {
 
 static IAPBool send_db_record_cb(struct IAPContext* ctx);
 
-/* A cover that is let go of whatever way its transfer ends: one left open
- * made every later cover request refused. A cover and a stream of records
- * go out through the one on_send_complete, so a request for either, a
- * CancelCommand or a new identification ends both. (After PodBox's
- * df287ce13f and 7299768e57.) */
+/* A cover is let go of whatever way its transfer ends, as one left open
+ * refuses every later cover request. A cover and a stream of records go out
+ * through the one on_send_complete, so a request for either, a CancelCommand
+ * or a new identification ends both. (After PodBox's df287ce13f and
+ * 7299768e57.) */
 static void end_transfers(struct IAPContext* ctx) {
     if(ctx->on_send_complete == send_artwork_chunk_cb || ctx->on_send_complete == send_db_record_cb) {
         ctx->on_send_complete = NULL;
@@ -1360,6 +1360,7 @@ static int32_t handle_command(struct IAPContext* ctx, uint8_t lingo, uint16_t co
                               ctx->handling_trans_id == ctx->audio_attrs_trans_id,
                           0, "ack of other attributes");
                 ctx->waiting_for_audio_attrs_ack = iap_false;
+                iap_platform_on_audio_attrs_ack(ctx, request->status);
             }
             check_ret(request->status == IAPAckStatus_Success, 0);
             return 0;

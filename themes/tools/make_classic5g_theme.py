@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Classic (5G), the Classic theme on the iPod Video as a stock 5G draws its
-screens with firmware 1.3: its skins and pictures, all of them made here,
-never edited by hand.
+"""Classic (5G), a stock 5G's look with firmware 1.3 on the iPod Video: its
+skins and pictures, all of them made here, never edited by hand.
 
     python3 themes/tools/make_classic5g_theme.py
 
@@ -18,9 +17,8 @@ screen. The fonts are RockWheel Sans (make_rockwheel_sans.sh): the title in
 Bold 18, the line list's font, and Battery Percentage in Bold 14; on the iPod
 photo both in Bold 14, its list's font, in a title bar of 16 rows.
 
-The dark look, Dark Theme's, is made here from the light one by Classic
-Dark's rule (make_dark_theme.py), as its accepted mockup (classic-5g
-night/stages/S11/dark): wps/Classic-5G-Dark.sbs and .wps,
+The dark look, Dark Theme's, is made here from the light one by
+make_dark_theme.py's rule: wps/Classic-5G-Dark.sbs and .wps,
 backdrops/Classic5G_bd_dark.bmp and the pictures in wps/Classic-5G-Dark, on
 either screen; and the headers' pictures in that look beside the light
 ones'.
@@ -81,7 +79,6 @@ POWER_H = os.path.join(HERE, '..', '..', 'apps', 'gui', 'classic5g_power_art.h')
 BRIGHTNESS_H = os.path.join(HERE, '..', '..', 'apps', 'gui', 'classic5g_brightness_art.h')
 
 
-# --- pictures ----------------------------------------------------------------------
 def expand(v, bits):
     return (v << (8 - bits)) | (v >> (2 * bits - 8))
 
@@ -159,7 +156,7 @@ def light_bar_ground(w=320):
     """(BAR, w, 3) uint8: the title bar's gradient and its line, classic5g_art.py's
     bar_ground(); in a bar of fewer rows (the photo's, use_photo()) as many of its
     gradient's rows taken evenly from its first to its last, each with its own
-    pattern, then its line, as Classic's photo bar takes its Video's
+    pattern, then its line, as themes/iClassic-Square/220x176's bar takes its Video's
     (make_classic_header.py photo_bar())"""
     full = A.bar_ground(w)
     if BAR == A.BAR_ROWS + 1:
@@ -174,10 +171,10 @@ def backdrop():
     write_bmp16(os.path.join(ROOT, 'backdrops', 'Classic5G_bd.bmp'), rows)
 
 
-# --- the dark look, by Classic Dark's rule (make_dark_theme.py) ---------------------
-# Its ground and ink; the title bar's gradient the way it runs in a dark grey
-# (header_tone()), its ends as whole levels, which classic5g_power.c's bar
-# takes too, and its line near black, as Classic Dark's
+# The dark look, by make_dark_theme.py's rule: its ground and ink; the title
+# bar's gradient as it runs in a dark grey (header_tone()), its ends as whole
+# levels, which classic5g_power.c's bar takes too, and its line near black, as
+# make_dark_theme.py's
 GROUND = (255, 255, 255)
 DARK_GROUND = MD.BG
 DARK_BAR_TOP = MD.header_tone(A.BAR_TOP)
@@ -197,7 +194,7 @@ def dark_bar_ground(w=320):
 
 def bar_tone(v, dark):
     """a grey level of Now Playing's bar's track's rows (their white rows too) in the look: in the dark
-    one Classic Dark's rule for its empty progress bar (make_dark_theme.py now_playing_backdrop())"""
+    one make_dark_theme.py's rule for its empty progress bar (now_playing_backdrop())"""
     return MD.clamp(40 + (v - 205) * 0.55) if dark else v
 
 
@@ -211,8 +208,7 @@ def edge_tone(v, dark):
 def shadow_tone(i, v, dark):
     """a grey level of the shadow's row i under the track (A.SHADOW_ROWS's), v the light look's there:
     in the dark one an even fade from the track's bottom row into the ground, whose last row is, so
-    that no lighter row shows under the fill (the owner's choice, 2026-12-05); the light look's
-    white the ground"""
+    that no lighter row shows under the fill; the light look's white the ground"""
     if not dark:
         return v
     if v == 255:
@@ -232,8 +228,8 @@ assert to565((DARK_GROUND[0],) * 3) == to565(DARK_GROUND)
 
 
 def ground_grey(p):
-    """a grey of the light look's on the dark ground, by the accepted mockup's rule (night/tools/
-    dark_mockup.py ground_grey()): by its luma, white the dark ground, #666666 #B4B4B6, black the ink"""
+    """a grey of the light look's on the dark ground, by its luma: white the dark ground, #666666
+    #B4B4B6, black the ink"""
     luma = (54 * p[0] + 183 * p[1] + 19 * p[2]) / 256
     v = 180 + (luma - 102) * (18 - 180) / (255 - 102) if luma >= 102 else 242 + luma * (180 - 242) / 102
     return tuple(MD.clamp(c) for c in (v, v, v + 2 * (v - 18) / 224 + 2))
@@ -323,7 +319,6 @@ def pictures():
 MOON = moon()
 
 
-# --- text --------------------------------------------------------------------------
 class Font:
     def __init__(self, name):
         self.name = name
@@ -381,7 +376,7 @@ LOCK_BODY = 13                            # the lock's rows over the light line 
 def bar_middle(top, rows):
     """the row a picture goes on whose body, rows rows from its row top, is
     then in the middle of the title bar's gradient (BAR - 1 rows), an odd
-    row above it, as Classic's marks are in its photo bar's 15"""
+    row above it, as themes/iClassic-Square/220x176's marks are in its bar's 15"""
     return (BAR - rows) // 2 - top
 
 
@@ -407,7 +402,6 @@ def title_vp(right):
     return W // 2 - half, 2 * half
 
 
-# --- the status line ---------------------------------------------------------------
 def battery_choice(label):
     """charged once the charge is done; else the level of twenty, on the charger charging at it, the
     last full with the bolt (BATTERY_FRAMES' order); unknown, as at 0"""
@@ -523,13 +517,12 @@ def sbs():
     return '\n'.join(lines) + '\n'
 
 
-# --- Now Playing -------------------------------------------------------------------
-# 1.3's places: "3 of 10" from x 16, its baseline on row 52; the cover 100 px
-# at (16, 65) in a frame of a pixel; the title, the artist and the album from
-# x 133, their baselines on rows 91, 120 and 149, cut at x 300; the bar's
-# track from x 17 to 302 on rows 186-200, its shadow under it to row 205, a
-# light column at either end; the times on row 227, what is played from x 17,
-# what is left ending at x 302
+# Now Playing, at 1.3's places: "3 of 10" from x 16, its baseline on row 52;
+# the cover 100 px at (16, 65) in a frame of a pixel; the title, the artist and
+# the album from x 133, their baselines on rows 91, 120 and 149, cut at x 300;
+# the bar's track from x 17 to 302 on rows 186-200, its shadow under it to row
+# 205, a light column at either end; the times on row 227, what is played from
+# x 17, what is left ending at x 302
 NP_COUNT = (16, 52)
 NP_COVER = (16, 65, 100)
 NP_FRAME = (173, 170, 173)
@@ -540,11 +533,11 @@ NP_TIMES = 227
 TIMES_W = 140
 # a song without a cover: no frame, the title, the artist and the album from x 33 to x 301
 NP_TEXT_X_NOART, NP_RIGHT_NOART = 33, 301
-# Rating Always, or Only Rated with a rated song (round 2's accepted F): five small stars SMALL_STAR px at
-# SMALL_PITCH, their cells SMALL_GAP rows under the album's baseline (on the Video where a fourth line's capitals
-# would be); the title, the artist and the album at a pitch of NP_PITCH_STARS, the block's ink in the middle of the
-# cover's height (stars_bases()). A star's first column is only a faint point of its arm, so cells from the text's
-# x set the visible star right of the stems: they start further left (stars_x())
+# Rating Always, or Only Rated with a rated song: five small stars SMALL_STAR px at SMALL_PITCH, their
+# cells SMALL_GAP rows under the album's baseline (on the Video where a fourth line's capitals would be);
+# the title, the artist and the album at a pitch of NP_PITCH_STARS, the block's ink in the middle of the
+# cover's height (stars_bases()). A star's first column is only a faint point of its arm, so cells from
+# the text's x set the visible star right of the stems: they start further left (stars_x())
 NP_PITCH_STARS = 24
 SMALL_STAR, SMALL_PITCH, SMALL_GAP = 13, 16, 12
 # the signs, as 1.3's: shuffle at the right, repeat left of it, or in its place without shuffle
@@ -604,11 +597,11 @@ def np_pictures():
 
 
 def sign_frames(path):
-    """Classic's glyph at path, on white, its frames one under another, as a
-    picture with alpha in stock's ink (A.SIGN_INK): a pixel's alpha its mix
-    of the glyph's darkest tone, its ink, with the white; and the dark look's,
-    in Classic Dark's ink, each pixel over the dark ground glyph_pixel() of
-    the light one's tone over white"""
+    """themes/iClassic-Square's glyph at path (SIGN_SRC), on white, its frames one
+    under another, as a picture with alpha in stock's ink (A.SIGN_INK): a
+    pixel's alpha its mix of the glyph's darkest tone, its ink, with the white;
+    and the dark look's, in make_dark_theme.py's ink, each pixel over the dark
+    ground glyph_pixel() of the light one's tone over white"""
     import numpy as np
     src = read_bmp(path)[..., :3].astype(float)
     luma = src @ np.array([0.299, 0.587, 0.114])
@@ -636,18 +629,17 @@ def sign_size(name='Shuffle Icon.bmp', frames=1):
     return w, abs(h) // frames
 
 
-# --- Now Playing's views -----------------------------------------------------------
-# What Select shows (the firmware's display mode, %mw), as a stock 5G's with 1.3:
-# the scrubber, the large cover, the lyrics and the rating; and while the volume
-# changes its bar. A podcast's or a book's speed, and Pitch, take the volume's
-# place, its value where the volume's is with Volume Number. 1.3's places: the
-# volume's track from x 26 to 285 between its light ends, the speakers' ink at x
-# 10-20 and 291-309; the knob 15 px on the track's rows; the large cover 200 px
-# at (60, 32) in a frame of a pixel; the lyrics' title centred in Bold 15 on row
-# 43, their lines in Inter SemiBold from x 8, the first's baseline on row 73, 20
-# apart, the scrollbar from x 309 under the title bar; the stars 33 x 31 from x
-# 74, 35 apart, on rows 173-203. The iPod photo's skins have the same views at
-# their places there (use_photo()).
+# Now Playing's views: what Select shows (the firmware's display mode, %mw), as
+# a stock 5G's with 1.3: the scrubber, the large cover, the lyrics and the
+# rating; and while the volume changes its bar. A podcast's or a book's speed,
+# and Pitch, take the volume's place, its value where the volume's is with
+# Volume Number. 1.3's places: the volume's track from x 26 to 285 between its
+# light ends, the speakers' ink at x 10-20 and 291-309; the knob 15 px on the
+# track's rows; the large cover 200 px at (60, 32) in a frame of a pixel; the
+# lyrics' title centred in Bold 15 on row 43, their lines in Inter SemiBold from
+# x 8, the first's baseline on row 73, 20 apart, the scrollbar from x 309 under
+# the title bar; the stars 33 x 31 from x 74, 35 apart, on rows 173-203. The
+# iPod photo's skins have the same views at their places there (use_photo()).
 TIMES = 'times'                           # the times' viewports' label
 VOL_X0, VOL_X1 = 26, 285
 VOL_LEFT_XY, VOL_RIGHT_XY = (9, 184), (289, 183)
@@ -663,8 +655,8 @@ MASK_ROWS = max(len(END_ROWS), 14 + 9)
 LYRICS_BAR = (309, BAR, 11, H - BAR)
 # the stars' top row is ui_theme.c's UI_METRIC_NP_STRIP_TOP, where the bar's views' slide starts
 STARS_XY, STAR_PITCH, STAR_CELL = (74, 173), 35, (33, 31)
-# the speed view's tortoise and hare, their middles in the speakers' places
-# (the accepted page's), and the top of Normal's mark under the bar
+# the speed view's tortoise and hare, their middles in the speakers' places,
+# and the top of Normal's mark under the bar
 SLOWER_MID, FASTER_MID = (15, 193), (299, 193)
 NORMAL_Y = 207
 # a podcast's or a book's scrubber: what Previous and Next do there, 15 s
@@ -700,10 +692,10 @@ def read_bmp(path):
 
 
 def on_white(rgba):
-    """iClassic's speaker, drawn on its light grey ground and not keyed, on
-    white, as make_dark_theme.py regenerates such glyphs on a theme's ground:
-    its darkest tone the ink, each pixel's luma its mix with the ground (236
-    and over the ground); and that ink"""
+    """a speaker of themes/iClassic-Square's, drawn on its light grey ground and
+    not keyed, on white, as make_dark_theme.py regenerates such glyphs on a
+    theme's ground: its darkest tone the ink, each pixel's luma its mix with the
+    ground (236 and over the ground); and that ink"""
     import numpy as np
     c = rgba[..., :3].astype(float)
     luma = c @ np.array([0.299, 0.587, 0.114])
@@ -732,7 +724,7 @@ def opaque(rgb):
 
 
 def view_pictures():
-    """the views' pictures: iClassic Square's speakers on white, the lock from
+    """the views' pictures: themes/iClassic-Square's speakers on white, the lock from
     its folder in the right one's place, the short track's light end, the
     knob, the rating's bead, half star, star and right to left half star, the
     tortoise, the hare and Normal's mark from its folder in the speakers' ink
@@ -762,7 +754,7 @@ def view_pictures():
 
 
 # the views' pictures that are greys on the light ground: in the dark look by
-# Classic Dark's glyph_pixel(), its ink as light as the light one's is dark, on
+# make_dark_theme.py's glyph_pixel(), its ink as light as the light one's is dark, on
 # the dark ground; the knob, the fill's blue, as it is
 DARK_GLYPHS = ['Volume Left.bmp', 'Volume Right.bmp', 'Volume Lock.bmp', 'Pitch Slower.bmp',
                'Pitch Faster.bmp', 'Pitch Normal.bmp', 'Scrub Hints.bmp']
@@ -1044,7 +1036,8 @@ def song_lines():
 
 def sign_lines():
     """shuffle at the right, repeat left of it, or repeat in its place
-    without shuffle (%mm: off, all, one, shuffle, A-B; Classic's frames)"""
+    without shuffle (%mm: off, all, one, shuffle, A-B; the frames of
+    themes/iClassic-Square's Repeat Icon.bmp)"""
     sw, sh = sign_size()
     rw, rh = sign_size('Repeat Icon.bmp', 4)
     repeat = '%?mm<|%xd(ra)|%xd(rb)|%xd(rc)|%xd(rd)>'
@@ -1092,25 +1085,22 @@ def wps():
     return '\n'.join(lines) + '\n'
 
 
-# --- the radio --------------------------------------------------------------------
-# Round 2's accepted radio: Classic's faux LCD, as iClassic Square's radio skin of the
-# screen's size draws it in each look (make_radio_art.py's pictures), under this theme's
-# title bar, the radio's sign where the play glyph goes while it plays. The LCD's lines,
-# fonts and pictures are taken from iClassic Square's skin; on the photo the LCD sits
-# RADIO_DY rows lower, this title bar being 24 rows there and iClassic's 16
+# The radio: the faux LCD of themes/iClassic-Square's radio skin of the screen's size, in each look
+# (make_radio_art.py's pictures), under this theme's title bar, with the radio's sign where the play glyph
+# goes while it plays. The LCD's lines, fonts and pictures are taken from that skin; on the photo the LCD
+# sits RADIO_DY rows lower, by what this title bar (BAR) has over that skin's 16 rows: none while both are 16
 RADIO_PICTURES = ('Radio Volume Track.bmp', 'Radio Volume Low.bmp', 'Radio Volume High.bmp',
                   'Radio Volume.bmp')
-RADIO_LCD = "# the clock at the LCD's top right"  # iClassic's skin's LCD from this line on
+RADIO_LCD = "# the clock at the LCD's top right"  # themes/iClassic-Square's radio skin's LCD from this line on
 RADIO_DY = 0
-# the sign: the Video's on either screen, as the title bar's other glyphs; its ink's
-# top left, round 2's
+# the sign: the Video's on either screen, as the title bar's other glyphs; its ink's top left
 RADIO_SIGN_SRC = SIGN_SRC
 RADIO_SIGN_XY = (8, 6)
 
 
 def radio_sign(dark=False):
-    """(h, w, 4) uint8: iClassic's sign of the radio playing cut to its ink,
-    its magenta clear"""
+    """(h, w, 4) uint8: themes/iClassic-Square's sign of the radio playing
+    (Status Radio.bmp) cut to its ink, its magenta clear"""
     import numpy as np
     folder = RADIO_SIGN_SRC + ('-Dark' if dark else '')
     a = read_bmp(os.path.join(folder, 'Status Radio.bmp'))
@@ -1135,7 +1125,7 @@ def dither_buildzip(rgb):
 
 
 def radio_backdrop(dark):
-    """iClassic's radio backdrop of the look, its LCD RADIO_DY rows lower,
+    """themes/iClassic-Square's radio backdrop of the look, its LCD RADIO_DY rows lower,
     dithered as buildzip.pl would; this theme's title bar over it"""
     folder = os.path.dirname(SIGN_SRC)
     src = read_bmp(os.path.join(folder, 'iClassic-Square' + ('-Dark' if dark else ''), 'Radio Backdrop.bmp'))
@@ -1149,9 +1139,9 @@ def radio_backdrop(dark):
 
 
 def radio_lcd(dark):
-    """iClassic's skin's LCD of the look: its fonts, its pictures, its
-    choices of what shows, and its viewports, RADIO_DY rows lower (without
-    its comments, whose rows are iClassic's)"""
+    """the LCD of themes/iClassic-Square's radio skin of the look: its fonts,
+    its pictures, its choices of what shows, and its viewports, RADIO_DY rows
+    lower (without its comments, whose rows are that skin's)"""
     name = 'iClassic-Square' + ('-Dark' if dark else '')
     lines = open(os.path.join(os.path.dirname(SIGN_SRC), name + '.fms')).read().rstrip('\n').split('\n')
     start = next(i for i, line in enumerate(lines) if line.startswith(RADIO_LCD))
@@ -1198,7 +1188,6 @@ def radio_fms():
         f.write('\n'.join(dark + radio_lcd(True)) + '\n')
 
 
-# --- the firmware's glyphs ---------------------------------------------------------
 def alpha_table(name, cover):
     """a glyph in Rockbox' alpha format: 4 bits a pixel from 0 opaque to 15
     transparent, the low nibble first, rows running on without padding"""
@@ -1232,7 +1221,6 @@ def glyphs_h():
             f.write(text)
 
 
-# --- the USB and charging screens' pictures ----------------------------------------
 REPEAT_LEAST = 4    # equal pixels a run of one colour takes, fewer go as they are
 
 
@@ -1438,12 +1426,11 @@ def power_h():
             f.write(text)
 
 
-# --- Settings > Brightness ---------------------------------------------------------
-# 1.3's places: the bar Now Playing's, its track from x 47 to 260 on rows 123-137,
-# its shadow as Now Playing's; the small sun's middle at (23, 131), the large one's
-# at (290, 131) (classic5g_art.py SUN_*). Its ends two columns each, from x 45 to
-# 262: Now Playing's light end (END_ROWS) and a lighter one outside it; the shadow's
-# two left columns lighter, as measured there
+# Settings > Brightness, at 1.3's places: the bar Now Playing's, its track from x 47 to 260 on rows
+# 123-137, its shadow as Now Playing's; the small sun's middle at (23, 131), the large one's at
+# (290, 131) (classic5g_art.py SUN_*). Its ends are two columns each, from x 45 to 262: Now Playing's
+# light end (END_ROWS) and a lighter one outside it; the shadow's two left columns are lighter, as
+# measured there
 BRIGHT_X0, BRIGHT_X1, BRIGHT_Y = 47, 260, 123
 BRIGHT_OUTER_END = [255] * 4 + [247] * 13 + [255] * 3
 BRIGHT_SHADOW_LEFT = ([198, 206, 222, 239, 255], [181, 189, 206, 231, 247])
@@ -1523,12 +1510,11 @@ def brightness_h():
             f.write(text)
 
 
-# --- the iPod photo's 220x176 ------------------------------------------------------
 def use_photo():
     """the places for the iPod photo's screen. Its title bar has 16 rows, as
     every theme's there: 15 of the Video's 23 gradient rows and its line
     (light_bar_ground(), dark_bar_ground()), cut to the screen's width; the
-    Video's pictures as they are, not scaled, as Classic's there
+    Video's pictures as they are, not scaled, as themes/iClassic-Square/220x176's
     (make_classic_220x176.py), each one's body in the middle of the 15 rows
     (bar_middle()); the battery 32 px from the bar's right end; the title
     between the lock and the battery in the list's Bold 14 (ui_theme.c), its
@@ -1540,13 +1526,13 @@ def use_photo():
     11, its baseline on row 36; the cover 70 px at (11, 46); the title, the
     artist and the album from x 93 on rows 64, 84 and 104, cut at x 206; the
     track and its shadow, their 20 rows as they are, from x 12 to 207 at row
-    132; the times' baseline on row 167; Classic's photo shuffle and repeat
-    glyphs, their 85 % of the Video's, the shuffle one ending at the track's
+    132; the times' baseline on row 167; themes/iClassic-Square/220x176's shuffle and
+    repeat glyphs, their 85 % of the Video's, the shuffle one ending at the track's
     end. Without a cover the lines from x 23 to 207; with the small stars,
     10 px at a pitch of 12, the lines at the font's height apart. Select
     goes through the Video's views, their glyphs, bars and large stars as
     they are, their places again at about 0.7 of the Video's distances. The
-    radio's LCD where iClassic's is there, under a title bar as tall"""
+    radio's LCD where themes/iClassic-Square/220x176's is, under a title bar as tall"""
     global ROOT, WPS, ART, DARK_ART, W, H, BATT_XY, TITLE_FONT, TITLE_SIZE, TITLE_HALF, TITLE_Y, TITLE_DY, TEXT
     global NP_COUNT, NP_COVER, NP_TEXT_X, NP_BASES, NP_RIGHT, TRACK_X0, TRACK_X1, TRACK_Y
     global NP_TIMES, TIMES_W, SHUFFLE_XY, SIGN_SRC
@@ -1626,8 +1612,8 @@ DARK_BACK = {k.upper(): v.upper() for k, v in MD.BACK.items()}
 
 def dark_skin(text):
     """a light skin's text for the dark look, whose pictures are in its own
-    folder (by the skin's name): its inks and grounds by Classic Dark's tables
-    (make_dark_theme.py TEXT, BACK), a rectangle's (%dr) white the dark ground
+    folder (by the skin's name): its inks and grounds by make_dark_theme.py's
+    tables (TEXT, BACK), a rectangle's (%dr) white the dark ground
     and the cover's frame its grey (ground_grey())"""
     assert text.startswith(HEADER)
     text = HEADER + '# The dark look\'s (Dark Theme), made from the light one\'s by Classic Dark\'s rule.\n' + \

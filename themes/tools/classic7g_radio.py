@@ -1,4 +1,4 @@
-# Part of Classic (7G)'s generator (make_classic7g_theme.py): designed by Sergei Sarkisian;
+# Part of Classic's generator (make_classic7g_theme.py): designed by Sergei Sarkisian;
 # GPL v2 or later, as the rest of themes/tools. Not edited by hand: its pictures are made by it.
 # The Radio pane beside the main menu, in stock 2.0.5's composition as a photo of the screen shows it (rectified;
 # a photo gives places and proportions to a pixel or two and colours only roughly): a silver tabletop radio
@@ -18,10 +18,9 @@ import classic7g_settings as S
 from classic5g_art import dither565
 
 BOX = (176, 56, 312, 172)
-# Places from the photo (rectified at 8x). The body's shading, its foot, its right end,
-# the grille, the display, the knobs and the hole were measured again on 2026-12-03 against stock 2.0.5's own
-# picture of the pane's radio (a private reference outside this folder, read only; the pane shows it 1:1 with its
-# top left at x 174, y 61): the photo's moire hid them.
+# Places from the photo (rectified at 8x). The body's shading, its foot, its right end, the grille, the display,
+# the knobs and the hole are measured against stock 2.0.5's own picture of the pane's radio (a reference outside
+# this tree; the pane shows it 1:1 with its top left at x 174, y 61), as the photo's moire hides them.
 # The face is 114 x 64 flat: that makes the round mesh 36.8 x 43.3 px on it, as stock's is.
 FACE = [(185.2, 88.1), (288.5, 88.1), (288.5, 160.2), (185.2, 146.1)]   # TL, TR, BR, BL in the frame
 # The face's tone: grey metal, white at the upper right, darkest at the lower left, a cubic in (u, v) = the face's
@@ -332,15 +331,14 @@ def sign_rgba(cov, colour):
     return a
 
 
-# ---- the Radio screen ------------------------------------------------------------------------------------------
-# As stock 2.0.5's, measured on its frames (an emulator's, its own pixels). The title bar and the ground under it
-# are those of Settings' own screens (classic7g_settings.py: the bar's rows, as the firmware draws them there, and
-# the ground, dithered as the firmware dithers it); under the ground the band: rows 199-203 a bevel, each row from
-# a tone at the sides to one in the middle (SCREEN_BEVEL: row, side, middle, fall; the middle's share across is
-# cos(u pi / 2) ^ fall, u the way from the middle to a side), rows 204-239 grey brightening straight down
-# (SCREEN_RAMP: first row, its tone, last row, its tone). The firmware draws the frequency, its reflection and the
-# dial (apps/radio/radio_skin.c, UI_METRIC_RADIO_7G); the skin the title, the sign or pause, the battery, the
-# station's text and the volume
+# The Radio screen, as stock 2.0.5's, measured on its frames (an emulator's, its own pixels). The title bar and
+# the ground under it are those of Settings' own screens (classic7g_settings.py: the bar's rows, as the firmware
+# draws them there, and the ground, dithered as the firmware dithers it); under the ground the band: rows 199-203
+# a bevel, each row from a tone at the sides to one in the middle (SCREEN_BEVEL: row, side, middle, fall; the
+# middle's share across is cos(u pi / 2) ^ fall, u the way from the middle to a side), rows 204-239 grey
+# brightening straight down (SCREEN_RAMP: first row, its tone, last row, its tone). The firmware draws the
+# frequency, its reflection and the dial (apps/radio/radio_skin.c, UI_METRIC_RADIO_7G); the skin the title, the
+# sign or pause, the battery, the station's text and the volume
 SCREEN_BEVEL = [(199, (54, 57, 58), (82, 85, 82), 1.1), (200, (107, 105, 107), (165, 162, 165), 2.25),
                 (201, (74, 73, 74), (90, 89, 90), 1.7), (202, (16, 19, 16), (49, 48, 49), 1.15),
                 (203, (66, 67, 66), (90, 93, 90), 1.25)]

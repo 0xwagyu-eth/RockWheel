@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# Makes iClassic Square's pictures for the iPod photo's 220x176 screen from the
-# light theme's of 320x240, into themes/iClassic-Square/220x176/.rockbox:
+# Makes themes/iClassic-Square's pictures for the iPod photo's 220x176 screen
+# from its light ones of 320x240, into themes/iClassic-Square/220x176/.rockbox:
 #
 #   themes/tools/make_classic_220x176.py && themes/tools/make_pane_art_220x176.py \
 #       && themes/tools/make_classic_np.py && themes/tools/make_dark_theme.py \
@@ -9,9 +9,9 @@
 # Nothing is scaled. What is the same on both screens is taken as it is: the
 # status bar's rows, cut to the screen's width (its texture repeats every 20
 # px, so it goes on unbroken), three of its gradient's left out for a bar of
-# 16 rows over lists of eight rows of 20; the glyphs but Now Playing's modes; the
-# progress bar and its trough,
-# their two ends with the middle between them shortened. The note of a
+# 16 rows over lists of eight rows of 20; the glyphs but Now Playing's modes;
+# the progress bar and its trough, their two ends with the middle between
+# them shortened. The note of a
 # missing cover is drawn anew at the cover's size here, by
 # make_menu_icons.py's drawing, its strokes on whole pixels, and Now
 # Playing's modes at 85 % of the Video's by make_classic_modes.py. Then
@@ -20,7 +20,7 @@
 # iClassic-Square.sbs and .wps, are edited by hand. The main menu has a pane
 # by the row selected, as on the Video: the music in the lists' backdrop;
 # Settings and Extras the About Backdrop, its pane the Video's scaled to the
-# pane's height, and Disk Fill at that scale, made from this branch's own
+# pane's height, and Disk Fill at that scale, made from the tree's own
 # 320x240 pictures, whichever they are (Extras' clock over it, and Shuffle
 # Songs' sign, are make_pane_art_220x176.py's); Photos their slideshow, or
 # the Photos Icon drawn anew at the note's size. The other lists, and the main

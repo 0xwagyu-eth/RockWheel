@@ -51,9 +51,9 @@ static uint32_t le32(const unsigned char *p)
     return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24;
 }
 
-/* The place of the section with the list of images, and its sizes, or -1.
-   The sections walked as mh_walk.h has it: on the UI thread, which a loop of
-   them would hold. */
+/* Returns the place of the section with the list of images, and its sizes,
+   or -1. The sections are walked as mh_walk.h bounds them: this runs on the
+   UI thread, which a loop of them would hold. */
 static off_t images_section(int fd, uint32_t *header, uint32_t *total)
 {
     unsigned char h[24];
@@ -80,7 +80,8 @@ static off_t images_section(int fd, uint32_t *header, uint32_t *total)
     return -1;
 }
 
-/* Reads no more of the database than the count in the header of its list of images */
+/* Reads no more of the database than the count in the header of its list of
+   images. */
 int photos_count(void)
 {
     unsigned char h[12];
@@ -97,7 +98,7 @@ int photos_count(void)
     return count;
 }
 
-/* Size and time of the database, both 0 without one */
+/* Gets the database's size and time, both 0 without one. */
 static void database_stamp(uint32_t stamp[2])
 {
     stamp[0] = stamp[1] = 0;
@@ -127,10 +128,10 @@ int photos_panel_count(void)
     return remembered_count;
 }
 
-/* What the collages of earlier builds left, the Photos plugin's (for the
-   main menu, its copy of one cut short, the albums' and their stamp), which
-   the firmware no longer reads (a user's older skin may still load the
-   .bmp: skin_parser.c). Only a build from before puts them there again. */
+/* The files earlier builds' collages left: the Photos plugin's for the main
+   menu, its copy of one cut short, the albums' and their stamp. The firmware
+   doesn't read them, though a user's older skin may still load the .bmp
+   (skin_parser.c); only an earlier build writes them again. */
 static const char * const old_files[] = {
     ROCKBOX_DIR "/photos_panel.bmp",
     ROCKBOX_DIR "/photos_panel.bmp.old",
@@ -163,23 +164,19 @@ void photos_panel_old_files_remove(void)
 }
 
 #ifdef HAVE_PHOTOS_SLIDES
-/** The list of the photos' screens, for the main menu's Photos pane **/
-
-/* Its header, then where each photo's frame of PHOTOS_SLIDE_FORMAT is, of
-   the screen's size, in the order of the database's list of images: those
-   without one left out, and those whose frame isn't whole in its file, or
-   whose file isn't there. Made whole beside it, put in its place; again as
-   the database's stamp changes, or the frames' files' (frames_files()).
-   With no database, a list of none of its stamp. */
+/* PHOTOS_SLIDES_FILE: struct slides_header, then a struct photos_slide for
+   each photo with a whole frame of PHOTOS_SLIDE_FORMAT in a file that is
+   there, in the order of the database's list of images. It is written whole
+   as SLIDES_NEW and put in place, and made again as the database's stamp or
+   the frames' files' (frames_files()) changes. With no database, it is an
+   empty list of that stamp. */
 #define SLIDES_NEW     ROCKBOX_DIR "/photos_slides.new"
 #define SLIDES_MAGIC   0x50535752 /* "RWSP" */
-#define SLIDES_VERSION 3          /* 2: the frames' way in the header; 3: the
-                                     frames' files' stamp, photos whose frame
-                                     is past its file's end left out */
+#define SLIDES_VERSION 3          /* raise with the form or what is listed */
 #define SLIDE_BYTES    (PHOTOS_SLIDE_W * PHOTOS_SLIDE_H * (int)sizeof(fb_data))
 
 /* How the frames lie, as plugins/photos.c's screen_way: turned or not, each
-   little-endian, then big-endian. The 1024's are the screen's rows. */
+   little-endian, then big-endian. Format 1024's are the screen's rows. */
 enum {
     WAY_ANTICLOCKWISE,  /* the frame's row m the screen's column W - 1 - m,
                            top down: the iPod photo's description's way */
@@ -201,8 +198,6 @@ struct slides_header {
     uint32_t frames[2];     /* frames_files()'s stamp of the frames' files */
 };
 
-/* its entries are struct photos_slide (photos_panel.h) */
-
 static unsigned slides_id, slides_made;
 
 unsigned photos_slides_id(void)
@@ -215,8 +210,9 @@ unsigned photos_slides_made(void)
     return slides_made;
 }
 
-/* As read at a photo's frame, and not by the frames' stamp, which only
-   Updating Library's check lists the folder for (slides_stale()) */
+/* Whether the list's header is current, as checked at a photo's read: not by
+   the frames' stamp, which only Updating Library's check lists the folder for
+   (slides_stale()). */
 static bool slides_head_ok(const struct slides_header *h,
                            const uint32_t now[2])
 {
@@ -230,13 +226,12 @@ static bool slides_head_ok(const struct slides_header *h,
            && h->stamp[0] == now[0] && h->stamp[1] == now[1];
 }
 
-/* The frames' files of PHOTOS_SLIDE_FORMAT, Thumbs/F<format>_<N>.ithmb, as
-   the folder's listing has them, none opened: the sizes of FRAMES_FILES of
-   them at most, by their N (1 to 255, as frame_file() reads it), all
-   listed or not; and a stamp of them all, how many and a sum of each one's
-   N and size mixed, which a file written further, cut short, added or gone
-   changes. Finder's are few, each the frames of many photos; a photo's in
-   a file past the FRAMES_FILES listed is left to its read to find. */
+/* The frames' files of PHOTOS_SLIDE_FORMAT, Thumbs/F<format>_<N>.ithmb, from
+   the folder's listing, none opened: the sizes of FRAMES_FILES of them at most
+   by their N (1 to 255, as frame_file() reads it), and a stamp of them all,
+   their count and a sum of each one's N and size mixed, which a file grown,
+   cut, added or gone changes. Finder writes few, each with many photos'
+   frames; a frame in a file past those listed is left to its read to find. */
 #define FRAMES_FILES 16
 struct frames_files {
     int count;
@@ -256,7 +251,7 @@ static uint32_t frames_mix(uint32_t number, uint32_t size)
     return x ^ (x >> 16);
 }
 
-/* N of the name F<format>_<N>.ithmb, any case, else 0 */
+/* Returns N of the name F<format>_<N>.ithmb, in any case, else 0. */
 static uint32_t frames_file_number(const char *name)
 {
     char prefix[12];
@@ -302,9 +297,9 @@ static void frames_files(struct frames_files *f)
     closedir(dir);
 }
 
-/* whether the frame is whole in its file, as the listing has it: not if
-   it's past the file's end or the file isn't there; one past those listed
-   left to its read */
+/* Whether the frame is whole in its file by the listing: not past the file's
+   end, nor in a file that isn't there. One past those listed is left to its
+   read. */
 static bool frame_there(const struct frames_files *f,
                         const struct photos_slide *slide)
 {
@@ -315,7 +310,8 @@ static bool frame_there(const struct frames_files *f,
     return !f->all;
 }
 
-/* and the frames' files as they are now, for the list made of them next */
+/* Whether the list is stale for the database's stamp now; files gets the
+   frames' files as they are now, for the list made next. */
 static bool slides_stale(const uint32_t now[2], struct frames_files *files)
 {
     struct slides_header h;
@@ -325,20 +321,21 @@ static bool slides_stale(const uint32_t now[2], struct frames_files *files)
                 && slides_head_ok(&h, now);
     if (fd >= 0)
         close(fd);
-    /* of the frames' files as they are now too: Finder may write more of
-       them with the database as it was */
+    /* Of the frames' files as they are now too: Finder may write more of
+       them with the database unchanged. */
     frames_files(files);
     made = made && h.frames[0] == files->stamp[0]
            && h.frames[1] == files->stamp[1];
-    /* found current: a list found to have no photo is asked again */
+    /* A new id at each check, so that a list found with no photo is asked
+       again. */
     slides_id++;
     return !made;
 }
 
-/* The database through a window of it, as plugins/photos.c's db_get(): the
-   records' headers where the walk needs them, most within what's read. Its
-   buffer taken at Updating Library without music, else a sector's on the
-   stack */
+/* The database read through a window, as plugins/photos.c's db_get(): the
+   records' headers where the walk needs them, most within what was read. Its
+   buffer is WINDOW_BIG from the core at Updating Library without music, else
+   a sector's on the stack. */
 #define WINDOW_BIG   16384
 #define WINDOW_SMALL 512
 #define WINDOW_ALIGN 512
@@ -352,12 +349,12 @@ struct window {
 
 static const unsigned char *window_get(struct window *w, off_t pos, int len)
 {
-    /* the end not past 2^31, which the 32-bit sum below would wrap */
+    /* The end stays below 2^31, which the 32-bit sum below would wrap. */
     if (len > w->size || pos < 0 || pos > 0x7fffffff - (off_t)len)
         return NULL;
     if (pos < w->pos || pos + len > w->pos + w->len)
     {
-        /* from the sector it begins in, where it fits so */
+        /* Read from the sector it begins in, where it fits so. */
         off_t start = pos & ~(off_t)(WINDOW_ALIGN - 1);
         if (pos + len > start + w->size)
             start = pos;
@@ -374,8 +371,8 @@ static const unsigned char *window_get(struct window *w, off_t pos, int len)
     return w->buf + (pos - w->pos);
 }
 
-/* N of the name ":Thumbs:F1024_N.ithmb" in the mhod at pos, within end,
-   UTF-16 or not, as plugins/photos.c's ithmb_number(): 0 for none */
+/* Returns N of the name ":Thumbs:F1024_N.ithmb" in the mhod at pos, within
+   end, UTF-16 or not, as plugins/photos.c's ithmb_number(); 0 for none. */
 static uint32_t frame_file(struct window *w, off_t pos, off_t end)
 {
     enum { NAME_MOST = 96 };
@@ -409,9 +406,9 @@ static uint32_t frame_file(struct window *w, off_t pos, off_t end)
     return n > 0 && n < 256 ? n : 0;
 }
 
-/* The iPod photo's 1015, 130x88, fitted, which Finder writes upright and
-   little-endian, as the description RockWheel's USB mode gives it has:
-   what tell_way() holds a frame against */
+/* The iPod photo's format 1015, 130x88, fitted, which Finder writes upright
+   and little-endian, as the description RockWheel's USB mode gives it says:
+   tell_way() holds a frame against it. */
 #define REF_FORMAT 1015
 #define REF_W      130
 #define REF_H      88
@@ -425,9 +422,9 @@ struct way_ref {
     uint32_t no;            /* the photo's of the list, from 1 */
 };
 
-/* the photo's frame of the format at the screen's size, from the mhii at
-   pos, which ends at end: where it is; false for none. With ref, where its
-   1015 is too, ref->file 0 for none. */
+/* Finds where the photo's frame of the format at the screen's size is, from
+   the mhii at pos, which ends at end; false for none. With ref, where its 1015
+   is too, ref->file 0 for none. */
 static bool slide_of(struct window *w, off_t pos, off_t end,
                      struct photos_slide *slide, struct way_ref *ref)
 {
@@ -446,7 +443,7 @@ static bool slide_of(struct window *w, off_t pos, off_t end,
                            ? record_end(child, p, end) : -1;
         if (next < 0)
             break;
-        /* a thumbnail's, its mhni within it (p let go as more is read) */
+        /* A thumbnail's, its mhni within it (p is stale once more is read). */
         if ((p[12] | p[13] << 8) == 2)
         {
             const off_t at = next_record(child, le32(p + 4), next);
@@ -465,8 +462,8 @@ static bool slide_of(struct window *w, off_t pos, off_t end,
                 found = true;
             }
 #ifdef PHOTOS_SLIDE_TURNED
-            /* as plugins/photos.c's parse_mhni() takes it, the picture's
-               place in it inside the 130x88 */
+            /* The picture's place inside the 130x88, as plugins/photos.c's
+               parse_mhni() takes it. */
             else if (ref && format == REF_FORMAT
                      && le32(q + 24) == REF_W * REF_H * sizeof(fb_data))
             {
@@ -496,9 +493,9 @@ static bool slide_of(struct window *w, off_t pos, off_t end,
     return found;
 }
 
-/* a whole frame of bytes at offset in the file, the file's end not before
-   it and the offset within 2^31, which lseek()'s -1 of a failure would pass
-   for as a 32-bit off_t: the file at it, else -1 */
+/* Opens path at offset for a whole frame of bytes: the file must reach its
+   end, and the offset stay within 2^31, which lseek()'s -1 of a failure would
+   pass for as a 32-bit off_t. Returns the file, else -1. */
 static int frame_open(const char *path, uint32_t offset, int32_t bytes)
 {
     const int fd = open(path, O_RDONLY);
@@ -516,16 +513,8 @@ static int frame_open(const char *path, uint32_t offset, int32_t bytes)
 }
 
 #ifdef PHOTOS_SLIDE_TURNED
-/* Told by photos, as plugins/photos.c's tell_screen_way(), reproduced here
-   in the core, which can't call the plugin's, and read through a buffer
-   rather than of the whole frame in memory, so that it's told with music
-   playing too: the 9 parts of the middle half of the photo's 1015 against
-   the same of its frame read each way, the nearest taken when it's clearly
-   so. Of WAY_TRIES photos at most, else, and with none of a 1015, the
-   description's. */
-
-/* each of the screen's x (or y) from from, size long: its part's column (or
-   row), 0 to 2, of the middle half, or -1 outside it */
+/* Marks each x (or y) below len with its part's column (or row), 0 to 2, of
+   the middle half of from..from + size, or -1 outside it. */
 static void parts_of(int8_t *of, int len, int from, int size)
 {
     memset(of, -1, len);
@@ -536,7 +525,8 @@ static void parts_of(int8_t *of, int len, int from, int size)
                 of[u] = j;
 }
 
-/* their pixels in each part, as middle_parts() has them */
+/* Counts the pixels in each part, as parts_of() marks them: the parts of
+   plugins/photos.c's middle_parts(). */
 static void parts_count(const int8_t *cols, int width, const int8_t *rows,
                         int height, int n[9])
 {
@@ -554,10 +544,9 @@ static void add_pixel(int sum[3], unsigned p)
     sum[2] += (p & 31) << 3;
 }
 
-/* The sums of the parts, of the 1015's (frame false: upright and
-   little-endian, as it's stored) or of the frame's read each way, of the
-   file at offset through buf, size at a time: false if it's not read
-   whole */
+/* Sums the parts of the 1015 (frame false: upright and little-endian, as it
+   is stored) or of the frame read each way, from the file at offset through
+   buf, size at a time. False if it isn't read whole. */
 static bool parts_sum(const char *path, uint32_t offset, bool frame,
                       const int8_t *cols, const int8_t *rows,
                       unsigned char *buf, int size, int sum[][9][3])
@@ -569,8 +558,8 @@ static bool parts_sum(const char *path, uint32_t offset, bool frame,
     if (fd < 0)
         return false;
     memset(sum, 0, (frame ? WAYS : 1) * sizeof(*sum));
-    /* the pixel's place as stored: turned, column c of row m, rows of
-       PHOTOS_SLIDE_H pixels; as the screen's rows, x of row y */
+    /* The pixel's place as stored: turned, column c of row m, in rows of
+       PHOTOS_SLIDE_H pixels; as the screen's rows, x of row y. */
     int m = 0, c = 0, x = 0, y = 0;
     bool ok = true;
     for (int32_t done = 0; ok && done < bytes; )
@@ -627,8 +616,12 @@ static bool parts_sum(const char *path, uint32_t offset, bool frame,
     return ok;
 }
 
-/* The way the frame of ref's photo lies, told by its 1015, through buf of
-   size; -1 if it doesn't tell, -2 if one of them isn't read */
+/* Tells the way ref's frame lies, as plugins/photos.c's tell_screen_way(),
+   which the core can't call: the 9 parts of the middle half of the photo's
+   1015 against the same of its frame read each way, the nearest taken when
+   clearly so. Read through buf of size, not whole in memory, so that it works
+   with music playing. Returns the way, -1 if it doesn't tell, -2 if one of
+   them isn't read. */
 static int tell_way(const struct way_ref *ref, unsigned char *buf, int size)
 {
     char path[48];
@@ -646,7 +639,7 @@ static int tell_way(const struct way_ref *ref, unsigned char *buf, int size)
         for (int k = 0; k < 3; k++)
             ref_parts[i][k] = n[i] ? sum[0][i][k] / n[i] : 0;
 
-    /* its picture's place on the screen: the 1015's fitted the same way */
+    /* The picture's place on the screen: the 1015's, fitted the same way. */
     int w = PHOTOS_SLIDE_W, h = PHOTOS_SLIDE_H;
     if (ref->w * PHOTOS_SLIDE_H >= ref->h * PHOTOS_SLIDE_W)
         h = MAX(PHOTOS_SLIDE_W * ref->h / ref->w, 4);
@@ -678,16 +671,17 @@ static int tell_way(const struct way_ref *ref, unsigned char *buf, int size)
         else if (diff < second_diff)
             second_diff = diff;
     }
-    /* near, 40 a channel at most, and twice as near as any other way: a
-       picture much alike turned round, or of one colour, doesn't tell */
+    /* The best must be near, 40 a channel at most, and twice as near as any
+       other: a picture much alike turned round, or of one colour, doesn't. */
     return best_diff <= 9 * 3 * 40 && 2 * best_diff < second_diff ? best : -1;
 }
 #endif /* PHOTOS_SLIDE_TURNED */
 
-/* On the UI's thread, at Updating Library: the list made anew of the
-   database as now, of the photos whose frames their files hold as files
-   has them (slides_stale()), the other threads let run every 32 photos; on
-   the iPod photo the way its frames lie told after */
+/* On the UI thread, at Updating Library: makes the list anew of the database
+   as it is, of the photos whose frames their files hold by files
+   (slides_stale()), yielding every 32 photos. With PHOTOS_SLIDE_TURNED the
+   way the frames lie is told after, by the first of WAY_TRIES photos with a
+   1015 that tells, else it is the description's, a quarter anticlockwise. */
 static void slides_make(const uint32_t now[2],
                         const struct frames_files *files)
 {
@@ -704,7 +698,7 @@ static void slides_make(const uint32_t now[2],
     struct way_ref refs[WAY_TRIES];
     int refs_n = 0;
 #endif
-    /* nothing read from the old one meanwhile (photos_slide_read()) */
+    /* Nothing is read from the old one meanwhile (photos_slide_read()). */
     album_header_reader_wait();
     const int out = open(SLIDES_NEW, O_WRONLY | O_CREAT | O_TRUNC, 0666);
     if (out < 0)
@@ -788,7 +782,7 @@ static void slides_make(const uint32_t now[2],
     if (w.fd >= 0)
         close(w.fd);
 #ifdef PHOTOS_SLIDE_TURNED
-    /* through the window's buffer, free now: told by the first that tells */
+    /* Through the window's buffer, free now; the first that tells decides. */
     int tried = 0;
     cpu_boost(true);
     for (int i = 0; ok && i < refs_n && !h.told; i++, tried++)
@@ -838,11 +832,11 @@ static void slides_make(const uint32_t now[2],
 #endif
 }
 
-#define SLIDE_PART_ROWS 48 /* the screen's rows read at a time, 30 KiB of
+#define SLIDE_PART_ROWS 48 /* the screen's rows read at a time: 30 KiB of
                               320 pixels */
 
-/* The frame at slide into pixels, lying the way the list's header has it:
-   the iPod photo's turned through stage */
+/* Reads the frame at slide into pixels, lying the way the list's header
+   says; a turned one goes through stage. */
 static int frame_read(const struct photos_slide slide, uint32_t way,
                       fb_data *pixels, fb_data *stage, bool (*go_on)(void))
 {
@@ -857,8 +851,8 @@ static int frame_read(const struct photos_slide slide, uint32_t way,
     const bool swap = way >= WAY_TURNS;
 #ifdef PHOTOS_SLIDE_TURNED
     const int turn = way % WAY_TURNS;
-    /* turned: the frame's row m the screen's column W - 1 - m, top down, or
-       column m, bottom up, a stage of them at a time */
+    /* Turned: the frame's row m is the screen's column W - 1 - m, top down,
+       or column m, bottom up, a stage of rows at a time. */
     const int stored_row = PHOTOS_SLIDE_H * sizeof(fb_data);
     for (int m = 0; turn != WAY_ROWS && result == PHOTOS_SLIDE_READ
                     && m < PHOTOS_SLIDE_W; m += PHOTOS_SLIDE_STAGE_ROWS)
@@ -954,8 +948,8 @@ bool photos_panel_stale(void)
 {
     uint32_t now[2];
     database_stamp(now);
-    /* the count read again of the database as it is now, as the theme next
-       shows it (root_menu.c reads it at once) */
+    /* The count is read again from the database as it is now when the theme
+       next shows it (root_menu.c reads it at once). */
     if (remembered_count >= 0
         && memcmp(now, remembered_stamp, sizeof(remembered_stamp)))
         remembered_count = -1;

@@ -27,11 +27,11 @@
 #include "classic7g_clock.h"
 
 /* The hands, in sixteenths of a pixel from the corner of the viewport
-   labelled paneclock: Classic (7G)'s on the Video (classic7g_clock.h). On
-   the iPod photo as its pane is to the Video's, 176 rows of 240: 11/15 as
-   long and as broad, about a pivot at the middle of the viewport's pixel
-   (55, 57), as its skins' faces have it (themes/tools/
-   make_pane_art_220x176.py) */
+   labelled paneclock: Classic's on the Video (classic7g_clock.h). On the
+   iPod photo as its pane is to the Video's, 176 rows of 240: 11/15 as long
+   and as broad, about a pivot at the middle of the viewport's pixel
+   (55, 57), as its skins' faces have it
+   (themes/tools/make_pane_art_220x176.py) */
 #ifdef UI_220X176
 #define PHOTO16(v)          (((v) * 11 + 7) / 15)
 #define CLOCK_PIVOT_X16     (55 * 16 + 8)
@@ -145,9 +145,9 @@ static bool in_box(const struct tri *t, int px, int py)
 }
 
 /* The hands' colour, and the hub's middle's: black and white over a light
-   face, Classic (7G)'s and Classic's in either look and Dieter's light one.
-   Over the dark face of Dieter's dark skin the hands are its text's colour,
-   the middle its signal colour */
+   face, Classic's in either look and Dieter's light one. Over the dark face
+   of Dieter's dark skin the hands are its text's colour, the middle its
+   signal colour */
 static void hand_colours(unsigned *hand, unsigned *middle)
 {
     *hand = LCD_RGBPACK(0, 0, 0);

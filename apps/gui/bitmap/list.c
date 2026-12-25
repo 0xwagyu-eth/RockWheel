@@ -294,17 +294,15 @@ int list_pinned_row(const struct gui_synclist *list, int start)
     return pinned;
 }
 
-/* A group's or a section's name in Classic: the status line's ground
-   (approved mockup 8a), its rows over its hairline as its skin's backdrop
-   has them, drawn out between a hairline of the bar's own over and under
-   them (UI_CLASSIC_BAR_LINE): over the bar's height less two, or less one
-   at the list's top, where none is over it, under the status line's
-   hairline or Search's rule, and the first row is drawn twice. Each
-   row from the dither of 8 columns no glyph is over. In the dark look the
-   dark one's.
-   Without that backdrop, or under a status skin or a backdrop not
-   Classic's own (one picked in the file browser), whose ground the name's
-   colour may not suit, UI_COLOUR_GROUP_BAR's grey */
+/* A group's or a section's name on the status line's ground: its rows over
+   its hairline as its skin's backdrop has them, drawn out between a hairline
+   of the bar's own over and under them (UI_CLASSIC_BAR_LINE): over the bar's
+   height less two, or less one at the list's top, where none is over it,
+   under the status line's hairline or Search's rule, and the first row is
+   drawn twice. Each row from the dither of 8 columns no glyph is over; in
+   the dark look the dark one's. Without that backdrop, or under a status
+   skin or a backdrop not the theme's own (one picked in the file browser),
+   whose ground the name's colour may not suit, UI_COLOUR_GROUP_BAR's grey */
 void list_group_ground(struct screen *display, int y, int width, int height)
 {
 #if LCD_DEPTH >= 16
@@ -354,15 +352,15 @@ void list_group_ground(struct screen *display, int y, int width, int height)
 }
 
 /* The band of hints under a list of settings: the hint of the row selected,
-   in three lines at most. 14 px in two lines was too small to read at a
-   glance, and 17 px hardly larger. */
+   in three lines at most, as a font small enough for two is hard to read at
+   a glance */
 #define HINT_X      ui_metric(UI_METRIC_HINT_X)
 #define HINT_TOP    ui_metric(UI_METRIC_HINT_TOP)
 #define HINT_PITCH  ui_metric(UI_METRIC_HINT_PITCH)
 #define HINT_LINES  3
 /* between a hint's text and a line's thumb beside it; none in the iPod
-   photo's narrower band, whose every column the text keeps: a gap of 1 to
-   4 px there cut 8 to 32 more of the languages' hints short of three lines */
+   photo's narrower band, whose every column the text keeps: a gap there
+   cuts more of the languages' hints short of three lines */
 #ifdef UI_220X176
 #define HINT_BAR_GAP 0
 #else
@@ -499,8 +497,7 @@ static const char *list_initial(struct gui_synclist *list, enum screen_type scre
 }
 
 /* What doesn't start a line of Chinese or Japanese: the punctuation that
-   closes what's before it and Japanese's small kana. "。" went to a line of
-   its own once its font's spacing made it as wide as a letter. */
+   closes what's before it and Japanese's small kana */
 static bool keeps_with_before(ucschar_t ch)
 {
     switch (ch)
@@ -536,8 +533,8 @@ static bool breaks_before(ucschar_t ch)
    a line, as many of its letters, one at least. Measured as it's drawn, by
    the parts between the places a line may end, where Arabic's letters stop
    joining: they take the forms of the letters beside them, and a mark drawn
-   over the letter before it, as Hindi's vowels, takes no width. Its end.
-   tools/check_hints.py wraps them the same. */
+   over the letter before it, as Hindi's vowels, takes no width. Returns its
+   end. tools/check_hints.py wraps them the same */
 static const char *hint_line(const char *p, int font, int width)
 {
     const char *q = p, *end = NULL;
@@ -658,13 +655,12 @@ void list_draw_hint(struct screen *display, struct viewport *band,
        with a hint to one without (list_hint_text()) */
     if (!text || !*text)
         return;
-    /* and at the bar's end, HINT_BAR_GAP from the thumb at least (Dieter's
-       lines ended in the column before it) */
+    /* and at the bar's end, HINT_BAR_GAP from the thumb at least */
     const int width = band->width - HINT_X
                       - MAX(HINT_X, bar_room > 0 ? bar_room + HINT_BAR_GAP : 0);
 #ifdef HAVE_CPU_OVERCLOCK
-    /* Settings > Overclock's in red, as its name is (menu.c); on the slate
-       pane, the same in both looks, in a light coral that reads on it */
+    /* Overclock's hint in the warning red its name has (menu.c), or on the
+       slate pane in ui_theme_warning_pane()'s */
     if (text == (const char *)str(LANG_HINT_OVERCLOCK))
         display->set_foreground(pane ? ui_theme_warning_pane()
                                      : ui_theme_warning(ui_theme_dark()));
@@ -1098,7 +1094,7 @@ int list_scrollbar_room(struct gui_synclist *list, int rows)
    items of several, nor with the album's block or foot, which go by the
    row; nor in one whose rows all scroll (scroll_all, as debug screens' and
    plugins'): parts scroll in the one part_vps, and all but one of its first
-   rows stood still */
+   rows would stand still */
 int list_row_spread(const struct gui_synclist *list, enum screen_type screen,
                     int height)
 {
@@ -1190,8 +1186,8 @@ void list_draw(struct screen *display, struct gui_synclist *list)
     /* the theme's rows down to the list's foot, over the band of hints too:
        the rows over it are where they are without it, and it starts under
        the last row it leaves. It keeps LIST_HINT_BAND's height at least
-       while that is whole rows (7G's 72, three of 24): the room over it then
-       has the same pixels to spare */
+       while that is whole rows (Classic's 72, three of 24): the room over it
+       then has the same pixels to spare */
     const int spread = list_row_spread(list, screen, list_text_vp->height);
 
     /* a list of hints: its rows, and the band below them to the end with the
@@ -1427,8 +1423,8 @@ void list_draw(struct screen *display, struct gui_synclist *list)
     if (has_bar)
     {
         const int top = (show_title ? title_text[screen].height : 0) + 1;
-        /* the list's whole height always, beside a band of hints too, as
-           Classic's: it doesn't change as the hints come and go */
+        /* the list's whole height always, beside a band of hints too: it
+           doesn't change as the hints come and go */
         const int track = parent->height - (show_title ? title_text[screen].height : 0) - 2;
         const int thumb = MAX(14, track * nb_lines / list->nb_items);
         const int rest = list->nb_items - nb_lines;
@@ -1469,14 +1465,14 @@ void list_draw(struct screen *display, struct gui_synclist *list)
        is a row of a group whose name has gone up past the screen, that name
        is drawn there in the row's place (list_pinned_row()), over the
        group's last row too, the next name under it, so the group one is in
-       is named unless that row is the selected one. The list stays of whole rows: the name takes the
-       row's place whole, and the next one takes it from it as whole, with
-       nothing moved */
+       is named unless that row is the selected one. The list stays of whole
+       rows: the name takes the row's place whole, and the next one takes it
+       from it as whole, with nothing moved */
     const int pinned = screen == SCREEN_MAIN ? list_pinned_row(list, start) : -1;
     /* Up Next's light groups' names (list_light_groups()), drawn here; none
        pinned there */
     const bool light = screen == SCREEN_MAIN && list_groups_light(list);
-    /* Classic's sections' names on the status line's ground (8a) */
+    /* the Classic family's sections' names on the status line's ground */
     const bool classic_sections = list == pinned_sections && list->callback_is_group
                                   && screen == SCREEN_MAIN
                                   && ui_theme_classic_family();
@@ -1685,8 +1681,7 @@ void list_draw(struct screen *display, struct gui_synclist *list)
 
 #ifdef HAVE_LCD_COLOR
         /* it's at the right end, over the start of right-to-left text; a
-           greyscale screen has neither it nor its setting (settings.h), as
-           before */
+           greyscale screen has neither it nor its setting (settings.h) */
         if ((is_selected || ui_metric(UI_METRIC_CHEVRON_ALL))
             && !edge && global_settings.list_selector_chevron
             && !lang_is_rtl()
@@ -1695,9 +1690,10 @@ void list_draw(struct screen *display, struct gui_synclist *list)
             style |= STYLE_CHEVRON;
 #endif
 #ifdef HAVE_LCD_COLOR
-        /* a section's name in Classic: on the status line's ground, drawn
-           under it below, in the list's text colour, its second line too;
-           the loaded look's, as the ground is (menu_draw_value_line()) */
+        /* a section's name in the Classic family: on the status line's
+           ground, drawn under it below, in the list's text colour, its second
+           line too; the loaded look's, as the ground is
+           (menu_draw_value_line()) */
         if (section_name)
         {
             style = STYLE_NONE | STYLE_COLORED;

@@ -21,16 +21,18 @@
 #include <stdbool.h>
 #include "config.h"
 
-/* The disk's free space counted again by the iPod itself, from the FAT, after
-   each USB session and once at the first boot of a firmware: a computer may
-   leave FSInfo's count, which the mount takes, off (free_space.c). */
+/* The disk's free space counted from the FAT, as a computer may leave FSInfo's
+   count wrong (free_space.c). */
 
 #if (CONFIG_PLATFORM & PLATFORM_NATIVE)
-/* as USB connects, before the computer has the disk: the next boot counts,
-   unless a count after this session says it needn't */
+/* As USB connects, before the computer has the disk: the next boot counts,
+   unless a count after this session says it needn't. */
 void free_space_usb_connected(void);
-/* as the computer has let the disk go: a count is owed */
+/* As the computer has let the disk go: a count is owed. */
 void free_space_usb_ended(void);
+/* The disk was found changed without RockWheel (disk_use.c): owes a count,
+   over boots until it is made, unless one was made since. */
+void free_space_disk_changed(void);
 /* The count owed, if one is: from the main thread, into the plugins' buffer,
    so with no plugin running, and with the music stopped. go_on, if any, is
    asked before each of its steps, a part of the FAT each, and false stops it
@@ -44,6 +46,9 @@ static inline void free_space_usb_connected(void)
 {
 }
 static inline void free_space_usb_ended(void)
+{
+}
+static inline void free_space_disk_changed(void)
 {
 }
 static inline bool free_space_recount(bool (*go_on)(void))

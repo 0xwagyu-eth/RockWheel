@@ -112,6 +112,20 @@
 #define HAVE_USB_ASK
 #endif
 
+/* The disk's buffers come out of the audio buffer (usb_storage.c). While a
+ * plugin holds all of it the iPod only charges, and offers its disk once the
+ * plugin gives the memory back. */
+#if defined(CPU_PP502x) && defined(HAVE_USBSTACK) && defined(HAVE_USB_POWER) \
+    && defined(USB_ENABLE_STORAGE) && !defined(BOOTLOADER)
+#define USB_DISK_NEEDS_MEMORY
+#endif
+
+/* the iPod leaves the bus and comes back as something else (usb.c) */
+#if (defined(HAVE_USB_ASK) && defined(HAVE_USBSTACK)) \
+    || defined(USB_DISK_NEEDS_MEMORY)
+#define HAVE_USB_RECONNECT
+#endif
+
 /* Messages from usb_tick and thread states */
 enum
 {
@@ -139,7 +153,7 @@ enum
 #ifdef HAVE_BOOTLOADER_USB_MODE
     USB_HANDLED,             /* Bootloader status code */
 #endif
-#if defined(HAVE_USB_ASK) && defined(HAVE_USBSTACK)
+#ifdef HAVE_USB_RECONNECT
     USB_RECONNECT,           /* Event: data its reason (usb.c) */
 #endif
 };
@@ -203,6 +217,65 @@ struct usb_transfer_completion_event_data;
 void usb_init(void) INIT_ATTR;
 /* target must implement this to enable/disable the usb transceiver/core */
 void usb_enable(bool on);
+#ifdef USB_SILENT_RECONNECT
+/* as usb_enable(false), but the disk stays the computer's, and the
+   controller's block is reset whatever its state */
+void usb_leave_bus(void);
+#endif
+#ifdef USB_LOOKS_FOR_ADAPTER
+/* target: true if the data lines have the levels of an adapter that gives
+   500 mA, false if in doubt. From the USB thread, with USB off. */
+bool usb_sees_adapter(void);
+/* true while such an adapter is plugged in, for which USB isn't started */
+bool usb_adapter_there(void);
+/* target: what usb_sees_adapter() read, -1 where it didn't */
+struct usb_lines
+{
+    int state;         /* usb_drv_lines() */
+    int first, second; /* the levels: the PP502x's in the ADC's counts of
+                          8 bits, the classic's, D+ and D-, in mV */
+};
+#ifdef USB_LOGS_PLUGS
+/* target: what usb_sees_adapter() read last */
+const struct usb_lines *usb_last_lines(void);
+/* The dips of USB's power since boot, by how long it was gone, and how many of
+   them began with 500 mA allowed. A dip of 0.4 s or more ends the connection,
+   on the classic any does. */
+struct usb_dips
+{
+    unsigned int to_200ms, to_400ms, to_2s;
+    unsigned int fast;
+};
+const struct usb_dips *usb_power_dips(void);
+/* Called by the target as the power comes and goes, on the PP502x in the
+   interrupt, on the classic in the PMU's thread; repeats are ignored */
+void usb_dip_note(bool there);
+#ifdef HAVE_SLEEP_32KHZ
+/* called after a sleep at 32 kHz, with the ticks current_tick missed */
+void usb_dip_slept(long ticks);
+#endif
+/* what a plug met: a computer or a car is known by its first request */
+enum usb_met
+{
+    USB_MET_NONE,
+    USB_MET_ADAPTER,
+    USB_MET_COMPUTER,
+    USB_MET_NEITHER,
+};
+struct usb_plug
+{
+    enum usb_met met;
+    struct usb_lines lines;
+    long ticks;        /* it was in, or is so far */
+    unsigned int dips; /* in that time */
+};
+/* the last plug since boot, and the last one of 5 s or more that met no
+   computer; they may be the same. A dip doesn't end such a plug */
+void usb_last_plugs(struct usb_plug *last, struct usb_plug *alone);
+#endif
+#else
+static inline bool usb_adapter_there(void) { return false; }
+#endif
 /* called after host has been detected */
 void usb_attach(void);
 /* enable usb detection monitoring; before this function is called, all usb
@@ -281,13 +354,27 @@ void usb_request_exclusive_storage(void);
 void usb_release_exclusive_storage(void);
 /* A connection still waits for the disk, from its SYS_USB_CONNECTED to its
  * SYS_USB_DISCONNECTED. False for a SYS_USB_CONNECTED read only after its
- * connection ended (the cable out, or the computer choosing a configuration
- * without the disk): nothing answered it in time, the computer never had the
- * disk, and it is no session. Not by the event's number, which an event held
- * and answered later has lost: one of an earlier connection read during a
- * later one counts as that one's, and its session ends at once on its own
- * SYS_USB_DISCONNECTED. From any thread. */
+ * connection ended (the cable out, or a configuration without the disk):
+ * the computer never had the disk, and it is no session. Not by the event's
+ * number: one held from an earlier connection and read during a later one
+ * counts as that one's. From any thread. */
 bool usb_handover_wanted(void);
+#ifdef USB_DISK_NEEDS_MEMORY
+/* From the UI thread at a SYS_USB_CONNECTED, before it gets ready, with a
+ * plugin that may hold all memory: waits for the other threads'
+ * acknowledgements, which may free some. True if the disk's buffers still don't
+ * fit: the UI then neither acknowledges nor gets ready, the others get
+ * SYS_USB_DISCONNECTED, and the iPod charges until usb_memory_freed(). */
+bool usb_handover_refused(void);
+/* A plugin gave its memory back: offers the disk if this connection was refused
+ * it for want of memory. From any thread. */
+void usb_memory_freed(void);
+/* The disk was handed over but got no buffers (usb_storage.c): gives it back to
+ * the player, and the iPod charges. From the USB thread. */
+void usb_storage_no_memory(void);
+#else
+static inline void usb_memory_freed(void) { }
+#endif
 #ifdef USB_IPOD_IDENTITY
 bool usb_storage_ejected(void);
 /* whether the computer read or wrote a drive's blocks in the last ticks */
@@ -295,12 +382,10 @@ bool usb_storage_moved_within(long ticks);
 #endif
 
 #ifdef HAVE_USB_ASK
-/* A computer has the iPod in charge-only by the USB row (Charge Only, Sync
- * with a button held at connection, or Ask Every Time not yet answered) and
- * chose configuration 1 in this connection: the number of such connections
- * since boot, for the UI to show its screen once each
- * (SYS_USB_CHARGE_HOST), 0 while there is none. Not a car on iAP
- * (configuration 2) nor one known for an iPhone Mode car, nor the
+/* The connections since boot in which a computer had the iPod in charge-only
+ * by the USB row (Charge Only, Sync with a button held, or Ask Every Time not
+ * yet answered) and chose configuration 1, for the UI to show its screen
+ * once each (SYS_USB_CHARGE_HOST); 0 while there is none. Not a car, nor the
  * charge-only that follows an eject. From any thread. */
 unsigned int usb_charge_host(void);
 /* that connection waits for Ask Every Time's answer */
@@ -370,6 +455,22 @@ unsigned long usb_storage_writes(void);
 /* Bulk-Only Mass Storage Resets (class request 0xff) the computers sent,
    since boot */
 unsigned int usb_storage_bot_resets(void);
+#ifdef USB_DISK_NEEDS_MEMORY
+/* whether the disk's buffers can be had now, from any thread */
+bool usb_storage_memory(void);
+#endif
+#ifdef USB_DW_SUSPEND
+/* Writes out the writes still on their way and the disk's own cache. On the USB
+   thread. A failed write fails the computer's next command. */
+void usb_storage_flush(void);
+#endif
+#ifdef USB_SILENT_RECONNECT
+/* the disk's configuration set and its buffers there, on the USB thread */
+bool usb_storage_configured(void);
+/* True while a command waits for its status: until then a computer doesn't let
+   the bus rest. A write already answered doesn't count. On the USB thread. */
+bool usb_storage_command_open(void);
+#endif
 #endif
 
 #if defined(HAVE_USBSTACK) && defined(USB_ENABLE_STORAGE) \

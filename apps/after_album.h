@@ -32,20 +32,20 @@
 enum { AFTER_ALBUM_STOP, AFTER_ALBUM_RANDOM_MIX, AFTER_ALBUM_LAST_SONG };
 
 struct playlist_stamp;
-/* the audio thread's, under the playlist's lock: the album's list has no
-   song after the one ending, as it was then */
+/* The audio thread's, under the playlist's lock: marks that the album's list
+   has no song after the one ending, as it was then. */
 void after_album_mark(const struct playlist_stamp *stamp);
-/* the audio thread's, as the music stops, while it's still seen playing:
-   at the list's end (ended), path the song it ended at; or any other stop,
-   which takes the mark back */
+/* The audio thread's, as the music stops, while it's still seen playing: at
+   the list's end (ended), path the song it ended at; or any other stop, which
+   takes the mark back. */
 void after_album_stopping(bool ended, const char *path);
-/* the same once it's seen stopped: the screen's thread is told
-   (SYS_ALBUM_END) */
+/* The same once it's seen stopped: the screen's thread is told
+   (SYS_ALBUM_END). */
 void after_album_stopped(void);
-/* whether the music, stopped at an album's end, is about to go on with what
-   follows it: Now Playing stays */
+/* Whether the music, stopped at an album's end, is about to go on with what
+   follows it, so that Now Playing stays. */
 bool after_album_go_on(void);
-/* SYS_ALBUM_END, on the screen's thread */
+/* Answers SYS_ALBUM_END, on the screen's thread. */
 void after_album_event(void);
 
 #endif /* _AFTER_ALBUM_H_ */

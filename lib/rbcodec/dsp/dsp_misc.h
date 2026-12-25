@@ -43,7 +43,7 @@ bool dsp_effects_bypass(bool bypass);
    level never moves; into the rest and out of it without a break, each
    stage from what it decodes next (eq.c, tape.c). Outside the processing,
    as a setting. At rest they cost the DSP nothing, and once each has faded
-   into it, the estimate of the DSP on the second core now leaves it out
+   into it, the estimate of the DSP on the second core leaves it out
    (dsp_eq_rested(), dsp_tape_rested(), codec_cop.c); a codec run's core is
    chosen with them as set. */
 void dsp_effects_rest(bool rest);

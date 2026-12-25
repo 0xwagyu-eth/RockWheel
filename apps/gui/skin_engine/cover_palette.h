@@ -127,13 +127,13 @@ const struct cover_palette *cover_palette_get(void);
 /* The colour for a grey the theme's text is in */
 unsigned cover_palette_text_colour(unsigned colour);
 /* The colour for a pixel of a picture of a theme with a tone, whose shape is
-   in its alpha: the outline of a small star not set in the theme's colour for
-   it, or with Text and Stars the cover's muted one. With Text and Stars, of a picture marked to
-   take the cover's colour, the text's greys in the text's and a paler mark as
-   it is; with Fill every grey of any picture in the colour of its part, on
-   the status line (status) as it reads there. On a page's status line
-   (cover_palette_status_fill()), in any theme but the Classic family, its
-   glyphs' colour */
+   in its alpha: the outline of a small star not set in the theme's colour
+   for it, or with Text and Stars the cover's muted one. With Text and Stars,
+   of a picture marked to take the cover's colour, the text's greys in the
+   text's and a paler mark as it is; with Fill every grey of any picture in
+   the colour of its part, on the status line (status) as it reads there. On
+   a page's status line (cover_palette_status_fill()), in any theme but the
+   Classic family, its glyphs' colour */
 unsigned cover_palette_mark_colour(unsigned colour, bool status);
 /* Whether a theme with a tone has Now Playing filled with the cover's colour,
    and then the colour of the bar's fill in *bar, if given */
@@ -143,9 +143,9 @@ bool cover_palette_tone_filled(unsigned *bar);
 bool cover_palette_filled(void);
 struct viewport;
 /* cover_palette_text_colour() for the text of a viewport: in the status bar
-   it may keep its colour (Classic's Status Icons), or under a tone's Fill
-   takes the one that reads on the status line's shade. In the status bar of
-   a theme without a tone, the title and the clock: the theme's own
+   it may keep its colour (Status Icons), or under a tone's Fill takes the
+   one that reads on the status line's shade. In the status bar of a theme
+   without a tone, the title and the clock: the theme's own
    (ui_theme_skin_text()) under Text and Stars, the cover's tint under Whole
    Screen */
 unsigned cover_palette_text_colour_in(unsigned colour, const struct viewport *vp);
@@ -179,11 +179,12 @@ void cover_palette_tint_line(const fb_data *src, fb_data *dst, int count, int y)
 /* after it, the pixels of src with a colour of their own back in dst, as the
    battery's charge: its colour says something */
 void cover_palette_keep_colours(const fb_data *src, fb_data *dst, int count);
-/* The fill of a progress bar in those colours, or NULL if it's too large */
 struct bitmap;
+/* The fill of a progress bar in those colours, or NULL if it's too large */
 void *cover_palette_bar(const struct bitmap *bm);
 /* Under Fill, a line of a bar's own track picture (%pb's backdrop), row y of
-   it from src_x, as Classic's trough is made there: count pixels into dst */
+   it from src_x, as fill_bar() makes a trough of the backdrop: count pixels
+   into dst */
 void cover_palette_track_line(const struct bitmap *bm, int src_x, int y,
                               fb_data *dst, int count);
 /* The pixel the backdrop in the cover's colours was made with at (x, y) of
@@ -197,8 +198,8 @@ bool cover_palette_backdrop_ground(int x, int y, fb_data *ground);
    ground written into dst[i] if dst isn't NULL */
 void cover_palette_backdrop_grounds(int x, int y, int count, unsigned char *mask,
                                     fb_data *dst);
-/* Clears the viewport to the plain background of the whole screen, if it's on */
 struct screen;
+/* Clears the viewport to the plain background of the whole screen, if it's on */
 bool cover_palette_clear(struct screen *display, const struct viewport *vp);
 /* A rectangle of the skin in the viewport set, as the backdrop has its colour in
    the cover's: tinted and dithered under Screen, the plain ground under Fill,

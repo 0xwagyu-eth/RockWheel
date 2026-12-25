@@ -25,6 +25,11 @@
 #include "pcf5060x.h"
 #include "pcf50605.h"
 #include "audiohw.h"
+#ifdef HAVE_ACCESSORY_SUPPLY_SLEEP
+#include "cpu.h"
+#include "system.h"
+#include "i2c-pp.h"
+#endif
 
 unsigned short battery_level_disksafe =
 #if   defined(IPOD_NANO)
@@ -109,7 +114,82 @@ int _battery_voltage(void)
     return (adc_read(ADC_UNREG_POWER) * BATTERY_SCALE_FACTOR) >> 10;
 }
 
-#ifdef HAVE_ACCESSORY_SUPPLY
+#ifdef HAVE_ACCESSORY_SUPPLY_SLEEP
+/* D2REGC1, the dock connector's 3.3 V, with Apple's values (5.5G 1.3): the
+   voltage's code in bits 0-4, the mode in bits 5-7 (7 on, 2 ECO, 0 off) */
+#define SUPPLY_ON  0xf8
+#define SUPPLY_ECO 0x58
+#define SUPPLY_OFF 0x18
+/* SER0's Rx and Tx on the dock (uart-pp.c): GPO32 bits, whose bits in
+   0x7000008C make them inputs */
+#define DOCK_SERIAL_PADS 0x0c
+#define GPO32_INPUT_EN (*(volatile unsigned long *)(0x7000008C))
+
+static struct
+{
+    bool enabled;                       /* the setting */
+    enum accessory_supply_state state;
+    int written;                        /* D2REGC1's value, -1 for none */
+    bool pads_low;
+} supply = { true, ACCESSORY_SUPPLY_AWAKE, -1, false };
+
+/* Low for the standby, as on Apple's 5.5G, so that they don't feed an unpowered
+   accessory; else the UART's. */
+static void dock_serial_pads(bool low)
+{
+    const int level = disable_irq_save();
+    GPO32_INPUT_EN &= ~DOCK_SERIAL_PADS;
+    if (low)
+    {
+        GPO32_VAL &= ~DOCK_SERIAL_PADS;
+        GPO32_ENABLE |= DOCK_SERIAL_PADS;
+    }
+    else
+        GPO32_ENABLE &= ~DOCK_SERIAL_PADS;
+    restore_irq(level);
+}
+
+/* Under the PMU's I2C lock, which its write takes again: several threads change
+   the state, and the register has to end with the last one's value. */
+static void supply_apply(void)
+{
+    const bool off = supply.state == ACCESSORY_SUPPLY_POWEROFF;
+    const int value = (off || !supply.enabled) ? SUPPLY_OFF
+                      : supply.state == ACCESSORY_SUPPLY_ASLEEP ? SUPPLY_ECO
+                      : SUPPLY_ON;
+    if (value != supply.written)
+    {
+        pcf50605_write(PCF5060X_D2REGC1, value);
+        supply.written = value;
+    }
+    if (off != supply.pads_low)
+    {
+        dock_serial_pads(off);
+        supply.pads_low = off;
+    }
+}
+
+void accessory_supply_set(bool enable)
+{
+    i2c_lock();
+    supply.enabled = enable;
+    supply_apply();
+    i2c_unlock();
+}
+
+void accessory_supply_set_state(enum accessory_supply_state state)
+{
+    i2c_lock();
+    supply.state = state;
+    supply_apply();
+    i2c_unlock();
+}
+
+int accessory_supply_written(void)
+{
+    return supply.written;
+}
+#elif defined(HAVE_ACCESSORY_SUPPLY)
 void accessory_supply_set(bool enable)
 {
     /* Set accessory power supply to 3.3V, otherwise switch it off. */

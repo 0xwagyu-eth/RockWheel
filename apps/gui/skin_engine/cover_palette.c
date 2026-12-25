@@ -295,7 +295,7 @@ static void as_shown(const int rgb[3], int out[3])
    own side of the ground where the target can be had there, else toward the
    end farther from it, and as far as it goes where that can't be had either.
    Always toward the farther end, a line half way from black ink on a ground
-   near the middle went through it to light. */
+   near the middle would go through it to light */
 static void readable_on(const int rgb[3], const int ground[3], int target, int out[3])
 {
     static const int white[3] = { 255, 255, 255 }, black[3] = { 0, 0, 0 };
@@ -385,10 +385,10 @@ static int hue_tint(const int rgb[3], int hue, int accent_saturation,
     hsl_to_rgb(hue, accent_saturation * (650 + 350 * saturation / 1000) / 1000,
                120 + 800 * (sum * 1000 / 510) / 1000, colour);
     /* clear of the screen as an icon is to be seen, 3 to 1, and 4.5 in the grey of a
-       grey cover, which has no hue to stand out by: a coloured icon came out as a
+       grey cover, which has no hue to stand out by, or a coloured icon comes out as a
        grey too light for the status bar and the stars. Never more than the pixel
        had on its image's background, so that smoothed edges stay smooth. The dark
-       theme's images are the other way up: its background is the ink's end. */
+       theme's images are the other way up: its background is the ink's end */
     static const int white[3] = { 255, 255, 255 }, black[3] = { 0, 0, 0 };
     const bool dark = ui_theme_dark();
     const int target = MIN(accent_saturation ? 300 : 450,
@@ -904,8 +904,8 @@ static bool find_bar(struct wps_data *data, int *x, int *y, int *width, int *hei
 static struct { int x, y, width, height; } trough;
 
 /* The empty bar a shade of the track's tone, a step from the background,
-   with the rows of the theme's: it stayed the light theme's on every cover,
-   and the fill read on it from as little as 1 to 1 */
+   with the rows of the theme's: the light theme's own on every cover would
+   have the fill read on it from as little as 1 to 1 */
 static void fill_bar(const fb_data *src, int bar_x, int bar_y, int bar_width,
                      int bar_height)
 {
@@ -991,7 +991,7 @@ static void fill_backdrop(void)
         b->backdrop[(HEADER_HEIGHT - 1) * LCD_WIDTH + x] = pack_nearest(out);
     }
 
-    /* a bar with a track picture of its own, as Classic (7G)'s, has that
+    /* a bar with a track picture of its own, as Classic's, has that
        drawn as the trough is (cover_palette_track_line()) */
     int bar_x, bar_y, bar_width, bar_height;
     bool own_track;
@@ -1108,7 +1108,7 @@ void *cover_palette_bar(const struct bitmap *bm)
         }
         b->bar[i] = to;
     }
-    /* the reflection under the body, and past its rows, as Classic (7G)'s
+    /* the reflection under the body, and past its rows, as Classic's
        picture has two more, the plain ground, as its track has there
        (cover_palette_track_line()) */
     const fb_data plain = pack_nearest(screen_colours.background);
@@ -1129,9 +1129,9 @@ void *cover_palette_bar(const struct bitmap *bm)
     return b->bar;
 }
 
-/* The bar's own track picture under Fill, as fill_bar() makes Classic's
-   trough of its backdrop: a row of its body a shade of the track's tone by
-   its lightness about the body's mean, the rows under the body their
+/* The bar's own track picture under Fill, as fill_bar() makes a trough of
+   the backdrop: a row of its body a shade of the track's tone by its
+   lightness about the body's mean, the rows under the body their
    reflection, and none past those */
 static const void *track_source;
 static int track_mean;
@@ -1209,7 +1209,7 @@ void cover_palette_backdrop_grounds(int x, int y, int count, unsigned char *mask
                                     fb_data *dst)
 {
     /* what cover_palette_backdrop_ground() finds for each pixel, the row's
-       part of it found once: Fill's ground took three divides a pixel */
+       part of it found once: Fill's ground takes three divides a pixel */
     const bool row = buffers && tinted_backdrop_id >= 0 && y >= HEADER_HEIGHT
                      && y < LCD_HEIGHT;
     const bool fill = screen_colours.fill;
@@ -1338,17 +1338,15 @@ static void make_fill_palette(struct cover_palette *palette, uint32_t colour, bo
     }
 }
 
-/* Fill's ground is the cover's own colour, which on many covers (about a
-   quarter of those measured) is that of their edge: the cover's outline is
-   lost in it. The cover's ring as Now Playing draws it, 3 pixels of 136 (2
-   of the photo's 96), is set against the ground as the screen shows it, and
-   where half of the ring or more is within RING_CLOSE of it by CIE76
-   (CIEDE2000 10 says the same of 96 % of the covers measured) the ground
-   keeps its hue and saturation and is moved in lightness until it stands
-   GROUND_AWAY off that close part of the ring: darker, or lighter on a dark
-   ground. Worked out once for a palette, as the cover's colours are made,
-   so the rest of an album keeps it; in CIELAB in fixed point: L*, a* and b*
-   by LAB_ONE */
+/* Fill's ground is the cover's own colour, which on many covers is that of
+   their edge: the cover's outline is lost in it. The cover's ring as Now
+   Playing draws it, 3 pixels of 136 (2 of the photo's 96), is set against
+   the ground as the screen shows it, and where half of the ring or more is
+   within RING_CLOSE of it by CIE76 the ground keeps its hue and saturation
+   and is moved in lightness until it stands GROUND_AWAY off that close part
+   of the ring: darker, or lighter on a dark ground. Worked out once for a
+   palette, so the rest of an album keeps it; in CIELAB in fixed point: L*,
+   a* and b* by LAB_ONE */
 #define LAB_ONE     16
 #define RING_CLOSE  13
 #define GROUND_AWAY 20
@@ -1709,7 +1707,7 @@ static void make_text_palette(struct cover_palette *palette, int hue, bool grey)
    black one's are whatever that ratio. cover_palette_colour() calls a cover
    grey only when next to none of its pixels has a colour, and counts one by
    its saturation of its lightness, 18 %, which near white a difference of
-   a few levels has: a nearly white cover's faint warmth came out as an
+   a few levels has: a nearly white cover's faint warmth would come out as an
    orange screen at the tone's depth */
 #define TONE_FAINT_SATURATION 12
 #define TONE_FAINT_LEVELS     12
@@ -1721,10 +1719,10 @@ static bool tone_faint(uint32_t colour)
     return chroma < TONE_FAINT_LEVELS || chroma * 100 < TONE_FAINT_SATURATION * hi;
 }
 
-/* Fill in a theme with a tone, which has no backdrop: Classic's colours of the
-   cover, flat. What the texts' and the marks' roles don't hold: the texts and
-   glyphs of the status line, on its shade; the bar's fill; a quiet mark, as a
-   large star not set */
+/* Fill in a theme with a tone, which has no backdrop: make_fill_palette()'s
+   colours of the cover, flat. What the texts' and the marks' roles don't
+   hold: the texts and glyphs of the status line, on its shade; the bar's
+   fill; a quiet mark, as a large star not set */
 static struct
 {
     unsigned status_ink, status_secondary, bar, quiet;
@@ -1746,11 +1744,12 @@ static void make_tone_fill_palette(struct cover_palette *palette, uint32_t colou
     int ground[3], shade[3], shown[3], rgb[3];
 
     make_fill_palette(palette, colour, grey);
-    /* the ground as Classic paints it, the nearest of the screen's colours */
+    /* the ground as make_fill_palette() has it, the nearest of the screen's
+       colours */
     unpack_rgb(pack_nearest(screen_colours.background), ground);
     palette->background = LCD_RGBPACK(ground[0], ground[1], ground[2]);
-    /* Classic's texts, each taken on where it falls short on that ground as
-       the screen shows them */
+    /* its texts, each taken on where it falls short on that ground as the
+       screen shows them */
     for (int i = 0; i < (int)ARRAYLEN(role); i++)
     {
         rgb[0] = RGB_UNPACK_RED(*role[i]);
@@ -1760,8 +1759,8 @@ static void make_tone_fill_palette(struct cover_palette *palette, uint32_t colou
         *role[i] = LCD_RGBPACK(rgb[0], rgb[1], rgb[2]);
     }
 
-    /* the status line: Classic's shade of the ground, flat, taken on from
-       its ink until that reads on it as shown */
+    /* the status line: make_fill_palette()'s shade of the ground, flat, taken
+       on from its ink until that reads on it as shown */
     const int away = header_ink[0] ? 0 : 255;
     memcpy(shade, screen_colours.header_background, sizeof(shade));
     for (int n = 0; n < 100; n++)
@@ -1793,8 +1792,8 @@ static void make_tone_fill_palette(struct cover_palette *palette, uint32_t colou
 
     surfaces->ground = palette->background;
     surfaces->status = LCD_RGBPACK(shade[0], shade[1], shade[2]);
-    /* the bar's track, Classic's step from the ground: hairlines and a
-       missing cover's tile too */
+    /* the bar's track, make_fill_palette()'s step from the ground: hairlines
+       and a missing cover's tile too */
     surfaces->track = LCD_RGBPACK(track[0], track[1], track[2]);
     surfaces->note_top = palette->secondary;
     surfaces->note_foot = tone_fill.quiet;
@@ -1802,10 +1801,10 @@ static void make_tone_fill_palette(struct cover_palette *palette, uint32_t colou
     surfaces->outline = palette->muted;
 }
 
-/* Text and Stars in a theme with a tone: Classic's roles of the text in the
-   cover's hue, each as clear of the theme's ground (in its user's colour) as
-   Classic has it of white or of the dark ground. Its stars are pictures
-   with their shape in their alpha: cover_palette_mark_colour() */
+/* Text and Stars in a theme with a tone: make_text_palette()'s roles of the
+   text in the cover's hue, each as clear of the theme's ground (in its user's
+   colour) as they are there of white or of the dark ground. Its stars are
+   pictures with their shape in their alpha: cover_palette_mark_colour() */
 static void make_tone_text_palette(struct cover_palette *palette, int hue)
 {
     const unsigned packed = ui_colour(UI_COLOUR_GROUND);
@@ -1979,9 +1978,9 @@ bool cover_palette_update(int art_handle, uint32_t colour)
            the cover's hue. Whole Screen: its surfaces in the cover's hue,
            the status line's too. A grey cover, and one nearly grey, leaves
            both as with Off.
-           Fill: Classic's, all of it flat in the cover's own colour, a grey
-           one's too (or fill_ground()'s shade of it), the status line a
-           shade of it */
+           Fill: make_fill_palette()'s, all of it flat in the cover's own
+           colour, a grey one's too (or fill_ground()'s shade of it), the
+           status line a shade of it */
         palette_handle = art_handle;
         palette_colour = colour;
         if ((grey || tone_faint(colour)) && mode != COVER_COLOURS_FILL)
@@ -2337,8 +2336,7 @@ unsigned cover_palette_text_colour_in(unsigned colour, const struct viewport *vp
     /* The status bar's title and clock in a theme without a tone: under
        Text and Stars the theme's own, as the rest of the status bar is;
        under Whole Screen the cover's tint Text and Stars gives the song's
-       title, as it reads on the status bar there (the owner, 2026-12-07).
-       Fill's stay its ink */
+       title, as it reads on the status bar there. Fill's stay its ink */
     if (active && !ui_theme_current()->cover_tone && !screen_colours.fill
         && vp->y < HEADER_HEIGHT)
     {
@@ -2365,14 +2363,14 @@ unsigned cover_palette_text_colour(unsigned colour)
             return palette.muted;
         return colour;
     }
-    /* the ink's black, and Neo's near it; Classic (7G)'s
-       dark grey details, 393C39, are the second text, as they are on its
-       dark look and as Classic's 666666 is */
+    /* the ink's black, and Neo's near it */
     if (green < 0x30)
         return palette.ink;
-    /* the album's and the 1 of N's grey, 767676, is muted */
+    /* Classic's dark grey details, 393C39, are the second text, as they are
+       on its dark look */
     if (green < 0x70)
         return palette.secondary;
+    /* the album's and the 1 of N's grey, 767676, is muted */
     if (green < 0xc0)
         return palette.muted;
     return colour;
@@ -2426,12 +2424,12 @@ bool cover_palette_bar_tinted(void)
 
 bool cover_palette_filled(void)
 {
-    /* a tone's Fill is made as Classic's (make_tone_fill_palette()) */
+    /* a tone's Fill is made as make_fill_palette()'s (make_tone_fill_palette()) */
     if (!active || !palette.whole_screen || !screen_colours.fill)
         return false;
-    /* and goes as Now Playing is left (cover_palette_leave()); Classic's
-       stays made over the screens after it, its ground on the screen with
-       Now Playing's backdrop alone (cover_palette_backdrop()) */
+    /* and goes as Now Playing is left (cover_palette_leave()); the tinted
+       backdrop's stays made over the screens after it, its ground on the
+       screen with Now Playing's backdrop alone (cover_palette_backdrop()) */
     return tone_shown || (buffers && lcd_get_backdrop() == buffers->backdrop);
 }
 
@@ -2446,7 +2444,7 @@ unsigned cover_palette_dimmed(unsigned ink, unsigned dim, unsigned ground)
     readable_on(d, g, target, d);
     /* and on the Fill screen against the ground as it's painted there, its 16
        bits the nearest: the one given has them cut, a level off in a fifth of
-       its parts, and the lines came out as much as 8% short of 3 to 1 */
+       its parts, which leaves the lines as much as 8% short of 3 to 1 */
     if (active && palette.whole_screen && screen_colours.fill)
     {
         int painted[3];

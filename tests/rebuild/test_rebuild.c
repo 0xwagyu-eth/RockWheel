@@ -18,13 +18,14 @@
  *
  ****************************************************************************/
 
-/* Rebuild Synced Covers from the choice to the last sync: synced_covers.c
+/* Rebuild Synced Covers from the choice to the last sync, with synced_covers.c
    and itunesdb.c as they are, over make_rebuild.py's iPod and what each
-   computer's sync writes on it. Which cover a song shows is told by its
-   frame's pixels: the old one's or the new one's. Each scenario runs in a
-   copy of the iPod of its own, each boot in a process of its own, as the
-   iPod keeps nothing else between boots. With --listed <ArtworkDB>…, the
-   images each file lists by artworkdb_listed(), and by read_images(). */
+   computer's sync writes on it. A frame's fill tells which cover a song shows,
+   the old or the new. Each scenario runs in its own copy of the iPod, and each
+   boot in a process of its own, as the iPod keeps nothing else between boots.
+   The syncs after Rebuild: P1 brings no cover, P2 brings some and leaves songs
+   waiting, P3 brings none of those waiting, which ends the wait, P4 is none.
+   --listed <ArtworkDB>... prints the images each file lists. */
 
 #include <stdio.h>
 #include <stdarg.h>
@@ -54,14 +55,14 @@
 #include "check.h"
 #include "stubs.h"
 
-/* as test_itunesdb.c: the iPod's 32-bit file offsets; and its allocations
-   through rebuild_core_alloc(), which can refuse one */
+/* As in test_itunesdb.c, file offsets are the iPod's 32 bits, and itunesdb.c
+   allocates through rebuild_core_alloc(), which can refuse an allocation. */
 static int rebuild_core_alloc(size_t size);
 static int rebuild_core_free(int handle);
 static bool rebuild_core_shrink(int handle, void *start, size_t size);
 
-/* itunesdb.c's sorts of more than least elements of size bytes, counted
-   while size isn't 0: the songs' whole sorts a making does */
+/* Counts itunesdb.c's sorts of more than least elements of size bytes while
+   size isn't 0: the whole sorts of the songs that a making does. */
 static struct {
     size_t size, least;
     int sorts;
@@ -87,21 +88,21 @@ static void counted_qsort(void *base, size_t n, size_t size,
 #undef core_alloc
 #undef off_t
 
-/* While on: read_images()'s allocation of more images than the computer's
-   ArtworkDB lists, the room for those set aside behind them, refused, as
-   with too little memory for both sets; refused counts them */
+/* While on, read_images()'s allocation of more images than the computer's
+   ArtworkDB lists (room for the set-aside ones too) is refused, as with too
+   little memory for both sets; refused counts the refusals. */
 static struct {
     bool on;
     int listed;
     int refused;
 } short_of_memory;
 
-/* --compare's account of the memory itunesdb.c holds: at most at once,
-   and the largest piece asked for, while on */
+/* For --compare: the memory itunesdb.c holds now and at most, and, while on,
+   the largest allocation it asks for. */
 static struct {
     bool on;
     size_t now, most, largest;
-    size_t of[1 << 16]; /* each handle's */
+    size_t of[1 << 16]; /* the size each handle holds */
 } watch;
 
 static void watch_set(int handle, size_t size)
@@ -127,8 +128,8 @@ static bool rebuild_core_shrink(int handle, void *start, size_t size)
     return done;
 }
 
-/* the core's allocations of this many bytes or more refused, as for a
-   making's block that doesn't fit, while not 0 */
+/* While not 0, core allocations of this many bytes or more are refused, as
+   for a making's block that doesn't fit. */
 static size_t refused_from;
 
 static int rebuild_core_alloc(size_t size)
@@ -178,8 +179,6 @@ static const char podcast[] = "/iPod_Control/Music/F03/AAAD.mp3";
 static const char *fixtures;    /* make_rebuild.py's folder */
 static char ipod[MAX_PATH];     /* the scenario's copy */
 
-/* ---- the Mac's files ---- */
-
 static void copy_tree(const char *from, const char *to)
 {
     mkdir(to, 0777);
@@ -211,7 +210,7 @@ static void copy_tree(const char *from, const char *to)
             fclose(in);
         if (out)
             fclose(out);
-        /* the time the computer wrote it, which is each sync's own */
+        /* Keeps the file's time: each sync's files have their own. */
         const struct timeval times[2] = { { st.st_atime, 0 },
                                           { st.st_mtime, 0 } };
         utimes(dst, times);
@@ -244,7 +243,7 @@ static void remove_tree(const char *path)
         unlink(path);
 }
 
-/* the iPod's path on the Mac */
+/* Returns the Mac's path of an iPod path. */
 static const char *host(const char *path)
 {
     static char buf[4][MAX_PATH * 2];
@@ -253,7 +252,7 @@ static const char *host(const char *path)
     return simfs_path(path, buf[at], sizeof(buf[at]));
 }
 
-/* what a computer's sync writes, laid over the iPod */
+/* Lays a sync's files from the fixtures over the iPod. */
 static void sync_lays(const char *name)
 {
     char from[MAX_PATH * 2];
@@ -284,11 +283,9 @@ static bool is_dir(const char *path)
     return !stat(host(path), &st) && S_ISDIR(st.st_mode);
 }
 
-/* ---- the firmware's steps, as the iPod takes them ---- */
-
-/* The end of a sync's import, its counts pass after the scan: iTunesDB's
-   stamp in itunesdb.dat (stamp_state()), by which itunesdb_changed() knows
-   the sync taken in. The header alone: no count is these tests'. */
+/* Ends a sync's import as its counts pass after the scan does: stamps
+   iTunesDB in itunesdb.dat (stamp_state()), by which itunesdb_changed() knows
+   the sync is taken in. Only the header is written, as no test uses counts. */
 static void sync_imported(void)
 {
     struct state_header hdr = { STATE_MAGIC, STATE_VERSION, 0, 0, 0 };
@@ -296,9 +293,8 @@ static void sync_imported(void)
         CHECK(whole_file_write(STATE_FILE, &hdr, sizeof(hdr)));
 }
 
-/* A sync's files laid while USB has the disk, its import not run yet, as
-   when USB ends in Settings: iTunesDB newer than the stamp, and than the
-   sync's before */
+/* Leaves a sync's files laid but not imported, as when USB ends in Settings:
+   iTunesDB is newer than the stamp and than the previous sync's. */
 static void sync_waits(void)
 {
     struct stat st;
@@ -309,8 +305,8 @@ static void sync_waits(void)
     CHECK(itunesdb_changed());
 }
 
-/* Folders of Finder's whose reads fail at a scan, as one with a bad sector:
-   the sums tagcache.c gives the import's mark (synced_failed_add()) */
+/* Finder's folders whose reads fail at a scan, as with a bad sector, and the
+   sums tagcache.c gives the import's mark for them (synced_failed_add()). */
 #define F00 "/iPod_Control/Music/F00"
 #define F01 "/iPod_Control/Music/F01"
 
@@ -319,11 +315,11 @@ static uint64_t failed_sum(const char *path)
     return path ? itunesdb_path_hash(path) : 0;
 }
 
-/* A sync's import as tagcache.c's Q_IMPORT_ITUNES takes it: iTunesDB read,
-   the scan and its commit, the mark of Finder's songs it left as they were
-   (dropped: its commit dropped for want of memory; failed: where its scan
-   failed in Finder's folder, NULL for nowhere), then the counts' stamp.
-   Without the mark written, no stamp: the import isn't done. */
+/* Imports a sync as tagcache.c's Q_IMPORT_ITUNES does: iTunesDB is read and
+   scanned and the scan committed, Finder's songs left as they were are marked
+   (dropped: the commit was dropped for want of memory; failed: the scan failed
+   in that Finder folder, NULL for none), then the counts are stamped. Without
+   the mark written there is no stamp, as the import isn't done. */
 static void import_lag(bool dropped, const char *failed)
 {
     volatile int done = 0, total = 0;
@@ -347,9 +343,9 @@ static void import(bool synced)
         itunesdb_import_tracks(false, NULL, &done, &total);
 }
 
-/* a boot's: the covers' folders (synced_covers_boot()), then the tracks
-   as tagcache's start has them: a sync's import if iTunesDB changed since
-   the last, else the load, with the import it asks for */
+/* Boots: the covers' folders first (synced_covers_boot()), then the tracks as
+   tagcache's start has them, imported if iTunesDB changed since the last
+   import, else loaded, with the import a failed load asks for. */
 static void boot(void)
 {
     synced_covers_boot();
@@ -359,22 +355,22 @@ static void boot(void)
         import(false);
 }
 
-/* Rebuild Synced Covers' Yes, and the pass it asks for */
+/* Rebuild Synced Covers' Yes, and the pass it asks for. */
 static void rebuild(void)
 {
     CHECK(synced_covers_set_aside());
     import(false);
 }
 
-/* a USB session after which iTunesDB changed: the sync's import */
+/* A USB session after which iTunesDB changed, and the sync's import. */
 static void synced_with(const char *name)
 {
     sync_lays(name);
     import(true);
 }
 
-/* the fill of the frame the song's cover shows, NONE for none; aside set
-   if it is of the folder set aside */
+/* Returns the fill of the frame the song's cover shows, NONE for none; sets
+   aside if that frame is in the folder set aside. */
 static int shown(const char *path, bool *aside)
 {
     struct itunesdb_art art;
@@ -393,7 +389,7 @@ static int shown(const char *path, bool *aside)
     return ok ? px : NONE;
 }
 
-/* every song shows these fills, each from the folder set aside or not */
+/* Checks that each song shows its fill, from the folder set aside or not. */
 static void check_shown(const char *what, const int fills[3],
                         const bool from_aside[3])
 {
@@ -418,7 +414,7 @@ static const int new_fills[3] = { NEW_FILL, NEW_FILL + 1, NEW_FILL + 2 };
 static const bool all_aside[3] = { true, true, true };
 static const bool none_aside[3] = { false, false, false };
 
-/* the old artwork in Artwork, nothing set aside, nothing waited for */
+/* The old artwork is in Artwork, nothing is set aside, and nothing waits. */
 static void check_old_in_place(void)
 {
     CHECK(!is_dir(ASIDE));
@@ -430,8 +426,8 @@ static void check_old_in_place(void)
     check_shown("old in place", old_fills, none_aside);
 }
 
-/* State A: the old artwork set aside and shown, the empty ArtworkDB in
-   Artwork, no message */
+/* State A: the old artwork is set aside and shown, the empty ArtworkDB is in
+   Artwork, and no song waits. */
 static void check_state_a(void)
 {
     CHECK(synced_covers_aside());
@@ -443,8 +439,8 @@ static void check_state_a(void)
     check_shown("state A", old_fills, all_aside);
 }
 
-/* The database's reading cache, as db_load() takes it, for read_images()
-   without an import; db_unload() frees it */
+/* Sets up the database's reading cache as db_load() does, for read_images()
+   without an import; db_unload() frees it. */
 static void reader_begin(void)
 {
     memset(&db, 0, sizeof(db));
@@ -461,7 +457,8 @@ static void reader_begin(void)
     ithmb_count = 0;
 }
 
-/* the images read_images() reads of ArtworkDB, -1 for none read */
+/* Returns the images read_images() reads of ArtworkDB; -1 if it can't read
+   the list or gets no memory for it. */
 static int images_read(void)
 {
     struct art_image *images = NULL;
@@ -478,9 +475,7 @@ static int images_read(void)
     return handle > 0 ? count : -1;
 }
 
-/* ---- the scenarios ---- */
-
-/* Rebuild's ArtworkDB, byte by byte, and as RockWheel's reader takes it */
+/* Rebuild's ArtworkDB, byte by byte, and as RockWheel's reader takes it. */
 static void empty_db(void)
 {
     CHECK(synced_covers_set_aside());
@@ -494,7 +489,7 @@ static void empty_db(void)
     CHECK_EQ(le32(b + 4), 132);
     CHECK_EQ(le32(b + 8), EMPTY_SIZE);
     CHECK_EQ(le32(b + 0x0c), 0);
-    /* the old ArtworkDB's, Finder's */
+    /* the old ArtworkDB's, which is Finder's */
     CHECK_EQ(le32(b + 0x10), 6);
     CHECK_EQ(le32(b + 0x14), 3);
     CHECK_EQ(le32(b + 0x1c), 107);
@@ -513,12 +508,12 @@ static void empty_db(void)
         CHECK_EQ(le32(set + 100), 92);
         CHECK_EQ(le32(set + 104), 0);
     }
-    /* no cover to the reader, which reads it whole */
+    /* The reader reads it whole and finds no cover. */
     CHECK_EQ(artworkdb_listed(ARTWORKDB_FILE), 0);
     CHECK(itunesdb_art_none());
     CHECK_EQ(images_read(), 0);
-    /* not by its size: one as big that lists an image is a cover, and one
-       cut short is no one's empty one */
+    /* It isn't told by its size: one as big that lists an image is a cover,
+       and one cut short is not an empty one. */
     sync_lays("sync-same");
     CHECK_EQ(file_size(ARTWORKDB_FILE), EMPTY_SIZE);
     CHECK_EQ(artworkdb_listed(ARTWORKDB_FILE), 1);
@@ -526,7 +521,7 @@ static void empty_db(void)
     put_file(ARTWORKDB_FILE, b, 400);
     CHECK_EQ(artworkdb_listed(ARTWORKDB_FILE), -2);
     CHECK(!itunesdb_art_none());
-    /* none in the old one: the defaults, a next number of 100 */
+    /* An old one cut short gives the defaults: a next number of 100. */
     put_file(ASIDE "/ArtworkDB", "mhfd", 4);
     CHECK(itunesdb_art_empty_write());
     f = fopen(host(ARTWORKDB_FILE), "rb");
@@ -538,13 +533,13 @@ static void empty_db(void)
     CHECK_EQ(le32(b + 0x30), 1);
 }
 
-/* P4 A, and no sync: the old covers from the moment of the choice, through
-   a connection that changes nothing and a boot */
+/* P4 in state A: the old covers show from the moment of the choice, through
+   a connection that changes nothing and a boot. */
 static void no_sync(void)
 {
     rebuild();
     check_state_a();
-    /* only to charge, or a sync with nothing to do: iTunesDB as it was */
+    /* A charge, or a sync with nothing to do, leaves iTunesDB as it was. */
     import(true);
     check_state_a();
 }
@@ -555,7 +550,129 @@ static void no_sync_boot(void)
     check_state_a();
 }
 
-/* P1: a sync that brought none, the Mac's leavings in the folder */
+/* A connection without a sync, for which Finder writes iTunesDB again, leaves
+   state A as it is, the first song deleted too; the next sync brings them
+   all. */
+static void connected(void)
+{
+    rebuild();
+    put_file(ARTWORK_DIR "/.DS_Store", "x", 1);
+    synced_with("connect");
+    CHECK(file_exists(COVERS_WAITING));
+    check_state_a();
+    synced_with("connect-gone");
+    CHECK(file_exists(COVERS_WAITING));
+}
+
+static void connected_boot(void)
+{
+    boot();
+    CHECK(synced_covers_waiting());
+    CHECK_EQ(shown(songs[0], NULL), NONE);
+    CHECK_EQ(shown(songs[1], NULL), OLD_FILL + 1);
+    CHECK_EQ(shown(songs[2], NULL), OLD_FILL + 2);
+    synced_with("sync-all");
+    check_shown("then all", new_fills, none_aside);
+    CHECK(!is_dir(ASIDE));
+    CHECK(!file_exists(COVERS_WAITING));
+}
+
+/* After such a connection too:
+   - Rebuild again puts the old covers back;
+   - a sync that brings none has them put back;
+   - one that brings some leaves the others' old ones shown;
+   - half an ArtworkDB, as after the cable was pulled, ends nothing. */
+static void connected_put_back(void)
+{
+    rebuild();
+    synced_with("connect");
+    import(false);
+    check_state_a();
+    CHECK(synced_covers_put_back());
+    import(false);
+    check_old_in_place();
+}
+
+static void connected_nothing_came(void)
+{
+    rebuild();
+    synced_with("connect");
+    synced_with("sync-none");
+    check_old_in_place();
+}
+
+static void connected_part_then_rest(void)
+{
+    rebuild();
+    synced_with("connect");
+    synced_with("sync-part");
+    const int fills[3] = { OLD_FILL, OLD_FILL + 1, NEW_FILL + 2 };
+    const bool aside[3] = { true, true, false };
+    check_shown("part", fills, aside);
+    CHECK_EQ(itunesdb_covers_waiting(), 2);
+    synced_with("sync-all");
+    check_shown("rest", new_fills, none_aside);
+    CHECK(!is_dir(ASIDE));
+}
+
+static void connected_half_db(void)
+{
+    rebuild();
+    sync_lays("connect");
+    put_file(ARTWORKDB_FILE, "mhfd\x84\0\0\0half", 12);
+    import(true);
+    check_shown("half an ArtworkDB", old_fills, all_aside);
+    CHECK(is_dir(ASIDE));
+    synced_with("sync-all");
+    check_shown("then all", new_fills, none_aside);
+    CHECK(!is_dir(ASIDE));
+}
+
+/* The connection's iTunesDB, taken in at the next boot. */
+static void connected_later(void)
+{
+    rebuild();
+    sync_lays("connect");
+}
+
+static void connected_later_boot(void)
+{
+    boot();
+    check_state_a();
+    CHECK(file_exists(COVERS_WAITING));
+    synced_with("sync-all");
+    check_shown("then all", new_fills, none_aside);
+    CHECK(!is_dir(ASIDE));
+}
+
+/* The wait's list gone or cut short, the connection's import lists the songs
+   anew. */
+static void connected_no_list(void)
+{
+    rebuild();
+    remove(host(COVERS_WAITING));
+    synced_with("connect");
+    CHECK(synced_covers_waiting());
+    CHECK(file_exists(COVERS_WAITING));
+    check_shown("no list", old_fills, all_aside);
+    synced_with("sync-none");
+    check_old_in_place();
+}
+
+static void connected_half_list(void)
+{
+    rebuild();
+    const long size = file_size(COVERS_WAITING);
+    CHECK(size > 8);
+    CHECK(truncate(host(COVERS_WAITING), size - 4) == 0);
+    synced_with("connect");
+    CHECK_EQ(file_size(COVERS_WAITING), size);
+    check_state_a();
+    synced_with("sync-none");
+    check_old_in_place();
+}
+
+/* P1: a sync brings no cover and leaves the Mac's files in the folder. */
 static void nothing_came(void)
 {
     rebuild();
@@ -565,7 +682,7 @@ static void nothing_came(void)
     check_old_in_place();
 }
 
-/* P1 isn't fooled by a computer's ArtworkDB as small as ours */
+/* P1 isn't fooled by a computer's ArtworkDB as small as RockWheel's. */
 static void small_db(void)
 {
     rebuild();
@@ -573,12 +690,12 @@ static void small_db(void)
     CHECK(is_dir(ASIDE));
     CHECK(synced_covers_aside());
     CHECK(!synced_covers_waiting());
-    /* its one image has no frame: every song from the old set, by dbid */
+    /* Its one image has no frame, so each song shows the old set's by dbid. */
     check_shown("small", old_fills, all_aside);
 }
 
-/* P2 then the rest, as Finder brings them in two syncs: the songs left out
-   by their dbids, though their links name each other's old images */
+/* P2, then the rest, as Finder brings them in two syncs: the songs left out
+   are found by their dbids, though their links name each other's old images. */
 static void part_then_rest(void)
 {
     rebuild();
@@ -589,7 +706,7 @@ static void part_then_rest(void)
     CHECK(is_dir(ASIDE));
     CHECK_EQ(itunesdb_covers_waiting(), 2);
     CHECK_EQ(itunesdb_covers_old(), 2);
-    /* Rebuild again: the computer's new ones stay */
+    /* Rebuild again keeps the computer's new covers. */
     CHECK(!synced_covers_waiting());
     CHECK(!synced_covers_put_back());
     CHECK(is_dir(ASIDE));
@@ -601,7 +718,7 @@ static void part_then_rest(void)
     CHECK_EQ(itunesdb_covers_old(), 0);
 }
 
-/* one sync that brings them all: Finder's, iOpenPod's */
+/* One sync brings them all, as Finder's and iOpenPod's do. */
 static void all_at_once(void)
 {
     rebuild();
@@ -618,8 +735,8 @@ static void all_at_once_boot(void)
     check_shown("all, after a boot", new_fills, none_aside);
 }
 
-/* a making begun as Cover Flow's plugin begins one, its songs' first window
-   open: with no song of the database counted, every song is in it */
+/* Begins a making as Cover Flow's plugin does, with its songs' first window
+   open; with no song of the database counted, every song is in it. */
 static bool making_begin(void)
 {
     static const uint32_t by_hash[ITUNESDB_COVERS_BUCKETS];
@@ -628,7 +745,7 @@ static bool making_begin(void)
            && itunesdb_covers_songs_next(&lo, &hi) == 1 && !lo && !hi;
 }
 
-/* every window of songs looked at, as the plugin does before the rounds */
+/* Looks at every window of songs, as the plugin does before the rounds. */
 static void windows_decided(void)
 {
     uint64_t lo, hi;
@@ -641,7 +758,7 @@ static uint64_t gap_key(int i)
     return (uint64_t)(i + 1) << 40;
 }
 
-/* covers.dat's albums, said whole; -1 for none or one cut short */
+/* Returns covers.dat's count of albums, -1 for no file or one cut short. */
 static int covers_whole_count(void)
 {
     struct covers_header h;
@@ -653,10 +770,10 @@ static int covers_whole_count(void)
     return ok ? (int)h.count : -1;
 }
 
-/* More of covers.dat's albums between two of the database's than a round
-   holds, as after most copied albums moved to Finder or were deleted: the
-   rounds, made smaller as pictureflow.c's prepare_covers() makes them
-   (covers_round_halve()), go on past them, and the file keeps the two */
+/* covers.dat holds more albums between two of the database's than a round
+   holds, as after most copied albums moved to Finder or were deleted. The
+   rounds, halved as pictureflow.c's prepare_covers() halves them
+   (covers_round_halve()), go on past them, and the file keeps the two. */
 static void rounds_gap(void)
 {
     enum { FILE_N = 700, ROUND = 256 };
@@ -670,8 +787,8 @@ static void rounds_gap(void)
     itunesdb_covers_end(COVERS_WHOLE);
     CHECK_EQ(covers_whole_count(), FILE_N);
 
-    /* the core refusing the block, which takes Cover Flow's room then, of
-       rounds of ROUND */
+    /* The core refuses the block, which then takes Cover Flow's room, in rounds
+       of ROUND. */
     static char lend[1 << 18];
     const size_t lend_size = making_layout(covers_pictures_room(64), 64, ROUND);
     CHECK(lend_size <= sizeof(lend));
@@ -711,9 +828,9 @@ static void rounds_gap(void)
 }
 
 /* A first making of many songs, each one's code asked as the plugin asks it
-   after the song is made: the window sorted whole once as its room runs
-   short and once as it's written, not for each song, and each found with
-   TAIL_MERGED at most looked at one by one */
+   after the song is made. The window is sorted whole once as its room runs
+   short and once as it's written, not for each song, and each song is found
+   with at most TAIL_MERGED looked at one by one. */
 static void songs_sorted_once(void)
 {
     enum { N = 3000 };
@@ -756,10 +873,285 @@ static void songs_sorted_once(void)
     sort_count.size = 0;
 }
 
-/* the songs' making in Updating Library, as Cover Flow's plugin makes
-   those shown from the old set (pictureflow.c, collect_song_job()): none
-   has a picture of its own here. At most most made; the song fail's frame
-   not read, its room too small, as for a read that failed (-1 none). */
+/* A song's own picture put, of 4 by 4 pixels, its bytes' sums made of n. */
+static void own_put(uint64_t path, uint32_t n)
+{
+    static fb_data pixels[16];
+    struct bitmap bm = { .width = 4, .height = 4,
+                         .data = (unsigned char *)pixels };
+    const struct itunesdb_song_cover song = {
+        .path = path, .size = 5000, .mtime = 1000, .check = 1 + n,
+        .pic_pos = 100, .pic_size = 900, .crc = n, .adler = ~n };
+    CHECK_EQ(itunesdb_song_put(&song, &bm, ITUNESDB_COVER_SHOWN), 1);
+}
+
+static struct song_record record_of(uint64_t path)
+{
+    const int i = song_find(path);
+    CHECK(i >= 0);
+    return song_records()[i];
+}
+
+/* The songs of an album in one folder with one picture, as Cover Flow's plugin
+   gives it (pictureflow.c, make_all_songs()): the songs' entries and places,
+   in one window and in several, each gone over again, and over makings. */
+static void songs_shared(void)
+{
+    enum { N = 1100 };
+    static uint32_t by_hash[ITUNESDB_COVERS_BUCKETS];
+    static uint64_t paths[N];
+    uint64_t lo, hi;
+    boot();
+    for (int i = 0; i < N; i++)
+    {
+        paths[i] = ((uint64_t)i * 0x9e3779b9u + 1) << 32 | (uint32_t)i;
+        by_hash[BUCKET_OF(paths[i])]++;
+    }
+    CHECK(itunesdb_covers_begin(1, N, false, by_hash, NULL, 0) >= 0);
+    CHECK_EQ(itunesdb_covers_songs_next(&lo, &hi), 1);
+    CHECK(!lo && !hi);
+    itunesdb_covers_songs_decided();
+    /* the only window stays for the songs' making */
+    itunesdb_covers_songs_again();
+    CHECK_EQ(itunesdb_covers_songs_next(&lo, &hi), 1);
+    CHECK(!lo && !hi);
+    /* four with pictures of their own, one with none */
+    for (int i = 0; i < 4; i++)
+        own_put(paths[i], 10 + i);
+    const struct itunesdb_song_cover none = {
+        .path = paths[4], .size = 5000, .mtime = 1000, .check = 7 };
+    CHECK_EQ(itunesdb_song_put(&none, NULL, ITUNESDB_COVER_PNG), 1);
+    CHECK_EQ(itunesdb_song_kind(paths[0]), ITUNESDB_SONG_OWN);
+    CHECK_EQ(itunesdb_song_kind(paths[4]), ITUNESDB_SONG_HIDDEN);
+    CHECK_EQ(itunesdb_song_kind(paths[9]), ITUNESDB_SONG_NONE);
+    const uint16_t lead = itunesdb_song_cover_code(paths[0]);
+    CHECK(!mk.freed && !itunesdb_covers_places_due(COVERS_SLOTS_MAX));
+    /* one known, its file's part of the entry kept */
+    const struct itunesdb_song_cover known = { .path = paths[1] };
+    CHECK(itunesdb_song_share(&known, lead));
+    struct song_record r = record_of(paths[1]);
+    CHECK_EQ(COVERS_SLOT_OF(r.word), lead);
+    CHECK_EQ(r.check, 12);
+    CHECK_EQ(r.mtime, 1000);
+    CHECK_EQ(r.pic_pos, 100);
+    CHECK_EQ(r.crc, 10);
+    CHECK_EQ(itunesdb_song_kind(paths[1]), ITUNESDB_SONG_SHARED);
+    CHECK_EQ(itunesdb_song_cover_code(paths[1]), lead);
+    CHECK(mk.freed);
+    /* its place is another's only in another making */
+    const uint16_t gone = lead + 1;
+    CHECK(slot_taken(songs_used(), gone));
+    CHECK(!itunesdb_covers_places_due(COVERS_SLOTS_MAX - 10));
+    CHECK(itunesdb_covers_places_due(COVERS_SLOTS_MAX));
+    /* one not known, and none of no picture */
+    const struct itunesdb_song_cover fresh = {
+        .path = paths[5], .size = 6000, .mtime = 1001, .check = 99,
+        .pic_pos = 300 };
+    CHECK(itunesdb_song_share(&fresh, lead));
+    r = record_of(paths[5]);
+    CHECK_EQ(r.check, 99);
+    CHECK_EQ(r.pic_pos, 300);
+    CHECK_EQ(r.adler, ~10u);
+    CHECK(!itunesdb_song_share(&fresh, 0));
+    CHECK(!itunesdb_song_share(&fresh, ITUNESDB_COVER_CODE_REASON | 1));
+    CHECK(!itunesdb_song_share(&fresh, 9999));
+    const struct itunesdb_song_cover unknown = { .path = paths[8] };
+    CHECK(!itunesdb_song_share(&unknown, lead));
+    for (int i = 6; i < N; i++)
+        CHECK_EQ(itunesdb_song_put(&(struct itunesdb_song_cover){
+                                       .path = paths[i], .mtime = 1000,
+                                       .check = 1 }, NULL,
+                                   ITUNESDB_COVER_SHOWN), 1);
+    /* one with no place left is counted till it has its lead's picture */
+    mk.slots_out = true;
+    const struct itunesdb_song_cover late = {
+        .path = paths[6], .size = 5000, .mtime = 1000, .check = 5,
+        .pic_size = 900, .crc = 77, .adler = 78 };
+    CHECK_EQ(itunesdb_song_picture(&late), 1);
+    CHECK_EQ(mk.no_place, 1);
+    CHECK_EQ(itunesdb_song_kind(paths[6]), ITUNESDB_SONG_HIDDEN);
+    CHECK(itunesdb_covers_places_due(0));
+    CHECK(itunesdb_song_share(&(struct itunesdb_song_cover){
+                                  .path = paths[6] }, lead));
+    CHECK_EQ(mk.no_place, 0);
+    /* one to be made, which wasn't counted, if its file is as it was */
+    CHECK_EQ(itunesdb_song_picture(&late), 1);
+    CHECK_EQ(mk.no_place, 1);
+    CHECK(!itunesdb_song_share(&(struct itunesdb_song_cover){
+                                   .path = paths[6], .mtime = 1001 }, lead));
+    CHECK(itunesdb_song_share(&(struct itunesdb_song_cover){
+                                  .path = paths[6], .mtime = 1000 }, lead));
+    CHECK_EQ(mk.no_place, 1);
+    mk.no_place = 0;
+    CHECK(!itunesdb_covers_end(COVERS_ANEW));
+    CHECK(itunesdb_covers_stale());
+
+    /* The next making, in the smallest windows, with folders' images changed:
+       the songs are known as they were left, the freed place is free, one song
+       is gone. A second pass over the windows drops none, nor those to make. */
+    static char lend[1 << 19];
+    const size_t lend_size = making_layout(covers_pictures_room(N + 4), N - 40,
+                                           2);
+    CHECK(lend_size <= sizeof(lend));
+    refused_from = 64 * 1024;
+    CHECK(itunesdb_covers_begin(1, N, true, by_hash, lend, lend_size) >= 0);
+    refused_from = 0;
+    CHECK(!slot_taken(songs_used(), gone));
+    int windows = 0, asked[4] = { 0 };
+    do
+    {
+        CHECK_EQ(itunesdb_covers_songs_next(&lo, &hi), 1);
+        for (int i = 0; i < N; i++)
+        {
+            if (i != 3 && in_window(paths[i]))
+                asked[itunesdb_song_known(paths[i], i == 5 || i == 2 ? 1001
+                                                    : 1000, ~0u)]++;
+        }
+        itunesdb_covers_songs_decided();
+    } while (hi && ++windows < 100);
+    CHECK(windows > 0);
+    CHECK_EQ(asked[1], 4);
+    CHECK_EQ(asked[0], 1);
+    CHECK_EQ(asked[2], N - 6);
+    const struct itunesdb_song_cover changed = {
+        .path = paths[2], .size = 5001, .mtime = 1001, .check = 98,
+        .pic_pos = 101, .pic_size = 900, .crc = 12, .adler = ~12u };
+    for (int pass = 0; pass < 2; pass++)
+    {
+        int shared = 0;
+        windows = 0;
+        itunesdb_covers_songs_again();
+        do
+        {
+            CHECK_EQ(itunesdb_covers_songs_next(&lo, &hi), 1);
+            for (int i = 0; i < N; i++)
+                shared += in_window(paths[i])
+                          && itunesdb_song_kind(paths[i])
+                             == ITUNESDB_SONG_SHARED;
+            if (pass == 0 && in_window(paths[2]))
+            {
+                CHECK_EQ(itunesdb_song_picture(&changed), 1);
+                CHECK_EQ(itunesdb_song_kind(paths[2]), ITUNESDB_SONG_OWN);
+                CHECK(itunesdb_song_share(&changed, lead));
+            }
+            if (pass == 0 && in_window(paths[4]))
+                CHECK_EQ(itunesdb_song_known(paths[4], 1000, 0), 1);
+            if (pass == 0 && in_window(paths[7]))
+                CHECK_EQ(itunesdb_song_known(paths[7], 1000, 5), 0);
+        } while (hi && ++windows < 100);
+        CHECK_EQ(shared, 3 + pass);
+    }
+    CHECK(itunesdb_covers_round(0, 0, 0));
+    CHECK(!itunesdb_covers_end(COVERS_WHOLE));
+    uint32_t count, shown, pictures;
+    CHECK(itunesdb_covers_counts(&count, &shown, &pictures));
+    CHECK_EQ(count, N - 1);
+    CHECK_EQ(shown, 6);
+    CHECK_EQ(pictures, 1);
+    CHECK(!itunesdb_covers_stale());
+}
+
+/* An album's songs in one folder: "first" shows the picture of "lead", then its
+   own once the lead is gone. The picture stored must be the song's, though the
+   place, the album cover's before, held the lead's. Either the songs' file is
+   lost, or the lead's picture was replaced in a making that stopped before the
+   albums. */
+enum { FIRST = 0x1234, LEAD = 0x5678, REPLACED = 0x7abc };
+
+static struct itunesdb_song_cover lead_song(uint64_t path, uint32_t n)
+{
+    return (struct itunesdb_song_cover){
+        .path = path, .size = 5000, .mtime = 1000 + n, .check = 1 + n,
+        .pic_pos = 100, .pic_size = 900, .crc = n, .adler = ~n,
+        .album = gap_key(0), .album_stamp = path == gap_key(1) ? 7 : 8 };
+}
+
+static void lead_put(uint64_t path, uint16_t fill)
+{
+    static fb_data pixels[16];
+    struct bitmap bm = { .width = 4, .height = 4,
+                         .data = (unsigned char *)pixels };
+    for (int i = 0; i < 16; i++)
+        pixels[i] = fill;
+    const struct itunesdb_song_cover song = lead_song(path, fill);
+    CHECK_EQ(itunesdb_song_picture(&song), 0);
+    CHECK_EQ(itunesdb_song_put(&song, &bm, ITUNESDB_COVER_SHOWN), 1);
+}
+
+static void lead_begin(int songs)
+{
+    static const uint32_t by_hash[ITUNESDB_COVERS_BUCKETS];
+    uint64_t lo, hi;
+    CHECK(itunesdb_covers_begin(1, songs, false, by_hash, NULL, 0) >= 0);
+    CHECK_EQ(itunesdb_covers_songs_next(&lo, &hi), 1);
+    CHECK(!lo && !hi);
+}
+
+/* The song's place, after a check of what its frame there shows. */
+static uint16_t lead_shows(uint64_t path, uint16_t fill)
+{
+    const uint16_t slot = itunesdb_song_cover_code(path);
+    CHECK(slot && slot <= COVERS_SLOTS_MAX);
+    FILE *f = fopen(host(COVERS_FRAMES), "rb");
+    uint16_t px = 0;
+    CHECK(f && !fseek(f, (long)(slot - 1) * COVER_SLOT, SEEK_SET)
+          && fread(&px, 2, 1, f) == 1);
+    if (f)
+        fclose(f);
+    CHECK_EQ(px, fill);
+    return slot;
+}
+
+static void lead_gone(bool songs_lost)
+{
+    const uint64_t first = gap_key(1), lead = gap_key(2);
+    boot();
+    lead_begin(2);
+    lead_put(lead, LEAD);
+    const uint16_t place = lead_shows(lead, LEAD);
+    const struct itunesdb_song_cover shares = lead_song(first, FIRST);
+    CHECK(itunesdb_song_share(&shares, place));
+    itunesdb_covers_songs_decided();
+    CHECK(itunesdb_covers_round(0, 0, 1));
+    CHECK_EQ(itunesdb_cover_of_code(gap_key(0), 7, place), 1);
+    CHECK(!itunesdb_covers_end(COVERS_WHOLE));
+
+    if (songs_lost)
+        CHECK_EQ(remove(host(COVERS_SONGS)), 0);
+    else
+    {
+        lead_begin(2);
+        lead_put(lead, REPLACED);
+        const uint16_t next = lead_shows(lead, REPLACED);
+        CHECK(next != place);
+        CHECK(itunesdb_song_share(&shares, next));
+        itunesdb_covers_songs_decided();
+        itunesdb_covers_end(COVERS_CUT);
+    }
+
+    lead_begin(1);
+    lead_put(first, FIRST);
+    CHECK_EQ(lead_shows(first, FIRST), place);
+    itunesdb_covers_songs_decided();
+    CHECK(itunesdb_covers_round(0, 0, 1));
+    CHECK_EQ(itunesdb_cover_of_code(gap_key(0), 7, place), 1);
+    CHECK(!itunesdb_covers_end(COVERS_WHOLE));
+}
+
+static void lead_gone_songs_lost(void)
+{
+    lead_gone(true);
+}
+
+static void lead_gone_after_cut(void)
+{
+    lead_gone(false);
+}
+
+/* Makes the songs shown from the old set in Updating Library, as Cover Flow's
+   plugin does (pictureflow.c, collect_song_job()); none has a picture of its
+   own here. Makes at most most; song fail's room is too small to read its
+   frame, as for a failed read (-1 for none). Returns the count made. */
 static int make_old_failing(int how, int most, int fail)
 {
     static fb_data buf[240 * 240];
@@ -791,13 +1183,13 @@ static int make_old_most(int how, int most)
     return make_old_failing(how, most, -1);
 }
 
-/* cut after the first */
+/* A cut making stops after the first song. */
 static int make_old(int how)
 {
     return make_old_most(how, how == COVERS_CUT ? 1 : 3);
 }
 
-/* the fill of the cover made on the iPod for the song, NONE for none */
+/* Returns the fill of the cover made on the iPod for the song, or NONE. */
 static int made_fill(const char *path)
 {
     struct itunesdb_art art;
@@ -814,9 +1206,9 @@ static int made_fill(const char *path)
     return ok ? px : NONE;
 }
 
-/* A sync that wrote the others' covers and cleared the first's link, as
-   iOpenPod does for a song it has no picture of: its old cover shown, as
-   it waits for nothing, made on the iPod; never lost */
+/* A sync writes the other songs' covers and clears the first's link, as
+   iOpenPod does for a song it has no picture of. Its old cover shows, as it
+   waits for nothing, and is made on the iPod; it is never lost. */
 static void link_cleared(void)
 {
     rebuild();
@@ -834,8 +1226,8 @@ static void link_cleared(void)
     CHECK_EQ(shown(songs[1], NULL), NEW_FILL + 1);
 }
 
-/* P1 after a sync that cleared two links and wrote no cover: each song
-   its old cover by its dbid, at that import and at the next ones */
+/* P1 after a sync that cleared two links and wrote no cover: each song shows
+   its old cover by its dbid, at that import and at the next ones. */
 static void p1_cleared(void)
 {
     rebuild();
@@ -852,17 +1244,18 @@ static void p1_cleared_boot(void)
     check_old_in_place();
 }
 
-/* P1 after a sync that gave two links each other's old numbers and the
-   third one the empty ArtworkDB's next, and wrote no cover */
-static void p1_relinked(void)
+/* The same songs linked, but two to each other's old images and the third to
+   the empty ArtworkDB's next number: the wait goes on, each song showing its
+   own old cover. */
+static void relinked(void)
 {
     rebuild();
     synced_with("sync-other");
-    check_old_in_place();
+    check_state_a();
 }
 
-/* Rebuild again after that P1: nothing hidden, the cleared too; then a
-   sync that brings them all */
+/* Rebuild again after that P1 hides nothing, the cleared links included; then
+   a sync brings them all. */
 static void rebuild_after_cleared(void)
 {
     rebuild();
@@ -876,9 +1269,9 @@ static void rebuild_after_cleared(void)
     CHECK(!is_dir(ASIDE));
 }
 
-/* A wait not listed, as on a disk full at Rebuild, and a sync that cleared
-   two links: no P1, the old covers still shown from the set aside; then
-   "Keep the old covers instead?", which puts them back */
+/* A wait not listed, as with a disk full at Rebuild, and a sync that cleared
+   two links: no P1, and the old covers still show from the folder set aside.
+   Then "Keep the old covers instead?" puts them back. */
 static void unlisted_cleared(void)
 {
     stubs.full_for = COVERS_WAITING;
@@ -893,17 +1286,16 @@ static void unlisted_cleared(void)
     check_old_in_place();
 }
 
-/* the same links cleared with nothing set aside: the image that names the
-   song, as the import after a put back finds it */
+/* The same links cleared with nothing set aside: the image that names the
+   song is shown, as the import after a put back finds it. */
 static void cleared_in_place(void)
 {
     synced_with("sync-cleared");
     check_old_in_place();
 }
 
-/* P3: a sync after which none of those waiting came ends the wait; the
-   making makes them of their old frames, and the old set goes after a
-   whole making that made them all */
+/* P3 ends the wait: the making makes the songs of their old frames, and the
+   old set goes after a whole making that made them all. */
 static void wait_ends(void)
 {
     rebuild();
@@ -916,11 +1308,11 @@ static void wait_ends(void)
     const bool aside[3] = { true, true, false };
     check_shown("wait over", fills, aside);
     CHECK_EQ(itunesdb_covers_old(), 2);
-    /* cut short after one: the set stays */
+    /* A making cut short after one song keeps the set. */
     CHECK_EQ(make_old(COVERS_CUT), 1);
     CHECK(is_dir(ASIDE));
     check_shown("making cut", fills, aside);
-    /* whole: the one made kept, the other made */
+    /* A whole making keeps the one made and makes the other. */
     CHECK_EQ(make_old(COVERS_WHOLE), 1);
     CHECK(!is_dir(ASIDE));
     CHECK_EQ(shown(songs[0], NULL), NONE);
@@ -930,8 +1322,8 @@ static void wait_ends(void)
     CHECK_EQ(made_fill(songs[1]), OLD_FILL + 1);
 }
 
-/* Rebuild chosen after a sync that left some out: "make them on this
-   iPod", and the making, as P3's */
+/* Rebuild chosen after a sync that left some out, "make them on this iPod",
+   and the making, as in P3. */
 static void part_then_make(void)
 {
     rebuild();
@@ -953,12 +1345,12 @@ static void wait_ends_boot(void)
     CHECK_EQ(made_fill(songs[0]), OLD_FILL);
     CHECK_EQ(made_fill(songs[1]), OLD_FILL + 1);
     CHECK_EQ(shown(songs[2], NULL), NEW_FILL + 2);
-    /* the next sync's import: nothing of the old set */
+    /* The next sync's import shows nothing of the old set. */
     synced_with("sync-all");
     check_shown("after the making", new_fills, none_aside);
 }
 
-/* Rebuild again before a sync: the old covers back in their place */
+/* Rebuild again before a sync puts the old covers back in their place. */
 static void put_back(void)
 {
     rebuild();
@@ -970,9 +1362,9 @@ static void put_back(void)
     CHECK(!file_exists(ARTWORK_DIR "/._ArtworkDB"));
 }
 
-/* An older firmware's wait: the old artwork set aside, an empty Artwork
-   folder, the wait's list of Rebuild's import, and no index of covers nor
-   record of them */
+/* An older firmware's wait: the old artwork is set aside, the Artwork folder
+   is empty, the wait's list is Rebuild's import, and there is no index of
+   covers nor record of them. */
 static void old_firmware_wait(void)
 {
     rebuild();
@@ -988,8 +1380,8 @@ static void old_firmware_boot(void)
     check_state_a();
 }
 
-/* the same, after a sync that wrote no cover (iOpenPod's): P1 at the first
-   boot's import */
+/* The same, after a sync that wrote no cover (iOpenPod's): P1 at the first
+   boot's import. */
 static void old_firmware_synced(void)
 {
     old_firmware_wait();
@@ -1002,15 +1394,15 @@ static void old_firmware_synced_boot(void)
     check_old_in_place();
 }
 
-/* an older firmware's wait, then a sync that cleared two links and wrote
-   no cover: P1 at the first boot's import, each song its old cover */
+/* An older firmware's wait, then a sync that cleared two links and wrote no
+   cover: P1 at the first boot's import, each song showing its old cover. */
 static void old_firmware_cleared(void)
 {
     old_firmware_wait();
     sync_lays("sync-cleared");
 }
 
-/* What a cut leaves, each put right by the next boot */
+/* Cuts, each of which the next boot puts right. */
 static void cut_before_folder(void)
 {
     itunesdb_old_covers_begin();
@@ -1033,15 +1425,15 @@ static void cut_boot(void)
     CHECK(!file_exists(ARTWORKDB_FILE ".tmp"));
 }
 
-/* without the wait's file, as a cut before it was written */
+/* The wait's file is missing, as after a cut before it was written. */
 static void cut_before_wait(void)
 {
     CHECK(synced_covers_set_aside());
     remove(host(COVERS_WAITING));
 }
 
-/* the put back cut after the empty ArtworkDB went, before the folder did;
-   and after the old one was in place, before the wait ended */
+/* The put back is cut after the empty ArtworkDB went, before the folder did;
+   and after the old one was in place, before the wait ended. */
 static void cut_in_put_back(void)
 {
     rebuild();
@@ -1063,7 +1455,7 @@ static void cut_after_put_back_boot(void)
     check_old_in_place();
 }
 
-/* the old set's removal cut short after its ArtworkDB went */
+/* The old set's removal is cut short after its ArtworkDB went. */
 static void cut_in_removal(void)
 {
     rebuild();
@@ -1079,8 +1471,8 @@ static void cut_in_removal_boot(void)
     check_shown("removal cut", new_fills, none_aside);
 }
 
-/* A full disk at Rebuild: no empty ArtworkDB, the old covers shown; the
-   boot writes it once there's room, with no import */
+/* A full disk at Rebuild: no empty ArtworkDB, and the old covers show. The
+   boot writes it once there's room, with no import. */
 static void full_at_rebuild(void)
 {
     stubs.full_for = ARTWORKDB_FILE;
@@ -1101,8 +1493,8 @@ static void full_at_rebuild_boot(void)
     check_state_a();
 }
 
-/* a sync whose index can't be written: the old set stays, and the next
-   import shows both */
+/* A sync whose index can't be written: the old set stays, and the next import
+   shows both. */
 static void full_at_sync(void)
 {
     rebuild();
@@ -1117,8 +1509,8 @@ static void full_at_sync(void)
     check_shown("full at sync", fills, aside);
 }
 
-/* the slide of the song's album in the index on the disk: its place from
-   1 (0 for none), its key, and whether it is made of the old set */
+/* The slide of the song's album in the index on the disk: its place from 1
+   (0 for none), its key, and whether it is made of the old set. */
 struct slide_seen {
     int slot;
     uint64_t key;
@@ -1156,9 +1548,9 @@ out:
     return seen;
 }
 
-/* Cover Flow's slides: kept through Rebuild, as they are of the same
-   frames, set aside; made again in their places of the computer's new
-   frames, under the album's other key; then kept */
+/* Cover Flow's slides are kept through Rebuild, as they are of the same frames
+   set aside; they are made again in their places from the computer's new
+   frames, under the album's other key, and then kept. */
 static void slides(void)
 {
     import(false);
@@ -1171,7 +1563,7 @@ static void slides(void)
     CHECK_EQ(now.slot, before.slot);
     CHECK(now.key == before.key);
     CHECK(now.aside);
-    /* the second album's alone comes */
+    /* Only the second album's cover comes. */
     synced_with("sync-part");
     now = slide_of_song(songs[0]);
     CHECK_EQ(now.slot, before.slot);
@@ -1187,15 +1579,15 @@ static void slides(void)
     CHECK(now.key == (before.key ^ SLIDE_REBUILT));
     CHECK(!now.aside);
     CHECK(!is_dir(ASIDE));
-    /* the next import's: kept, the single's too */
+    /* The next import keeps them, the single's too. */
     import(false);
     now = slide_of_song(songs[0]);
     CHECK_EQ(now.slot, before.slot);
     CHECK(now.key == (before.key ^ SLIDE_REBUILT));
     now = slide_of_song(songs[2]);
     CHECK(now.key == (single.key ^ SLIDE_REBUILT));
-    /* and a Rebuild after it: kept under that key, then made again under
-       the first */
+    /* A Rebuild after it keeps them under that key, then makes them again
+       under the first. */
     rebuild();
     CHECK(slide_of_song(songs[0]).key == (before.key ^ SLIDE_REBUILT));
     CHECK(slide_of_song(songs[0]).aside);
@@ -1206,7 +1598,7 @@ static void slides(void)
     CHECK_EQ(slide_of_song(songs[0]).slot, before.slot);
 }
 
-/* put back: the slides of the old frames kept as they are */
+/* A put back keeps the slides of the old frames as they are. */
 static void slides_put_back(void)
 {
     import(false);
@@ -1218,15 +1610,15 @@ static void slides_put_back(void)
     CHECK_EQ(now.slot, before.slot);
     CHECK(now.key == before.key);
     CHECK(!now.aside);
-    /* and nothing came: the same */
+    /* The same when nothing came. */
     rebuild();
     synced_with("sync-none");
     CHECK(slide_of_song(songs[0]).key == before.key);
     CHECK(!is_dir(ASIDE));
 }
 
-/* made on the iPod, the old set gone: the computer's new frames still made
-   again in the slides of it */
+/* Made on the iPod and the old set gone: the slides of it are still made
+   again from the computer's new frames. */
 static void slides_made_here(void)
 {
     import(false);
@@ -1243,8 +1635,8 @@ static void slides_made_here(void)
     CHECK(!now.aside);
 }
 
-/* P1 after a sync that cleared the song's link: its album's slide kept,
-   as it is of the same frames again */
+/* P1 after a sync that cleared the song's link keeps its album's slide, as it
+   is of the same frames again. */
 static void slides_p1_cleared(void)
 {
     import(false);
@@ -1257,8 +1649,8 @@ static void slides_p1_cleared(void)
     CHECK(!now.aside);
 }
 
-/* the index made due where it is, its slides kept by the import after a
-   cut, of this version only */
+/* The index made due where it is: the import after a cut keeps its slides,
+   for an index of this version only. */
 static void index_due(void)
 {
     import(false);
@@ -1277,7 +1669,7 @@ static void index_due(void)
     import(false);
     CHECK(itunesdb_art_indexed());
     CHECK(slide_of_song(songs[0]).key == before.key);
-    /* one of another version: the stub of none */
+    /* One of another version gives the stub of none. */
     FILE *f = fopen(host(ART_FILE), "r+b");
     const uint32_t other = ART_VERSION + 1;
     CHECK(f && !fseek(f, 4, SEEK_SET) && fwrite(&other, 4, 1, f) == 1);
@@ -1287,10 +1679,9 @@ static void index_due(void)
     CHECK_EQ(file_size(ART_FILE), 8);
 }
 
-/* ---- the shapes real writers leave (make_rebuild.py's old-shared and
-   old-finder): images shared, a stale one, small numbers ---- */
-
-/* the scenario's iPod made a copy of that old one, and its index */
+/* Makes the scenario's iPod a copy of an old one, and its index: the shapes
+   real writers leave (make_rebuild.py's old-shared and old-finder), with
+   shared images, a stale one and small numbers. */
 static void start_with(const char *name)
 {
     char from[MAX_PATH * 2];
@@ -1301,11 +1692,11 @@ static void start_with(const char *name)
     boot();
 }
 
-/* old-finder's covers: the second song the first's, the third its own,
-   not the stale one */
+/* old-finder's covers: the second song shows the first's, the third its own,
+   not the stale one. */
 static const int finder_fills[3] = { OLD_FILL, OLD_FILL, OLD_FILL + 2 };
 
-/* before Rebuild, and in state A, each song the same */
+/* Before Rebuild and in state A, each song shows the same. */
 static void shared_image(void)
 {
     start_with("old-shared");
@@ -1314,8 +1705,8 @@ static void shared_image(void)
     check_shown("state A", finder_fills, all_aside);
 }
 
-/* P2: a song with no old cover whose link names an image not written:
-   none, not an old one numbered so */
+/* P2: a song with no old cover whose link names an image not written shows
+   none, not an old one of that number. */
 static void listed_not_written(void)
 {
     rebuild();
@@ -1344,8 +1735,8 @@ static void finder_state_a_boot(void)
     check_shown("state A, after a boot", finder_fills, all_aside);
 }
 
-/* P2 with the podcast's image listed, not written; then P3: the shared
-   song made of the image it showed */
+/* P2 with the podcast's image listed but not written; then P3 makes the shared
+   song of the image it showed. */
 static void finder_part_then_end(void)
 {
     start_with("old-finder");
@@ -1366,8 +1757,8 @@ static void finder_part_then_end(void)
     CHECK_EQ(shown(songs[2], NULL), NEW_FILL + 2);
 }
 
-/* P1 after a sync that gave each song another's old number: each the
-   cover it showed, by the record, at every import after */
+/* P1 after a sync that gave each song another's old number: each shows the
+   cover it showed, by the record, at every import after. */
 static void finder_p1(void)
 {
     start_with("old-finder");
@@ -1386,8 +1777,8 @@ static void finder_p1_boot(void)
     check_shown("P1, after a boot", finder_fills, none_aside);
 }
 
-/* Rebuild again after that P1, then a sync that brings them all: the
-   record goes with the old set */
+/* Rebuild again after that P1, then a sync that brings them all: the record
+   goes with the old set. */
 static void finder_again_then_all(void)
 {
     start_with("old-finder");
@@ -1404,8 +1795,8 @@ static void finder_again_then_all(void)
     check_shown("all, the next import", fills, none_aside);
 }
 
-/* a sync before Rebuild's import, with the links of others: not those of
-   Rebuild, so no song by its link; then P1 */
+/* A sync before Rebuild's import, with others' links: they aren't Rebuild's,
+   so no song is found by its link; then P1. */
 static void finder_synced_first(void)
 {
     start_with("old-finder");
@@ -1423,7 +1814,7 @@ static void finder_synced_first(void)
 }
 
 /* Rebuild cut before the folder moved on: the boot's import records the
-   covers, under the same iTunesDB */
+   covers, under the same iTunesDB. */
 static void finder_cut(void)
 {
     start_with("old-finder");
@@ -1436,8 +1827,8 @@ static void finder_cut_boot(void)
     check_shown("cut, after a boot", finder_fills, all_aside);
 }
 
-/* an older firmware's wait, which has no record: by the images naming the
-   songs, the link's where it names the song */
+/* An older firmware's wait has no record: songs are found by the images that
+   name them, and by the link where it names the song. */
 static void finder_old_firmware(void)
 {
     start_with("old-finder");
@@ -1451,17 +1842,16 @@ static void finder_old_firmware_boot(void)
     check_shown("older firmware's wait", fills, all_aside);
 }
 
-/* ---- power off and on between the steps, with no sync: a boot that
-   loads what is there and imports nothing, so that what only an import
-   knows must come from the disk ---- */
-
+/* Powers off and on between the steps, with no sync: a boot that loads what
+   is there and imports nothing, so what only an import knows must come from
+   the disk. */
 static void boot_quiet(void)
 {
     synced_covers_boot();
     CHECK(itunesdb_load_tracks());
 }
 
-/* the wait's end as the menu's "Make them on this iPod" has it */
+/* The wait's end, as the menu's "Make them on this iPod" has it. */
 static int make_here(void)
 {
     itunesdb_covers_wait_end();
@@ -1478,7 +1868,7 @@ static void reboot_state_a(void)
     rebuild();
 }
 
-/* state A as it was; then P2 */
+/* State A as it was; then P2. */
 static void reboot_state_a_boot(void)
 {
     boot_quiet();
@@ -1488,8 +1878,8 @@ static void reboot_state_a_boot(void)
     CHECK_EQ(itunesdb_covers_waiting(), 3);
 }
 
-/* make-here in a later boot: the folder goes, the shared song made of the
-   frame it showed, and nothing is left for the menu to offer */
+/* Make-here in a later boot: the folder goes, the shared song is made of the
+   frame it showed, and the menu has nothing left to offer. */
 static void reboot_p2_boot(void)
 {
     boot_quiet();
@@ -1513,8 +1903,8 @@ static void reboot_made_boot(void)
     CHECK_EQ(shown(songs[2], NULL), NEW_FILL + 2);
 }
 
-/* the wait's end, its making cut after one song: the menu offers the
-   other alone */
+/* The wait's end, its making cut after one song: the menu offers the other
+   alone. */
 static void reboot_p3_cut(void)
 {
     start_with("old-finder");
@@ -1527,7 +1917,7 @@ static void reboot_p3_cut(void)
     CHECK_EQ(itunesdb_covers_old(), 1);
 }
 
-/* the making finished in a later boot */
+/* The making finished in a later boot. */
 static void reboot_p3_cut_boot(void)
 {
     boot_quiet();
@@ -1539,7 +1929,7 @@ static void reboot_p3_cut_boot(void)
     CHECK_EQ(itunesdb_covers_old(), 0);
 }
 
-/* P1's put back, then a boot: each song by the record */
+/* P1's put back, then a boot: each song is found by the record. */
 static void reboot_put_back(void)
 {
     start_with("old-finder");
@@ -1555,7 +1945,7 @@ static void reboot_put_back_boot(void)
     CHECK_EQ(itunesdb_covers_old(), 0);
 }
 
-/* the menu's put back before any sync, and its pass; then a boot */
+/* The menu's put back before any sync, and its pass; then a boot. */
 static void reboot_menu_put_back(void)
 {
     start_with("old-finder");
@@ -1571,8 +1961,8 @@ static void reboot_menu_put_back_boot(void)
     check_shown("put back, a boot", finder_fills, none_aside);
 }
 
-/* A sync that brings every cover, its import's index placed and the power
-   cut before the folder, of which it shows nothing, went */
+/* A sync brings every cover; its import's index is placed and the power cut
+   before the folder, which the index shows nothing of, went. */
 static void reboot_unused(void)
 {
     static const char kept[] = "/aside-kept";
@@ -1594,9 +1984,9 @@ static void reboot_unused_boot(void)
     check_shown("all, a boot", fills, none_aside);
 }
 
-/* an index that couldn't look for every song in all of the folder: the
-   making makes what it shows, the folder stays, and the menu offers
-   nothing more to make */
+/* An index that couldn't look for every song in all of the folder: the
+   making makes what it shows, the folder stays, and the menu offers nothing
+   more to make. */
 static void reboot_not_whole(void)
 {
     start_with("old-finder-over");
@@ -1617,19 +2007,19 @@ static void reboot_not_whole_boot(void)
     CHECK(is_dir(ASIDE));
 }
 
-/* the menu's Rebuild past "Database is not ready", as rebuild_covers()
-   has it: with the folder set aside, none while the database may lack the
-   last sync's files */
+/* The menu's Rebuild past "Database is not ready", as rebuild_covers() has
+   it: with the folder set aside, it isn't ready while the database may lack
+   the last sync's files. */
 static bool menu_ready(void)
 {
     return synced_covers_waiting() || !synced_covers_aside()
            || !itunesdb_covers_old_wait();
 }
 
-/* the menu's Rebuild while nothing waits, as rebuild_covers() has it, to
-   its Yes: the old covers not made here by their slots; with none, the
-   folder goes if the index shows nothing of it, else it stays for the
-   making that comes first, which the phase makes */
+/* The menu's Rebuild while nothing waits, to its Yes, as rebuild_covers() has
+   it. Returns the old covers not made here, by their slots; with none, the
+   folder goes if the index shows nothing of it, else it stays for the making
+   that comes first, which the phase makes. */
 static int menu_old(void)
 {
     const int n = itunesdb_covers_old();
@@ -1638,9 +2028,9 @@ static int menu_old(void)
     return n;
 }
 
-/* P3's making cut once it had made them all: the folder stays; the menu,
-   with none left to make, has the making come first, whose end has it go,
-   and the made covers show */
+/* P3's making is cut once it had made them all: the folder stays. With none
+   left to make, the menu has the making come first, whose end has the folder
+   go, and the made covers show. */
 static void all_made_cut(void)
 {
     start_with("old-finder");
@@ -1661,7 +2051,7 @@ static void check_made_shown(void)
     CHECK_EQ(shown(songs[2], &aside), NEW_FILL + 2);
 }
 
-/* the menu's making first, each file as it was: none to make again */
+/* The menu's making first, with each file as it was: none to make again. */
 static void menu_makes_first(void)
 {
     CHECK_EQ(menu_old(), 0);
@@ -1696,10 +2086,10 @@ static void reboot_all_made_later_boot(void)
     check_made_shown();
 }
 
-/* All made, cut; a sync then changes song 0's file, which has no picture
-   of its own, and the making after it, which finds song 0 to make again,
-   is cut before it does: the menu has the making come first, which makes
-   it of its old frame (the reviewer's F4, review-r3.txt) */
+/* All made, then cut. A sync then changes song 0's file, which has no picture
+   of its own, and the making after it, which finds song 0 to make again, is
+   cut before it does: the menu has the making come first, which makes it of
+   its old frame. */
 static void stale_menu(void)
 {
     static fb_data buf[240 * 240];
@@ -1710,7 +2100,7 @@ static void stale_menu(void)
     itunesdb_covers_end(COVERS_CUT);
     CHECK_EQ(menu_old(), 0);
     CHECK(is_dir(ASIDE));
-    /* that making, song 0's file as it is now */
+    /* that making, with song 0's file as it is now */
     CHECK(making_begin());
     itunesdb_song_known(h0, 2000, 0);
     struct itunesdb_song_cover song = {
@@ -1729,8 +2119,8 @@ static void stale_menu(void)
     CHECK(!is_dir(ASIDE));
 }
 
-/* the same, the cut making having collected song 0 as collect_song_job()
-   does: the menu counts it as one to make */
+/* The same, with the cut making having collected song 0 as collect_song_job()
+   does: the menu counts it as one to make. */
 static void stale_menu_collected(void)
 {
     all_made_cut();
@@ -1744,8 +2134,8 @@ static void stale_menu_collected(void)
     CHECK(is_dir(ASIDE));
 }
 
-/* a folder this boot's index doesn't show, as a boot's whose load stopped
-   before the index: the menu can't say none is needed, and keeps it */
+/* A folder this boot's index doesn't show, as when a boot's load stopped before
+   the index: the menu can't tell that none is needed, and keeps it. */
 static void aside_not_shown(void)
 {
     start_with("old-finder");
@@ -1757,10 +2147,10 @@ static void aside_not_shown(void)
     CHECK(is_dir(ASIDE));
 }
 
-/* Too little memory for both sets at every import (short_of_memory): none
-   of the old covers shown, the folder kept, until a sync leaves no song
-   out of the computer's covers; then it goes, and the menu doesn't stay
-   at "can't" */
+/* Too little memory for both sets at every import (short_of_memory): none of
+   the old covers shows and the folder is kept, until a sync leaves no song out
+   of the computer's covers. Then the folder goes, and the menu doesn't stay at
+   "can't". */
 static void short_import(bool synced)
 {
     const int listed = artworkdb_listed(ARTWORKDB_FILE);
@@ -1815,8 +2205,8 @@ static void short_cannot_then_all(void)
     check_shown("no memory, can't, then all", new_fills, none_aside);
 }
 
-/* the same in the old iPod's shapes: make-here, and a making cut, each
-   finished in a later boot */
+/* The same in the old iPod's shapes: make-here, and a making cut, each
+   finished in a later boot. */
 static void later_make_here(void)
 {
     rebuild();
@@ -1853,10 +2243,9 @@ static void later_p3_cut_boot(void)
     CHECK_EQ(itunesdb_covers_old(), 0);
 }
 
-/* REVIEW F5 (review-r4.txt, repro-r5.diff): all made, the making cut; a
-   USB session's sync then changes iTunesDB and song 0's file, and the
-   check after it waits for the main menu, as it does in Settings: the
-   menu's making runs on the database of before the sync */
+/* All made, then cut. A USB session's sync changes iTunesDB and song 0's
+   file, and the check after it waits for the main menu, as it does in
+   Settings: the menu's making runs on the database from before the sync. */
 static void review_window(void)
 {
     static fb_data buf[240 * 240];
@@ -1867,13 +2256,13 @@ static void review_window(void)
     CHECK(itunesdb_changed());
     CHECK_EQ(menu_old(), 0);
     CHECK(is_dir(ASIDE));
-    /* that making: each song's time as the database still has it */
+    /* That making uses each song's time as the database still has it. */
     CHECK_EQ(make_old(COVERS_WHOLE), 0);
     fprintf(stderr, "window making: folder %s\n",
             is_dir(ASIDE) ? "stays" : "gone");
     CHECK(is_dir(ASIDE));
-    /* the main menu's check: the sync's import, then its making, song 0's
-       file of the sync's time, with no picture */
+    /* The main menu's check: the sync's import, then its making, with song 0's
+       file of the sync's time and no picture. */
     import(true);
     const uint64_t h0 = itunesdb_path_hash(songs[0]);
     CHECK(making_begin());
@@ -1893,9 +2282,9 @@ static void review_window(void)
     CHECK_EQ(made_fill(songs[0]), OLD_FILL);
 }
 
-/* A making after the sync's import, song 0's file changed by it and with
-   no picture of its own: made again of its old frame, the folder gone
-   after it, as every one is made */
+/* A making after the sync's import, with song 0's file changed by it and no
+   picture of its own: song 0 is made again of its old frame, and the folder
+   goes once every one is made. */
 static void make_changed_song0(void)
 {
     static fb_data buf[240 * 240];
@@ -1913,9 +2302,9 @@ static void make_changed_song0(void)
     CHECK(!is_dir(ASIDE));
 }
 
-/* F5's window, then a boot before the main menu: the menu says the
-   database isn't ready, a making counts and removes nothing, and the
-   boot's import takes the sync in first */
+/* review_window()'s case, then a boot before the main menu: the menu says the
+   database isn't ready, a making counts and removes nothing, and the boot's
+   import takes the sync in first. */
 static void window_boot(void)
 {
     all_made_cut();
@@ -1935,9 +2324,9 @@ static void window_boot_boot(void)
     make_changed_song0();
 }
 
-/* P2, then a sync waits for its import: make-here's making makes none of
-   the old covers there, nor counts them, and the folder stays; after the
-   import it makes them */
+/* P2, then a sync waits for its import: make-here's making makes none of the
+   old covers there, nor counts them, and the folder stays; after the import it
+   makes them. */
 static void window_make_here(void)
 {
     rebuild();
@@ -1959,9 +2348,8 @@ static void window_make_here(void)
     CHECK_EQ(made_fill(songs[1]), OLD_FILL + 1);
 }
 
-/* A whole making that can't make one old cover: the folder stays, and the
-   menu has make-here for it, whose making then has it go (review-r4's
-   N4) */
+/* A whole making that can't make one old cover: the folder stays, and the menu
+   offers make-here for it, whose making then has the folder go. */
 static void one_not_made(void)
 {
     rebuild();
@@ -1975,13 +2363,12 @@ static void one_not_made(void)
     CHECK_EQ(made_fill(songs[1]), OLD_FILL + 1);
 }
 
-/* REVIEW F6 (review-r5.txt, repro-r6.diff): all made, the making cut; a
-   sync changes song 0's file, and its import's commit is dropped for want
-   of memory (tagcache.c, commit_put_off_for_memory()): the import is
-   stamped, but the database keeps song 0's entry of before the sync, with
-   its old time. The making after it, then the next sync's, whose scan gives
-   song 0 its new time, and whose file has no picture: song 0 keeps its old
-   cover */
+/* All made, then cut. A sync changes song 0's file, and its import's commit
+   is dropped for want of memory (tagcache.c, commit_put_off_for_memory()):
+   the import is stamped, but the database keeps song 0's entry from before
+   the sync, with its old time. Then the making after it, and the next sync,
+   whose scan gives song 0 its new time and whose file has no picture: song 0
+   keeps its old cover. */
 static void review_dropped_commit(void)
 {
     static fb_data buf[240 * 240];
@@ -1990,12 +2377,12 @@ static void review_dropped_commit(void)
     import_sync(true);
     CHECK(!itunesdb_changed());
     CHECK(!menu_ready());
-    /* the making on the database the dropped commit left: song 0 at 1000 */
+    /* The making on the database the dropped commit left has song 0 at 1000. */
     make_old(COVERS_WHOLE);
     fprintf(stderr, "dropped commit's making: folder %s\n",
             is_dir(ASIDE) ? "stays" : "gone");
     CHECK(is_dir(ASIDE));
-    /* the next sync, whose commit goes through: song 0 at 2000 */
+    /* The next sync's commit goes through: song 0 at 2000. */
     sync_waits();
     import(true);
     const uint64_t h0 = itunesdb_path_hash(songs[0]);
@@ -2017,9 +2404,9 @@ static void review_dropped_commit(void)
     CHECK(!is_dir(ASIDE));
 }
 
-/* the old covers held, as a database without the last sync's files has
-   them: the menu says it isn't ready, a whole making makes and counts none
-   and removes nothing */
+/* The old covers are held, as a database without the last sync's files has
+   them: the menu says it isn't ready, and a whole making makes and counts none
+   and removes nothing. */
 static void check_held(void)
 {
     CHECK(!menu_ready());
@@ -2028,9 +2415,9 @@ static void check_held(void)
     CHECK_EQ(itunesdb_covers_old(), 0);
 }
 
-/* the next sync, whose commit takes every song: the mark gone before the
-   stamp, a making due after it, the menu ready, and the making removes the
-   old set */
+/* The next sync's commit takes every song: the mark goes before the stamp, a
+   making is due after it, the menu is ready, and the making removes the old
+   set. */
 static void sync_fits(void)
 {
     CHECK(file_exists(COVERS_OLD_LAG));
@@ -2043,8 +2430,8 @@ static void sync_fits(void)
     make_changed_song0();
 }
 
-/* F6: the dropped commit's sync, then boots before the next sync: each
-   keeps the hold */
+/* A dropped commit's sync, then boots before the next sync: each keeps the
+   hold. */
 static void dropped_boot(void)
 {
     all_made_cut();
@@ -2065,8 +2452,8 @@ static void dropped_boot_boot(void)
     sync_fits();
 }
 
-/* F6: syncs that don't fit, one after another, then one that does: the
-   mark stays through each, and goes at the one that fits */
+/* Syncs that don't fit, one after another, then one that does: the mark stays
+   through each, and goes at the one that fits. */
 static void dropped_twice(void)
 {
     all_made_cut();
@@ -2081,9 +2468,9 @@ static void dropped_twice(void)
     sync_fits();
 }
 
-/* F6: a cut in the mark's write, before its rename (file_write.c): no mark,
-   its .tmp left, and no stamp. Held as a sync still to import; the boot
-   imports it again, its commit dropped again */
+/* A cut in the mark's write, before its rename (file_write.c), leaves no mark,
+   its .tmp, and no stamp. That is held as a sync still to import; the boot
+   imports it again, and its commit is dropped again. */
 static void cut_in_mark(void)
 {
     volatile int done = 0, total = 0;
@@ -2107,9 +2494,9 @@ static void cut_in_mark_boot(void)
     sync_fits();
 }
 
-/* F6: a cut after the mark, before the stamp: held; the boot's import,
-   whose commit takes every song, clears the mark, and its making removes
-   the old set */
+/* A cut after the mark, before the stamp, holds. The boot's import, whose
+   commit takes every song, clears the mark, and its making removes the old
+   set. */
 static void cut_after_mark(void)
 {
     volatile int done = 0, total = 0;
@@ -2131,10 +2518,10 @@ static void cut_after_mark_boot(void)
     make_changed_song0();
 }
 
-/* F6: a cut in the mark's clear at the import of the sync that fits,
-   before the stamp: the making said cut short (as itunesdb_covers_wait_end()
-   says it), the mark still there. Held; the boot's import clears the mark,
-   and its making removes the old set */
+/* A cut in the mark's clear at the import of the sync that fits, before the
+   stamp: the making is said cut short (as itunesdb_covers_wait_end() says it),
+   and the mark is still there. That holds; the boot's import clears the mark,
+   and its making removes the old set. */
 static void cut_in_clear(void)
 {
     volatile int done = 0, total = 0;
@@ -2161,9 +2548,9 @@ static void cut_in_clear_boot(void)
     make_changed_song0();
 }
 
-/* F6: no room for the mark: the import isn't stamped, and the old covers
-   are held as for a sync still to import; with room again, the next
-   import's dropped commit marks it */
+/* No room for the mark: the import isn't stamped, and the old covers are held
+   as for a sync still to import. With room again, the next import's dropped
+   commit writes the mark. */
 static void mark_not_written(void)
 {
     all_made_cut();
@@ -2181,13 +2568,12 @@ static void mark_not_written(void)
     sync_fits();
 }
 
-/* REVIEW F7 (review-r6.txt, repro-r7.diff): the same failure in Finder's
-   folder at every sync's scan, as a folder there with a bad sector:
-   import_lag(false, F00) stands for tagcache.c's import whose scan failed
-   at F00. After the old covers' making was cut, three such syncs. By P3
-   the wait ends: at the latest the second import that meets the same
-   failure takes those songs as left out, and a making then removes the old
-   set. */
+/* The same failure in Finder's folder at every sync's scan, as from a folder
+   there with a bad sector: import_lag(false, F00) stands for tagcache.c's
+   import whose scan failed at F00. Three such syncs follow the old covers'
+   cut making. The wait ends by P3: at the latest, the second import that
+   meets the same failure takes those songs as left out, and a making then
+   removes the old set. */
 static void review_same_failure(void)
 {
     all_made_cut();
@@ -2206,9 +2592,9 @@ static void review_same_failure(void)
     CHECK(!is_dir(ASIDE));
 }
 
-/* the wait over, the mark kept for the failures taken as left out: a
-   making due, the menu ready, and a whole making, whose songs behind the
-   failure have their entries of before (1000), removes the old set */
+/* The wait is over and the mark kept for the failures taken as left out: a
+   making is due, the menu is ready, and a whole making, whose songs behind the
+   failure keep their entries from before (1000), removes the old set. */
 static void wait_over(void)
 {
     CHECK(file_exists(COVERS_OLD_LAG));
@@ -2220,8 +2606,8 @@ static void wait_over(void)
     CHECK(!is_dir(ASIDE));
 }
 
-/* F7: a failure at F00, held; the same at the next sync ends the wait; and
-   at the one after, its making having been cut, it still holds nothing */
+/* A failure at F00 holds; the same at the next sync ends the wait; and at the
+   one after, its making having been cut, it still holds nothing. */
 static void same_failure_stays(void)
 {
     all_made_cut();
@@ -2242,7 +2628,7 @@ static void same_failure_stays(void)
     wait_over();
 }
 
-/* F7: failures at F00, then at F01: held; F01's again ends the wait */
+/* Failures at F00, then at F01, hold; F01's again ends the wait. */
 static void other_failures(void)
 {
     all_made_cut();
@@ -2258,8 +2644,8 @@ static void other_failures(void)
     wait_over();
 }
 
-/* F7: a failure, then a dropped commit with the same: held; the same
-   failure with a whole commit ends the wait */
+/* A failure, then a dropped commit with the same failure, hold; the same
+   failure with a whole commit ends the wait. */
 static void dropped_same_failure(void)
 {
     all_made_cut();
@@ -2275,8 +2661,8 @@ static void dropped_same_failure(void)
     wait_over();
 }
 
-/* F7: a dropped commit whose scan failed, then the same failure with a
-   whole commit: the wait ends */
+/* A dropped commit whose scan failed, then the same failure with a whole
+   commit: the wait ends. */
 static void dropped_then_failure(void)
 {
     all_made_cut();
@@ -2288,8 +2674,8 @@ static void dropped_then_failure(void)
     wait_over();
 }
 
-/* F7: the failures taken as left out, then a dropped commit holds again;
-   the failure again ends it; a sync without it removes the mark */
+/* With the failures taken as left out, a dropped commit holds again; the
+   failure again ends it; a sync without it removes the mark. */
 static void taken_then_dropped(void)
 {
     all_made_cut();
@@ -2312,9 +2698,9 @@ static void taken_then_dropped(void)
     CHECK(!is_dir(ASIDE));
 }
 
-/* F7: held for F00; the next sync's scan fails at F01, cut in the mark's
-   write before its rename (file_write.c): F00's mark stays, no stamp. The
-   boot's import meets F01: held; the next sync's F01 ends the wait */
+/* Held for F00, the next sync's scan fails at F01 and is cut in the mark's
+   write before its rename (file_write.c): F00's mark stays, with no stamp. The
+   boot's import meets F01 and holds; the next sync's F01 ends the wait. */
 static void cut_in_rewrite(void)
 {
     volatile int done = 0, total = 0;
@@ -2341,8 +2727,8 @@ static void cut_in_rewrite_boot(void)
     wait_over();
 }
 
-/* F7: the mark of F00's failure written, cut before the stamp: held; the
-   boot's import meets F00 again, which ends the wait */
+/* The mark of F00's failure is written and cut before the stamp: held. The
+   boot's import meets F00 again, which ends the wait. */
 static void cut_after_failure_mark(void)
 {
     volatile int done = 0, total = 0;
@@ -2362,9 +2748,9 @@ static void failure_boot(void)
     wait_over();
 }
 
-/* F7: held for F00; the next sync's import meets F00 again and is cut
-   after the making said cut short (itunesdb_covers_wait_end() says it
-   so), before the mark changed: held; the boot's import ends the wait */
+/* Held for F00, the next sync's import meets F00 again and is cut after the
+   making was said cut short (as itunesdb_covers_wait_end() says it), before
+   the mark changed: held. The boot's import ends the wait. */
 static void cut_in_wait_end(void)
 {
     volatile int done = 0, total = 0;
@@ -2381,10 +2767,9 @@ static void cut_in_wait_end(void)
     CHECK(!menu_ready());
 }
 
-/* F7: the wait's end written, cut before the stamp: held by the import
-   still to come, and a whole making then, held, makes the covers' file
-   current. The boot's import meets F00 again: a making due, which removes
-   the old set */
+/* The wait's end is written and cut before the stamp: the import still to come
+   holds, and a whole making then, held, makes the covers' file current. The
+   boot's import meets F00 again: a making is due, which removes the old set. */
 static void cut_after_wait_end(void)
 {
     volatile int done = 0, total = 0;
@@ -2400,9 +2785,8 @@ static void cut_after_wait_end(void)
     CHECK(!itunesdb_covers_stale());
 }
 
-/* F7: a mark that can't be read, as r7's single byte: it holds, with a
-   sum none has, so that a failure after it holds too; the same failure
-   again ends the wait */
+/* A mark that can't be read, as a single byte, holds with a sum none has, so
+   that a failure after it holds too; the same failure again ends the wait. */
 static void mark_unread(void)
 {
     all_made_cut();
@@ -2417,8 +2801,8 @@ static void mark_unread(void)
     wait_over();
 }
 
-/* F7: a mark that can't be read holds once: a sync whose import met no
-   failure removes it, and the making then due removes the old set */
+/* A mark that can't be read holds once: a sync whose import met no failure
+   removes it, and the making then due removes the old set. */
 static void mark_unread_clean(void)
 {
     all_made_cut();
@@ -2427,8 +2811,8 @@ static void mark_unread_clean(void)
     sync_fits();
 }
 
-/* the iTunesDB with its list of tracks one longer than it is, its size the
-   same: no import reads all of it (read_tracks()) */
+/* An iTunesDB whose list of tracks says one more than it holds, its size the
+   same: no import reads all of it (read_tracks()). */
 static void tracks_over_listed(void)
 {
     static unsigned char b[64 * 1024];
@@ -2450,10 +2834,10 @@ static void tracks_over_listed(void)
         fclose(f);
 }
 
-/* F7: the files iTunesDB doesn't list, by the import's digests of all of
-   it (itunesdb_not_listed()): a song it lists isn't one, a file it doesn't
+/* The files iTunesDB doesn't list, by the import's digests of all of it
+   (itunesdb_not_listed()): a song it lists isn't one, a file it doesn't list
    is; none can be told once iTunesDB changes or the digests go, as for a
-   dropped commit (itunesdb_tags_hold()) */
+   dropped commit (itunesdb_tags_hold()). */
 static void not_listed(void)
 {
     volatile int done = 0, total = 0;
@@ -2474,9 +2858,8 @@ static void not_listed(void)
     CHECK(!itunesdb_not_listed(orphan));
 }
 
-/* F7: none told unlisted after an import of an iTunesDB it couldn't read
-   whole, whose digests would lack the tracks not read
-   (write_tags_pending()) */
+/* None is told unlisted after an import of an iTunesDB it couldn't read whole,
+   whose digests would lack the tracks not read (write_tags_pending()). */
 static void not_listed_unread(void)
 {
     volatile int done = 0, total = 0;
@@ -2493,13 +2876,23 @@ static void not_listed_unread(void)
 struct phase {
     const char *name;
     void (*run)(void);
-    bool fresh;     /* a copy of the old iPod, else the one before's */
+    bool fresh;     /* a copy of the old iPod, else the previous phase's */
 };
 
 static const struct phase phases[] = {
     { "empty ArtworkDB", empty_db, true },
     { "no sync", no_sync, true },
     { "no sync: boot", no_sync_boot, false },
+    { "a connection without a sync", connected, true },
+    { "a connection without a sync: boot", connected_boot, false },
+    { "a connection, then the put back", connected_put_back, true },
+    { "a connection, then P1", connected_nothing_came, true },
+    { "a connection, then P2 and the rest", connected_part_then_rest, true },
+    { "a connection, half an ArtworkDB", connected_half_db, true },
+    { "a connection not taken in", connected_later, true },
+    { "a connection not taken in: boot", connected_later_boot, false },
+    { "a connection, no list", connected_no_list, true },
+    { "a connection, half a list", connected_half_list, true },
     { "P1 nothing came", nothing_came, true },
     { "P1 small ArtworkDB", small_db, true },
     { "P2 part then rest", part_then_rest, true },
@@ -2511,7 +2904,7 @@ static const struct phase phases[] = {
     { "a link cleared by the sync", link_cleared, true },
     { "P1, links cleared", p1_cleared, true },
     { "P1, links cleared: boot", p1_cleared_boot, false },
-    { "P1, links given to other songs", p1_relinked, true },
+    { "links given to other songs", relinked, true },
     { "Rebuild again after P1, links cleared", rebuild_after_cleared, true },
     { "a wait not listed, links cleared, put back", unlisted_cleared, true },
     { "links cleared, nothing set aside", cleared_in_place, true },
@@ -2652,10 +3045,15 @@ static const struct phase phases[] = {
     { "rounds past covers.dat's albums no longer in the database",
       rounds_gap, true },
     { "a first making's songs, sorted once", songs_sorted_once, true },
+    { "an album's songs with one picture", songs_shared, true },
+    { "the song an album's songs shared gone, the songs' file lost",
+      lead_gone_songs_lost, true },
+    { "the same, its picture replaced in a making left before the albums",
+      lead_gone_after_cut, true },
 };
 
-/* a phase in a process of its own: its checks' count and failures to the
-   parent through fd */
+/* Runs a phase in a process of its own; its checks' count and failures go to
+   the parent through fd. */
 static void run_phase(const struct phase *p, int n, int fd)
 {
     char log[MAX_PATH * 2];
@@ -2667,7 +3065,7 @@ static void run_phase(const struct phase *p, int n, int fd)
     check_case = p->name;
     simfs_root(ipod);
     core_allocator_init();
-    /* the old iPod's last sync imported */
+    /* the old iPod's last sync, imported */
     if (p->fresh)
         sync_imported();
     p->run();
@@ -2676,9 +3074,9 @@ static void run_phase(const struct phase *p, int n, int fd)
     _exit(check_failed ? 1 : 0);
 }
 
-/* The images an ArtworkDB lists, by its headers (artworkdb_listed()), and
-   those read_images() reads with their frames' files: in an iPod's folder
-   made for it, the file linked into its Artwork, with no frames there */
+/* --listed: the images an ArtworkDB lists by its headers (artworkdb_listed()),
+   and those read_images() reads with their frames' files, in an iPod folder
+   made for it with the file linked into its Artwork and no frames there. */
 static int listed(int argc, char **argv)
 {
     core_allocator_init();
@@ -2719,7 +3117,7 @@ struct seen_cover {
     bool aside;
 };
 
-/* the index's entries, in its order (by path hash); -1 without one */
+/* Reads the index's entries in its order (by path hash); -1 without one. */
 static int seen_covers(struct seen_cover **out)
 {
     struct art_header h;
@@ -2745,9 +3143,9 @@ static int seen_covers(struct seen_cover **out)
     return n;
 }
 
-/* With --compare <iPod folder>: over a computer's real iTunesDB and
-   ArtworkDB (W/scripts/finder_sample_ipod.py), the cover of each song
-   before Rebuild and in state A, which are to be the same frame */
+/* --compare <iPod folder>: over a computer's real iTunesDB and ArtworkDB,
+   checks that each song's cover before Rebuild and in state A is the same
+   frame. */
 static int compare(const char *root)
 {
     core_allocator_init();
@@ -2818,7 +3216,7 @@ static void watch_say(const char *what)
 
 /* --compare-sync: Rebuild, then a sync that writes every cover again as it
    was (the frames' files linked, ArtworkDB and iTunesDB written anew), with
-   the memory each import takes; short: no room for both sets then */
+   the memory each import takes; short_room leaves no room for both sets. */
 static int compare_sync(const char *root, bool short_room)
 {
     core_allocator_init();
@@ -2846,7 +3244,7 @@ static int compare_sync(const char *root, bool short_room)
     }
     if (d)
         closedir(d);
-    /* a time of the sync's own */
+    /* so that the sync's files have a time of their own */
     sleep(1);
     char cmd[MAX_PATH * 8];
     snprintf(cmd, sizeof(cmd), "cp '%s/ArtworkDB' '%s/ArtworkDB' && touch '%s'",

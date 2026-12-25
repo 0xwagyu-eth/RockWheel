@@ -21,9 +21,8 @@
 #include <stdbool.h>
 #include "lcd.h"
 
-/* Neo's large signs, named glass for the look they were first drawn in:
-   flat now (themes/tools/neo_icons.py), each a 4-bit mask drawn in one
-   paint, the storage ring's (ui_theme_sign_paint()): its parts in the
+/* Neo's large signs (themes/tools/neo_icons.py), each a 4-bit mask drawn in
+   one paint, the storage ring's (ui_theme_sign_paint()): its parts in the
    paint whole, its parts behind at the ring's track's share of it over the
    ground. The paint is taken as a sign is drawn, so the signs take the
    user's tint and, where the theme takes a cover's, the cover's. Drawn on

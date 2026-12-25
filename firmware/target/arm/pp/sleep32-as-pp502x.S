@@ -17,26 +17,13 @@
  ****************************************************************************/
 
 /* The PP502x's sleep at 32 kHz, after Apple's own: the iPod Video 5.5G's
- * firmware 1.3, its IRAM routine at 0x4000045c, on the PP5022, and the iPod
- * photo's firmware 1.2.1, its IRAM routine at 0x400004c8, on the PP5020.
- * The two are the same, register for register, but for the wait after
- * self-refresh ends (SR_EXIT_WAIT). The data cache written back, the COP
- * parked, SDRAM in self-refresh, the device clocks gated to Apple's set,
+ * firmware 1.3 (IRAM routine at 0x4000045c, PP5022) and the iPod photo's
+ * 1.2.1 (0x400004c8, PP5020), the same register for register but for the
+ * wait after self-refresh (SR_EXIT_WAIT). The data cache written back, the
+ * COP parked, SDRAM in self-refresh, the device clocks gated to Apple's set,
  * the CPU on the 32 kHz clock with the 24 MHz oscillator off (Apple's
- * PLL_CONTROL) until an interrupt, then all of it back in the reverse
- * order. From 24 MHz with the PLL off only (the sleep's clock).
- *
- * Between the self-refresh's request and its end nothing here touches SDRAM:
- * the code and its literals are in IRAM, the stack isn't used, and
- * interrupts stay off throughout (their stack and vectors are in SDRAM). The
- * struct is in IRAM, and is written only while the clocks run. Every
- * wait on the SDRAM controller is bounded: an acknowledge that never comes
- * on the way in gives up (2); one that never clears on the way out leaves
- * SDRAM unusable, and the iPod restarts, as system_reboot() does.
- *
- * int sleep32_iram(struct sleep32_io *io): 0 slept and woke, 1 not at 24 MHz
- * without the PLL, 2 self-refresh not acknowledged. sleep32-ipod.c has the
- * struct; the offsets below are checked there. */
+ * PLL_CONTROL) until an interrupt, then all of it back in the reverse order.
+ * From 24 MHz with the PLL off only. Returns: sleep32-ipod.c's. */
 
 #include "config.h"
 
@@ -55,6 +42,13 @@
 #define SR_EXIT_WAIT    0x4100000a
 #endif
 
+/* Between the self-refresh's request and its end nothing here touches SDRAM:
+ * the code and its literals are in IRAM, the stack isn't used, and
+ * interrupts stay off (their stack and vectors are in SDRAM). The struct is
+ * in IRAM, written only while the clocks run; sleep32-ipod.c checks its
+ * offsets. Every wait on the SDRAM controller is bounded: an acknowledge that
+ * never comes on the way in gives up (2); one that never clears on the way
+ * out leaves SDRAM unusable, and the iPod restarts, as system_reboot() does. */
     .section .icode, "ax", %progbits
     .align  2
     .global sleep32_iram

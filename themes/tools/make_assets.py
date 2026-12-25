@@ -98,9 +98,8 @@ def make_stars(folder, plain, cy):
     """Rating view, drawn over plain: the backdrop without the trough. The
     whole stars' frames, and a half star's box drawn over them where the
     rating has a half: the left half of a star, nothing at its right, the
-    dots of the unset ones after it (the owner's pick, 2026-11-29). Each
-    half's frame is drawn whole as well and checked to be the whole one
-    with the box over it"""
+    dots of the unset ones after it. Each half's frame is drawn whole as well
+    and checked to be the whole one with the box over it"""
     h, w = len(plain), len(plain[0])
     star_col, dot_col = (74, 74, 74), (140, 140, 140)
     pitch, r_out = PITCH, 8.5
@@ -169,10 +168,7 @@ def make_mask(folder, w, h):
 
 
 def iclassic():
-    # trough at x 58..261, y 206..229: white, as the backdrop beside it. Its
-    # left part had the grey of the album art's reflection the backdrop had
-    # when Stars.bmp was first drawn (97b6aba738), gone from it since
-    # b3f388bea1
+    # trough at x 58..261, y 206..229: white, as the backdrop beside it
     plain = [[(255, 255, 255)] * 204 for _ in range(24)]
     make_stars(ICLASSIC, plain, 11.5)
     # the blue part of the 23px bar is its top 14 rows

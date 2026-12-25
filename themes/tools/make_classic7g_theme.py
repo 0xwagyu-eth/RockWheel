@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Classic (7G), a stock iPod classic's look with firmware 2.0.5 on the iPod
-Video, in Classic's Inter: its skins and pictures, all of them made here,
+"""Classic, a stock iPod classic's look with firmware 2.0.5 on the iPod Video,
+in Inter (make_fonts.sh): its skins and pictures, all of them made here,
 never edited by hand.
 
     python3 themes/tools/make_classic7g_theme.py [--natural-earth <folder>]
@@ -20,38 +20,37 @@ the first two, which classic5g_power.c, brightness_strip.c and volume_limit.c
 draw (classic7g_settings.py).
 
 The places and colours are measured on a stock iPod classic's screens with
-2.0.5 (the radio pane's partly on the owner's photos of its screen); the drawings are ours (classic7g_art.py and the pane's icons,
-classic7g_note.py, classic7g_photos.py, classic7g_radio.py,
-classic7g_shuffle.py, classic7g_extras.py and Now Playing's signs,
-classic7g_np.py). The Settings pane's logo is the one of Classic's About
-Backdrop, moved onto this pane's ground, and so is About's (About Logo.bmp),
-at stock's size on About's ground: on a branch whose Classic has the
-neutral picture, run it again there. The Extras pane's map is drawn from
-Natural Earth's 1:110m land and lakes (public domain,
-naturalearthdata.com): give the folder with ne_110m_land.geojson and
-ne_110m_lakes.geojson by --natural-earth; without it the Extras picture
-already made is kept.
+2.0.5 (the radio pane's partly on photos of its screen); the drawings are ours
+(classic7g_art.py and the pane's icons, classic7g_note.py, classic7g_photos.py,
+classic7g_radio.py, classic7g_shuffle.py, classic7g_extras.py and Now
+Playing's signs, classic7g_np.py). The Settings pane's logo is the one of
+themes/iClassic-Square's About Backdrop.bmp, moved onto this pane's ground,
+and so is About's (About Logo.bmp), at stock's size on About's ground: on a
+branch whose themes/iClassic-Square has the neutral picture, run it again
+there. The Extras pane's map is drawn from Natural Earth's 1:110m land and
+lakes (public domain, naturalearthdata.com): give the folder with
+ne_110m_land.geojson and ne_110m_lakes.geojson by --natural-earth; without
+it the Extras picture already made is kept.
 
-Now Playing is Classic's (iClassic-Square.wps), with this theme's title bar
-and bar and an explicit song's E badge after its name: its texts and views,
-with stock's inks, stars, scrubber's knob and shuffle and repeat signs and
-their places (classic7g_np.py), and the Pitch view's tortoise and hare
-(pitch_glyphs.py) in those signs' ink and thin lines. Its idle clock, as
-stock's, is the firmware's to draw: the skin gives its line, font and colours,
-and its signs (classic7g_clock.py).
+Now Playing is themes/iClassic-Square's (iClassic-Square.wps), with this
+theme's title bar and bar and an explicit song's E badge after its name: its
+texts and views, with stock's inks, stars, scrubber's knob and shuffle and
+repeat signs and their places (classic7g_np.py), and the Pitch view's
+tortoise and hare (pitch_glyphs.py) in those signs' ink and thin lines. Its
+idle clock, as stock's, is the firmware's to draw: the skin gives its line,
+font and colours, and its signs (classic7g_clock.py).
 
 The dark look, Dark Theme's, is made from the light one here too, by
-Classic Dark's rule (make_dark_theme.py): wps/Classic-7G-Dark.sbs, .wps and
+make_dark_theme.py's rule: wps/Classic-7G-Dark.sbs, .wps and
 .fms, backdrops/Classic7G_bd_dark.bmp and the pictures in
 wps/Classic-7G-Dark, the main menu's pane's among them as they are.
 
 Then the iPod photo's 220x176, in themes/Classic-7G/220x176/.rockbox, both
 looks (use_photo(), photo_skins()): the list's skin, Now Playing and the
-radio from Classic's there (themes/iClassic-Square/220x176) with this
-theme's title bar of 16 rows, the Video's signs at their size; the pane's
-pictures the Video's just made, at 11/15 as Classic's there
-(make_pane_art_220x176.py); and the hints' ground's table for that screen
-in classic7g_hint_art.h.
+radio from themes/iClassic-Square/220x176's, with this theme's title bar of
+16 rows, the Video's signs at their size; the pane's pictures the Video's
+just made, at 11/15 (make_pane_art_220x176.py SCALE); and the hints'
+ground's table for that screen in classic7g_hint_art.h.
 
 Needs Pillow and numpy.
 """
@@ -105,7 +104,7 @@ PHOTO = False               # the iPod photo's 220x176 (use_photo())
 # the bar's marks' rows, as stock's: the play glyph's (its box from 2 px over it), the battery's, Hold's lock's and
 # the radio's sign's; and the title's capitals' foot
 PLAY_Y, MARK_Y, TITLE_FOOT = 3, 3, 13
-SHADOW = PS.profile(100)    # the list's shadow over it, Classic's (make_pane_shadow.py)
+SHADOW = PS.profile(100)    # the list's shadow over it, stock's at 100 % (make_pane_shadow.py profile())
 VIDEO_NP_BAR_Y = A.NP_BAR_Y
 
 LIST_FONT = '24-Inter-Bold'     # font 1: the lists', the pane's large lines
@@ -162,7 +161,6 @@ def text_vp(name, x, cap_top, w, font, number, colour='000000'):
                                                number, colour)
 
 
-# --- pictures ----------------------------------------------------------------------
 def to_u8(a):
     return np.clip(np.round(a), 0, 255).astype(np.uint8)
 
@@ -180,7 +178,7 @@ def write16(name, a, x0=0, y0=0, folder=None):
 def title_bar(w):
     """the title bar, (BAR, w, 3) floats: stock's (classic7g_art.py title_bar()); in a bar of fewer rows (the
     photo's, use_photo()) as many of its gradient's rows taken evenly from its first to its last, then its line,
-    as Classic's and Classic (5G)'s photo bars take their Video's"""
+    as Classic (5G)'s photo bar and themes/iClassic-Square/220x176's take their Video's"""
     full = A.title_bar(w)
     if BAR == A.BAR:
         return full
@@ -196,7 +194,7 @@ def ground():
 
 
 # Now Playing's cover: its space of 136 at (9, 33), where the firmware turns it as stock's (ui_theme.c
-# classic7g_angle); Classic's, whose note on its tile is the placeholder, at (12, 41)
+# classic7g_angle); themes/iClassic-Square's, whose note on its tile is the placeholder, at (12, 41)
 NP_COVER = (9, 33, 136)
 CLASSIC_COVER = (12, 41)
 NP_SPILL = 12               # how far past the space a turned cover goes (skin_display.c ART_SPILL)
@@ -243,16 +241,16 @@ def wide_backdrops():
     wide = np.full((H, W, 3), 255.0)
     wide[:BAR] = title_bar(W)
     write16('Wide Backdrop.bmp', wide)
-    # Now Playing's: Classic's note on its tile where a cover goes, which the firmware draws as the cover when
-    # there is none, turned and with its reflection (skin_display.c draw_backdrop_placeholder()). Under it the
-    # ground alone: the firmware draws the cover's reflection into this picture there, under the times and the
-    # views' bars, which draw their own track (Bar Track.bmp)
+    # Now Playing's: the note on its tile of themes/iClassic-Square's iClassic_bg.bmp where a cover goes, which
+    # the firmware draws as the cover when there is none, turned and with its reflection (skin_display.c
+    # draw_backdrop_placeholder()). Under it the ground alone: the firmware draws the cover's reflection into
+    # this picture there, under the times and the views' bars, which draw their own track (Bar Track.bmp)
     place_tile(wide, os.path.join(CLASSIC, 'iClassic-Square'))
     write16('Now Playing.bmp', wide)
 
 
 def place_tile(img, folder):
-    """Classic's note on its tile, from the iClassic_bg.bmp in folder, into img where a cover goes"""
+    """the note on its tile, from the iClassic_bg.bmp in folder, into img where a cover goes"""
     classic = np.asarray(Image.open(os.path.join(folder, 'iClassic_bg.bmp')).convert('RGB')).astype(float)
     nx, ny, n = NP_COVER
     cx, cy = CLASSIC_COVER
@@ -359,9 +357,9 @@ def boxed(paint, box, base=None):
 
 
 def backdrop_logo():
-    """the logo of Classic's About Backdrop, its pane's columns: each pixel's difference from the old ground
-    there, the old ground taken per row from beside the logo; and the box of all that differs, the logo with
-    its soft shadow some 10 px round its ink, y0, y1, x0, x1, 2 px wider round"""
+    """the logo of themes/iClassic-Square's About Backdrop.bmp, its pane's columns: each pixel's difference from
+    the old ground there, the old ground taken per row from beside the logo; and the box of all that differs, the
+    logo with its soft shadow some 10 px round its ink, y0, y1, x0, x1, 2 px wider round"""
     a = np.asarray(Image.open(os.path.join(CLASSIC, 'iClassic-Square', 'About Backdrop.bmp'))
                    .convert('RGB')).astype(float)
     pane = a[:, PANE:]
@@ -381,7 +379,7 @@ def backdrop_logo():
 
 
 def logo_box():
-    """the logo of Classic's About Backdrop moved onto this pane at its middle (239, 103)"""
+    """the logo of themes/iClassic-Square's About Backdrop.bmp moved onto this pane at its middle (239, 103)"""
     diff, (y0, y1, x0, x1) = backdrop_logo()
     dx, dy = 239 - PANE - (x0 + x1) // 2, 103 - (y0 + y1) // 2
     g = ground()
@@ -502,7 +500,7 @@ def pane_pictures(natural_earth):
         part, x0, y0 = boxed(mod.paint, mod.BOX)
         write16(name, part, x0, y0)
     part, x0, y0 = boxed(lambda g: SHUFFLE.paint(g, SHUFFLE.params()), SHUFFLE.BOX)
-    write16('Shuffle Pane.bmp', part, x0, y0)   # Shuffle Icon.bmp is Now Playing's, Classic's
+    write16('Shuffle Pane.bmp', part, x0, y0)   # Shuffle Icon.bmp is Now Playing's
     part, x0, y0 = logo_box()
     write16('Settings Logo.bmp', part, x0, y0)
     write16('About Logo.bmp', *about_logo())
@@ -521,8 +519,9 @@ def write565(name, a, folder=None):
 
 
 def pitch_pictures():
-    """the Pitch view's tortoise and hare (pitch_glyphs.py) at Classic's heights, as lines a pixel wide, and
-    Normal's mark at Classic's share, in the shuffle and repeat signs' ink: name -> (h, w, 4) uint8"""
+    """the Pitch view's tortoise and hare (pitch_glyphs.py) at the heights of themes/iClassic-Square's
+    (make_pitch_glyphs.py), as lines a pixel wide, and Normal's mark at its share, in the shuffle and repeat
+    signs' ink: name -> (h, w, 4) uint8"""
     out = {}
     for name, (w, h, rows), share in (('Pitch Slower.bmp', PG.render(PG.TORTOISE, 12, True), 255),
                                       ('Pitch Faster.bmp', PG.render(PG.HARE, 16, True), 255),
@@ -563,7 +562,6 @@ def bmp_size(name):
     return w, abs(h)
 
 
-# --- the title bar -------------------------------------------------------------------
 def battery_choice():
     """charged once the charge is done; else its level of twenty, on the charger charging at it, the last
     full with the bolt (BATTERY_FRAMES' order); unknown, as at 0"""
@@ -585,8 +583,8 @@ def bar_layout(x1):
     """the places of the bar's glyphs for a bar ending before x1: the battery, the level's room, the play
     glyph's box (without and with the level), the moon (the same), Hold's lock left of the play glyph or of the
     moon (the same), and where the title ends in each case. On the photo's half bar the level takes the play
-    glyph's place, as on Classic's there: the bar has no room for both beside the main menu's title
-    (glyph_p)"""
+    glyph's place, as on themes/iClassic-Square/220x176's: the bar has no room for both beside the main
+    menu's title (glyph_p)"""
     bx = x1 - 31
     level_x = bx - 3 - LEVEL_W
     glyph_p = not (PHOTO and x1 < W)
@@ -658,8 +656,8 @@ def bar_lines(x1, s, title, fonts=(2, 3)):
     return out
 
 
-# a picture's label is a letter or 3 characters or more: %xd(ab) is b's frame of a. The play glyph in
-# Classic's Colour (%xA), as Classic's
+# a picture's label is a letter or 3 characters or more: %xd(ab) is b's frame of a. The play glyph is in the
+# colour of Settings > Appearance > Theme > Colour (%xA), as in themes/iClassic-Square's skins
 BAR_PICTURES = ['%%xl(B,Status Battery.bmp,0,0,%d)' % len(BATTERY_FRAMES), '%xK(B)',
                 '%xl(P,Status Playing.bmp,0,0,2)', '%xA(P)',
                 '%xl(h,Status Hold.bmp,0,0)',
@@ -667,7 +665,6 @@ BAR_PICTURES = ['%%xl(B,Status Battery.bmp,0,0,%d)' % len(BATTERY_FRAMES), '%xK(
                 '%xl(rtb,Status Radio.bmp,0,0)']
 
 
-# --- the lists' skin and the main menu's pane --------------------------------------------
 def pane_lines():
     out = []
     # Settings: the iPod's name, the logo, the disk's bar and its free space
@@ -786,8 +783,7 @@ def sbs():
     return '\n'.join(lines) + '\n'
 
 
-# --- the Radio pane's caption and the Radio screen ---------------------------------------
-# The pane's frequency in the lists' font, the nearest of Classic's to stock's Bold 23 (its digits 11 rows to
+# The pane's frequency in the lists' font, the nearest of make_fonts.sh's to stock's Bold 23 (its digits 11 rows to
 # stock's 17), its capitals in the middle of the sign's 16 rows
 RADIO_CAPTION_CAP = 206
 
@@ -901,7 +897,6 @@ def fms():
     return '\n'.join(lines) + '\n'
 
 
-# --- Now Playing: Classic's, with this theme's bar and title bar --------------------------
 def font_number(skin, font):
     """the number the skin loads font as"""
     m = re.search(r'^%%Fl\((\d+),%s\.fnt' % re.escape(font.name), skin, re.M)
@@ -1022,7 +1017,7 @@ def wps():
             line_ = line_.replace('%?rr<' + a + '|' + b + '>', b)
     assert '%?rr<' not in line_
     s = replace_once(s, line, line_)
-    # the small stars: the set ones only, 3 px lower than Classic's (classic7g_np.py)
+    # the small stars: the set ones only, 3 px lower than themes/iClassic-Square's (classic7g_np.py)
     s = replace_once(s, '# the details; five stars of the Ratings picture, the set ones over the outlines;\n'
                         '# right to left (%Sr) their mirror, make_rtl_stars.py\'s, at the column\'s other\n'
                         '# end and set from the right, in the same viewport, as wide as the column\n',
@@ -1083,10 +1078,10 @@ def wps():
     return '\n'.join(head) + '\n' + s
 
 
-# Classic's Now Playing pictures this one draws as Classic does
+# themes/iClassic-Square's Now Playing pictures this theme draws as they are
 CLASSIC_PICTURES = ['Scrub Hints.bmp', 'Volume Lock.bmp', 'Volume Right.bmp']
-# and those that lie over the cover's reflection, which Classic draws on its ground: their ink with alpha, so
-# that the reflection shows round them (unblended from the ground under each row, its first pixel)
+# and those that lie over the cover's reflection, which themes/iClassic-Square has on its ground: their ink with
+# alpha, so that the reflection shows round them (unblended from the ground under each row, its first pixel)
 CLASSIC_OVER_REFLECTION = ['Volume Left.bmp']
 
 
@@ -1112,7 +1107,6 @@ def classic_pictures():
         C5.write_bmp32(os.path.join(ART, name), [unblended(rgb)])
 
 
-# --- the firmware's glyphs ---------------------------------------------------------
 def clock_h():
     """the Extras clock's hands for skin_engine/pane_clock.c: in sixteenths of a pixel, from the paneclock
     viewport's corner"""
@@ -1295,14 +1289,13 @@ def bar_h():
     write_if_changed(BAR_H, '\n'.join(lines) + '\n')
 
 
-# --- the hints' band under Settings' lists, as stock's Settings pane -----------------------------
 HINT_FIRST_ROW = BAR      # the first row a band may start on, under the title bar
 
 
 def hint_h():
     """the hints' band's ground for list.c (UI_METRIC_HINT_PANE): on each screen row from HINT_FIRST_ROW the
     Settings pane's slate, its columns past the list's shadow averaged, and the list's shadow over the band's top
-    rows, Classic's at 100 % (make_pane_shadow.py); the same in both looks. On the iPod photo the slate of its
+    rows, stock's at 100 % (make_pane_shadow.py profile()); the same in both looks. On the iPod photo the slate of its
     pane, the Video's at 11/15 (photo_pane()), from under its title bar of 16 rows"""
     g = np.clip(np.round(A.pane_ground()[HINT_FIRST_ROW:, 30:].mean(1)), 0, 255).astype(int)
     video = np.full((240, 320, 3), 255.0)
@@ -1327,15 +1320,14 @@ def hint_h():
     write_if_changed(HINT_H, '\n'.join(lines) + '\n')
 
 
-# --- the dark look, by Classic Dark's rule (make_dark_theme.py) ---------------------------------
-# The dark look's pictures that are the light one's: the main menu's pane, dark in both as Classic Dark's, the
-# radio's on its own dark title bar and band, About's logo on its ground, which is stock's in both, and the
-# scrubber's knob, which reads on both
+# The dark look, by make_dark_theme.py's rule. Its pictures that are the light one's: the main menu's pane, dark
+# in both, as make_dark_theme.py keeps a pane (list_backdrop()), the radio's on its own dark title bar and band,
+# About's logo on its ground, which is stock's in both, and the scrubber's knob, which reads on both
 DARK_SAME = ['Note Icon.bmp', 'Photos Icon.bmp', 'Radio Icon.bmp', 'Radio Sign.bmp', 'Shuffle Pane.bmp',
              'Settings Logo.bmp', 'About Logo.bmp', 'Disk Track.bmp', 'Disk Fill.bmp', 'Extras.bmp',
              'Cover Shadow Top.bmp', 'Cover Shadow Left.bmp', 'Cover Shadow Right.bmp', 'Cover Shadow Foot.bmp',
              'Radio Battery.bmp', 'Radio Status.bmp', 'Scrub Knob.bmp'] + list(RADIO_VOLUME)
-# the radio's ground dimmed as Classic Dark dims its radio's (B4BB8E to 4C5238)
+# the radio's ground dimmed as make_dark_theme.py dims a radio's (RADIO: B4BB8E to 4C5238)
 RADIO_DIM = 0.42
 
 
@@ -1363,9 +1355,9 @@ def dark_rgba(a, fn=MD.header_pixel):
 
 
 def dark_title_bar(w):
-    """the title bar as Classic Dark's: its gradient the way it runs in a dark grey (header_tone), its line near
-    black. Not by header_pixel(), whose rule for the glyphs would light the rows under luma 191, which this
-    gradient, darker at its foot than Classic's, reaches"""
+    """the title bar by make_dark_theme.py's rule: its gradient the way it runs in a dark grey (header_tone), its
+    line near black. Not by header_pixel(), whose rule for the glyphs would light the rows under luma 191, which
+    this gradient, darker at its foot than themes/iClassic-Square's, reaches"""
     out = title_bar(w)
     out[:BAR - 1] = per_pixel(out[:BAR - 1], MD.header_tone)
     out[BAR - 1] = [max(0, c - 100) // 8 for c in A.BAR_LINE]
@@ -1388,11 +1380,11 @@ def dark_wide_backdrops():
     write16('Wide Backdrop.bmp', wide, folder=DARK_ART)
     # Now Playing's from its own copy, its ground the one RGB565 colour the firmware packs MD.BG to, as floats
     # write16's dither keeps (as place_tile()'s): the cover's reflection (skin_display.c strip_ready()) goes
-    # only where the backdrop equals the ground it samples beside the cover, so a dithered ground showed through
-    # it as a grid of dots
+    # only where the backdrop equals the ground it samples beside the cover, so a dithered ground would show
+    # through it as a grid of dots
     np_ground = wide.copy()
     np_ground[BAR:] = np.array([MD.BG[0] >> 3, MD.BG[1] >> 2, MD.BG[2] >> 3]) * (255.0 / np.array([31, 63, 31]))
-    # Classic Dark's note on its darkened tile
+    # the note on its darkened tile of themes/iClassic-Square's dark look (iClassic-Square-Dark)
     place_tile(np_ground, os.path.join(CLASSIC, 'iClassic-Square-Dark'))
     write16('Now Playing.bmp', np_ground, folder=DARK_ART)
 
@@ -1423,8 +1415,8 @@ def dark_np_bar(filled):
 
 
 def dark_classic_pictures():
-    """Classic Dark's own of the pictures Classic's light ones are copied for; of those over the cover's
-    reflection, the ink by glyph_pixel()'s rule: INK, as opaque as the light one's pixel is dark"""
+    """the dark look's CLASSIC_PICTURES, copied from themes/iClassic-Square's iClassic-Square-Dark; of those over
+    the cover's reflection, the ink by glyph_pixel()'s rule: INK, as opaque as the light one's pixel is dark"""
     import shutil
     for name in CLASSIC_PICTURES:
         shutil.copyfile(os.path.join(CLASSIC, 'iClassic-Square-Dark', name), os.path.join(DARK_ART, name))
@@ -1464,13 +1456,13 @@ def dark_pictures():
 
 
 DARK_TEXT = {k.upper(): v for k, v in MD.TEXT.items()}
-DARK_TEXT[INFO_INK] = DARK_TEXT['666666']       # Now Playing's details: Classic Dark's artist's
+DARK_TEXT[INFO_INK] = DARK_TEXT['666666']       # Now Playing's details: the artist's in make_dark_theme.py's TEXT
 DARK_BACK = {k.upper(): v for k, v in MD.BACK.items()}
 
 
 def dark_skin(text, colours):
     """a light skin's text for the dark look, whose pictures are in its own folder (by the skin's name); with
-    colours, its inks and grounds by Classic Dark's tables. The radio's keep theirs: its title bar is dark in
+    colours, its inks and grounds by make_dark_theme.py's tables. The radio's keep theirs: its title bar is dark in
     both, and the firmware reads its viewports' colours (radio_skin.c)"""
     head = HEADER + '# The dark look\'s (Dark Theme), made from the light one\'s by Classic Dark\'s rule.\n'
     assert text.startswith(HEADER)
@@ -1493,17 +1485,16 @@ def check_pictures(text, folder):
             assert os.path.exists(os.path.join(folder, name)), name
 
 
-# --- the iPod photo's 220x176 (use_photo()) ------------------------------------------------------
-# Its screen as Classic's and Classic (5G)'s there: the title bar of 16 rows, 15 of the Video's gradient rows and
-# its line (title_bar()), the Video's marks in it as they are, not scaled, their bodies in the middle of the 15
-# rows, at the Video's distances from the bar's end; the title in Bold 14, Battery Percentage in SemiBold 12. The
-# main menu's list 110 px wide, the pane from x 110 the Video's at 11/15 as Classic's there
-# (make_pane_art_220x176.py): its pictures each the Video's pane with it at that scale, each pixel the average of
-# the Video's it covers, the clock's pivot where pane_clock.c turns its hands; its words in the photo's fonts
-# where the Video's stand at that scale. Now Playing Classic's of that screen (220x176/.../iClassic-Square.wps)
-# with this theme's title bar, bar, signs, stars and turned cover, as the Video's is Classic's there; the radio
-# Classic's of that screen under this theme's title bar: stock's radio screen needs the Video's rows
-# (radio_skin.c), and the photo's firmware draws Classic's dial
+# The iPod photo's 220x176 (use_photo()), as Classic (5G)'s and themes/iClassic-Square/220x176's: the title bar
+# of 16 rows, 15 of the Video's gradient rows and its line (title_bar()), the Video's marks in it as they are,
+# not scaled, their bodies in the middle of the 15 rows, at the Video's distances from the bar's end; the title
+# in Bold 14, Battery Percentage in SemiBold 12. The main menu's list is 110 px wide, the pane from x 110 the
+# Video's at 11/15 (make_pane_art_220x176.py SCALE): its pictures each the Video's pane with it at that scale,
+# each pixel the average of the Video's it covers, the clock's pivot where pane_clock.c turns its hands; its
+# words in the photo's fonts where the Video's stand at that scale. Now Playing is themes/iClassic-Square/220x176's
+# (iClassic-Square.wps) with this theme's title bar, bar, signs, stars and turned cover, as the Video's is; the
+# radio is that folder's under this theme's title bar: stock's radio screen needs the Video's rows
+# (radio_skin.c), and the firmware draws that skin's dial
 P_W, P_H, P_PANE = 220, 176, 110
 P_BED = 6                   # the room round the pane's cover for its shadow, the Video's 7 at that scale and more
 P_TEXT_X, P_TEXT_W = P220.CLASSIC_TEXT_X, P220.CLASSIC_TEXT_W
@@ -1589,7 +1580,7 @@ def video_pane_sources(natural_earth):
 
 
 def use_photo():
-    """the places for the iPod photo's screen (the section's head above)"""
+    """the places for the iPod photo's screen (see the comment above P_W)"""
     global ROOT, WPS, ART, DARK_ART, CLASSIC, W, H, BAR, PANE, PHOTO, PLAY_Y, MARK_Y, TITLE_FOOT
     global LIST_FONT, TITLE_FONT, LEVEL_FONT, TIMES_FONT, LIST, TITLE, LEVEL, TIMES, LEVEL_W
     global NP_COVER, CLASSIC_COVER, NP_REFLECTION
@@ -1606,11 +1597,11 @@ def use_photo():
         '14-Inter-Bold'
     LIST, TITLE, LEVEL, TIMES = Font(LIST_FONT), Font(TITLE_FONT), Font(LEVEL_FONT), Font(TIMES_FONT)
     LEVEL_W = 30
-    # Now Playing's cover 96 px, Classic's there, at the Video's place at about 0.7 of its distances, its
-    # reflection to the screen's foot as the Video's; Classic's tile where its cover is
+    # Now Playing's cover 96 px, themes/iClassic-Square/220x176's, at the Video's place at about 0.7 of its
+    # distances, its reflection to the screen's foot as the Video's; that skin's tile where its cover is
     NP_COVER, CLASSIC_COVER, NP_REFLECTION = (5, 25, 96), (4, 31), (58, 130, 52)
-    # the bar: Classic's there, x 40-179, its body on rows 144-157 under Classic's bar's first row, as the
-    # Video's is under Classic's
+    # the bar: themes/iClassic-Square/220x176's, x 40-179, its body on rows 144-157 under that skin's bar's first
+    # row, as the Video's is under themes/iClassic-Square's
     A.NP_BAR_X0, A.NP_BAR_X1, A.NP_BAR_Y = 40, 180, 144
 
 
@@ -1653,8 +1644,8 @@ def photo_pane_pictures(src):
     places['cover'] = (cx, cy, n)
     places['shadow'] = shadow
     # Extras: the map and the clock's face at that scale, its numerals drawn again at the photo's size, as
-    # Classic's there (make_pane_art_220x176.py classic_extras()); without --natural-earth the picture made
-    # already kept
+    # make_pane_art_220x176.py classic_extras() makes themes/iClassic-Square/220x176's; without --natural-earth
+    # the picture made already kept
     x, y, w, h = P220.clock_vp('classic')
     if 'Extras.bmp' in src:
         screen = photo_screen(src['Extras.bmp'][0])
@@ -1673,7 +1664,7 @@ def photo_pane_pictures(src):
 
 def photo_text_vp(name, video_cap, font, number):
     """a line of the pane in the photo's font whose capitals stand where the Video's at video_cap have theirs,
-    at that scale, across the pane's middle as Classic's there"""
+    at that scale, across the pane's middle (make_pane_art_220x176.py CLASSIC_TEXT_X, CLASSIC_TEXT_W)"""
     cap = int(round(P220.classic_xy(0, video_cap)[1]))
     return text_vp(name, P_TEXT_X, cap, P_TEXT_W, font, number, PANE_TEXT)
 
@@ -1773,8 +1764,8 @@ P_LYRICS_HEAD = ('# the lyrics view\'s header, which the WPS code draws over the
 
 
 def photo_wps():
-    """Classic's Now Playing on the photo, with this theme's title bar, bar, signs, stars and turned cover, by
-    wps()'s rules; no idle clock: its font is the Video's"""
+    """Now Playing on the photo from themes/iClassic-Square/220x176's, with this theme's title bar, bar, signs,
+    stars and turned cover, by wps()'s rules; no idle clock: its font is the Video's"""
     s = open(os.path.join(CLASSIC, 'iClassic-Square.wps')).read()
     s = s[s.index('#\n# WPS File\n') + len('#\n# WPS File\n'):]
     head = [HEADER.rstrip(),
@@ -1864,7 +1855,7 @@ def photo_wps():
                      '# the details; the set stars of the Ratings picture, as stock\'s; right to left\n'
                      '# (%Sr) their mirror at the column\'s other end, set from the right, in the same\n'
                      '# viewport, as wide as the column\n')
-    # the small stars a column left of and 3 px lower than Classic's, as the Video's
+    # the small stars a column left of and 3 px lower than themes/iClassic-Square/220x176's, as the Video's
     sx = 106 + NP.SMALL_X0 - 160
     sw = 216 - sx
     s = replace_once(s, '%xl(q,Ratings RTL.bmp,46,0,11)', '%%xl(q,Ratings RTL.bmp,%d,0,11)' % (sw - NP.SMALL_W))
@@ -1903,9 +1894,10 @@ def photo_wps():
                         '%xl(F,Art Mask.bmp,0,0)\n%xl(G,Art Mask.bmp,180,0)\n%Vl(bigart,0,19,220,157,-)\n'
                         '# 140x140, the size Finder makes the iPod photo\'s covers in, so nothing is scaled\n'
                         '%Cl(40,9,140,140,c,c)\n%Cd%xd(F)%xd(G)\n', '')
-    # the lyrics, which clear their viewport, from the cover's first column to Classic's last, x 213, as the
-    # Video's from left of its cover: from Classic's x 6, a line of that column stayed beside them, the edge of
-    # the backdrop's note for no cover and, under it, of the cover's reflection as the view before left it
+    # the lyrics, which clear their viewport, from the cover's first column to themes/iClassic-Square/220x176's
+    # last, x 213, as the Video's from left of its cover: from that skin's x 6, a line of that column would stay
+    # beside them, the edge of the backdrop's note for no cover and, under it, of the cover's reflection as the
+    # view before left it
     lx = nx
     s = replace_once(s, '%Vl(lyrics,6,22,208,152,5)%Vf(000000)\n',
                      '%%Vl(lyrics,%d,%d,%d,%d,5)%%Vf(000000)\n' % (lx, BAR + 4, 214 - lx, H - BAR - 4)
@@ -1918,10 +1910,10 @@ def photo_wps():
 
 
 def photo_fms(dark):
-    """Classic's radio on the photo, its faux LCD and its strip, under this theme's title bar; in the dark look
-    Classic Dark's colours by its rule. The photo has no tuner (firmware/export/config/ipodcolor.h), so no
-    firmware shows it there today: it is made, as Classic's and Classic (5G)'s photo sets have theirs, so that
-    the set is whole"""
+    """themes/iClassic-Square/220x176's radio, its faux LCD and its strip, under this theme's title bar; in the dark
+    look make_dark_theme.py's colours by its rule. The photo has no tuner (firmware/export/config/ipodcolor.h), so
+    no firmware shows it there: it is made, as Classic (5G)'s photo set and themes/iClassic-Square/220x176 have
+    theirs, so that the set is whole"""
     s = open(os.path.join(CLASSIC, 'iClassic-Square.fms')).read()
     s = s[s.index('%wd\n'):]
     head = [HEADER.rstrip(),
@@ -1950,7 +1942,7 @@ PHOTO_RADIO = ['Radio Volume Track.bmp', 'Radio Volume Low.bmp', 'Radio Volume H
 
 
 def photo_radio_pictures(dark):
-    """Classic's radio pictures on the photo in the look, its backdrop with this theme's title bar"""
+    """themes/iClassic-Square/220x176's radio pictures in the look, its backdrop with this theme's title bar"""
     import shutil
     src = os.path.join(CLASSIC, 'iClassic-Square-Dark' if dark else 'iClassic-Square')
     folder = DARK_ART if dark else ART

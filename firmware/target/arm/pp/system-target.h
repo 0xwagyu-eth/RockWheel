@@ -58,6 +58,9 @@ void usb_pin_init(void);
 bool usb_plugged(void);
 void firewire_insert_int(void);
 void usb_insert_int(void);
+#ifdef HAVE_LCD_PANEL_INFO
+void lcd_refresh_int(void); /* lcd-color_nano.c */
+#endif
 
 static inline void udelay(unsigned usecs)
 {

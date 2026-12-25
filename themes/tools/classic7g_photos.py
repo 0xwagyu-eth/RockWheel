@@ -1,4 +1,4 @@
-# Part of Classic (7G)'s generator (make_classic7g_theme.py): designed by Sergei Sarkisian;
+# Part of Classic's generator (make_classic7g_theme.py): designed by Sergei Sarkisian;
 # GPL v2 or later, as the rest of themes/tools. Not edited by hand: its pictures are made by it.
 # The Photos pane icon (no photos yet) in stock 2.0.5's style: a white sheet tilted back to the left, and over it
 # a framed photo tilted the other way with a palm on an island. Corners, edges and ink strengths are measured key
@@ -16,11 +16,10 @@ BORDER = 5.05
 MARGIN = 1.4                                # the bare pane between the frame and the island or palm
 GAP = 1.6                                   # the pane between the sheet and the frame
 # The palm and its island: one outline of cubic Beziers, clockwise from the left frond's tip, each edge fitted to
-# stock's measured edge, ends fixed at the tips and notches: the
-# left frond's top, the right frond (top, underside), the small frond hanging right of the trunk (since
-# 2026-12-03 longer, ending in a sliver), the trunk's
-# right side bowing out, the island's top to the right, (down round the photo's foot), the island's top from the
-# left, the trunk's flared foot, its left side, the frond hanging down-left, the left frond's underside.
+# stock's measured edge, ends fixed at the tips and notches: the left frond's top, the right frond (top,
+# underside), the small frond hanging right of the trunk, ending in a sliver, the trunk's right side bowing out,
+# the island's top to the right, (down round the photo's foot), the island's top from the left, the trunk's
+# flared foot, its left side, the frond hanging down-left, the left frond's underside.
 PALM = [
     ('A_top', [(226.4, 105.2), (230.71, 94.28), (240.83, 89.95), (251.9, 91.45)]),
     ('B_top', [(251.9, 91.45), (262.64, 87.52), (273.04, 86.07), (278.7, 99.3)]),
@@ -41,16 +40,16 @@ PALM = [
 # frond, then across the crown). Crease lines: darker strokes where a frond overlaps another, (line, depth taken
 # off, width). The first is the gap that sets the hanging frond apart from the left frond: in stock a band about
 # 2 px across at alpha about 0.43 between 0.70s, running from the crown at (250, 94) out through the notch, where
-# it reaches the bare pane (measured 2026-12-03; the band is wider than the line as the line runs at 45 degrees).
+# it reaches the bare pane (the band is wider than the line as the line runs at 45 degrees).
 FROND_L = ['A_top', [(251.9, 91.45), (250.8, 93.5), (244.6, 100.1)], 'A_bot']
 FROND_R = ['B_top', 'B_bot', [(263.6, 96.8), (261.2, 94.4), (251.0, 93.6), (251.9, 91.45)]]
 CREASES = [([(250.2, 94.0), (243.5, 100.7)], 0.34, 1.3), ([(261.2, 94.4), (263.6, 96.8)], 0.36, 1.0)]
-# The small frond right of the trunk (owner, 2026-12-03: longer, and apart from the trunk by a thin line all
-# along): stock's right edge traced row by row at subpixel (11 points, the Bezier fitted to them, rms 0.13 px)
-# to its tip at (267.7, 109.2), the last 2 px a sliver about 1 px wide; between it and the trunk a dark line,
-# about 1 px, from (261.8, 102.0) to (265.3, 107.0), faint at its top (alpha 0.6 of the frond's) and nearly bare
-# pane at its foot (0.15), where it opens into the pane between the sliver and the trunk. The trunk's right edge
-# is the same curve as before, from y 107.4. (line, depth at its start and end, width)
+# The small frond right of the trunk, apart from the trunk by a thin line all along: stock's right edge traced
+# row by row at subpixel (11 points, the Bezier fitted to them, rms 0.13 px) to its tip at (267.7, 109.2), the
+# last 2 px a sliver about 1 px wide; between it and the trunk a dark line, about 1 px, from (261.8, 102.0) to
+# (265.3, 107.0), faint at its top (alpha 0.6 of the frond's) and nearly bare pane at its foot (0.15), where it
+# opens into the pane between the sliver and the trunk. The trunk's right edge is PALM's trunk_right, from y
+# 107.4. (line, depth at its start and end, width)
 D_GAP = ([(261.8, 102.0), (265.3, 107.0)], (0.15, 0.7), 1.2)
 # ink strengths (alpha of white). The sheet: by y. The frame: a gloss above a line falling to the right, a dimmer
 # body below it. The palm: by y; the island flat; a faint light line just inside the frame.

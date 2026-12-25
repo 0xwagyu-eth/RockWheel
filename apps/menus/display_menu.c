@@ -188,7 +188,6 @@ MAKE_MENU(sel_backlight, ID2P(LANG_BACKLIGHT_SELECTIVE),
           NULL, Icon_Menu_setting, &bl_selective_actions, &sel_backlight_mask);
 
 #ifdef HAVE_LCD_SLEEP_SETTING
-/* Keep Picture */
 MENUITEM_SETTING_SHARED(keep_picture_item,
                 &global_settings.lcd_sleep_after_backlight_off, NULL);
 #endif
@@ -464,7 +463,7 @@ MENUITEM_SETTING(moving_cover_item, &global_settings.moving_cover,
                  moving_cover_callback);
 #endif
 #ifdef UI_MAIN_MENU_PANE
-/* the iPod photo's main menu with its pane, or the screen's width: with
+/* the iPod Photo's main menu with its pane, or the screen's width: with
    Album Art off too, as the pane then shows the note; none in a theme
    without the pane */
 static int menu_pane_callback(int action,
@@ -533,13 +532,12 @@ MAKE_MENU_DYNTEXT(theme_folder, theme_row_name, NULL, Icon_NOICON,
           );
 #endif /* HAVE_LCD_COLOR */
 
-/* Appearance, a folder of Settings: Theme's folder, its row with the
-   theme's name, and what every theme has: Dark Theme, Time in Title and
-   Explicit Badge and Boot Logo first, without a heading, then a section each for the
-   covers, the lists and Now Playing. A section whose rows are all hidden,
-   by the theme or with Album Art off, goes with them (init_menu_lists()).
-   A greyscale screen, the iPod 4G's, has neither Theme nor Dark Theme, nor
-   Explicit Badge, and no Large Lyrics without the themes' fonts */
+/* Appearance: Theme's folder, then what every theme has, the first rows
+   (Boot Logo among them) without a heading and a section each for the covers, the lists and Now
+   Playing. A section whose rows are all hidden, by the theme or with Album
+   Art off, goes with them (init_menu_lists()). A greyscale screen, the iPod
+   4G's, has neither Theme nor Dark Theme nor Explicit Badge, and no Large
+   Lyrics without the themes' fonts. */
 #if defined(HAVE_TAGCACHE) && defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
 MENUITEM_GROUP(appearance_group_covers, ID2P(LANG_APPEARANCE_COVERS));
 #endif
@@ -708,9 +706,7 @@ MAKE_MENU_DYNTEXT(night_menu, night_row_name, NULL, Icon_NOICON,
           &night_limit_item, &night_volume_item);
 
 /* Backlight: the timer, then when the light stays on or goes out apart from
-   it. Always On When Charging: on external power, the screen lit all the
-   time. Dark on Hold: On, Hold puts the light out at once; Off, as on a
-   stock iPod, the light keeps its timer under Hold */
+   it (settings.h describes each setting). */
 #if CONFIG_CHARGING
 MENUITEM_SETTING(backlight_always_on_charging_item,
                  &global_settings.backlight_always_on_charging, NULL);

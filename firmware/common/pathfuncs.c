@@ -651,8 +651,6 @@ bool macos_dot_name(const char *name)
     return false;
 }
 
-/** Changes to the files, for what is kept in memory of them **/
-
 static volatile unsigned int file_changes;
 
 static bool has_nocase(const char *s, const char *word)

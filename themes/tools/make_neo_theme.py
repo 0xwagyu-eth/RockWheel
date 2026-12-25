@@ -5,22 +5,19 @@
 #   themes/tools/make_neo_theme.py
 #
 # Neither skin is edited by hand: change the text or the colours here and run
-# it again. Run make_theme_glyphs.py first: it makes the skins' bitmaps from
-# the mockups' export and writes their sizes to neo_glyph_sizes.txt, by which
-# they are placed here, so a redrawn glyph of another size needs no change.
-# The colours are those of apps/gui/ui_theme.c's entry for Neo, the mockup's
-# as the screen has them. A light and a dark skin name the same fonts and the
-# same sizes of covers, so Dark Theme comes with the music playing.
+# it again. Run make_theme_glyphs.py first: it makes the skins' bitmaps and
+# writes their sizes to neo_glyph_sizes.txt, by which they are placed here, so
+# a redrawn glyph of another size needs no change. The colours are those of
+# apps/gui/ui_theme.c's entry for Neo, as the screen has them. A light and a
+# dark skin name the same fonts and the same sizes of covers, so Dark Theme
+# can change while music plays.
 #
-# The places are the mockup's (work/mockups/ipod-neo.html, its panel) but
-# where the figures below say otherwise: the status line with a hairline
-# under it, its glyphs from the side margin leftwards 6 px apart on one foot
-# line; the lists right under it, the hairline on the row over their top, as
-# Classic's first row starts right under its status line (owner,
-# 2026-11-29); the main menu's pane right of a hairline on column 159, its
-# rows Classic (7G)'s: Music's slideshow, Extras' clock, Shuffle Songs' sign,
-# the song playing as a small cover (make_pane_art.py makes their pictures
-# and has their places).
+# The status line has a hairline under it, its glyphs from the side margin
+# leftwards 6 px apart on one foot line; the lists start right under it, the
+# hairline on the row over their top. The main menu's pane is right of a
+# hairline on column 159, its rows Classic's: Music's slideshow, Extras' clock,
+# Shuffle Songs' sign, the song playing as a small cover (make_pane_art.py
+# makes their pictures and has their places).
 #
 # Each screen has its skins: the iPod Video's 320x240 in Neo/.rockbox, the
 # iPod photo's 220x176 in Neo/220x176/.rockbox, its own layout below (LAYOUTS)
@@ -44,8 +41,8 @@ import radio_layout  # noqa: E402
 import title_clock  # noqa: E402
 
 # the reflection's rows and its strength at the top, of 256: the firmware's
-# default %Cr in the light skin; on the dark paper a cover's dark foot was
-# lost at half, so the dark skin's starts stronger (owner, 2026-11-13)
+# default %Cr in the light skin; on the dark paper a cover's dark foot is lost
+# at half, so the dark skin's starts stronger
 REFLECT_LIGHT, REFLECT_DARK = "22,128", "22,176"
 # the iPod photo's, of its cover's rows as these are of the Video's
 REFLECT_LIGHT_220, REFLECT_DARK_220 = "14,128", "14,176"
@@ -105,10 +102,10 @@ VIDEO = dict(
     NP_TITLE_X=100, NP_TITLE_W=120,  # Now Playing's
     # Now Playing: the cover 12 rows under the hairline, its reflection of 22
     # rows under it, so the rows left free over the cover and under the
-    # reflection split about 3:1, as in Modern (owner, 2026-11-14); the bar's
-    # box, as high as the knob, clear of the reflection, and the line of the
-    # times under it, ending 12 rows over the screen's foot. The rating
-    # view's stars stand where the bar is
+    # reflection split about 3:1, as in Modern; the bar's box, as high as the
+    # knob, clear of the reflection, and the line of the times under it, ending
+    # 12 rows over the screen's foot. The rating view's stars stand where the
+    # bar is
     COVER=136, COVER_Y=40, COL_GAP=14,
     BAR_Y=202, TIMES_Y=214,
     REFLECTION=22,          # rows, as REFLECT_LIGHT and REFLECT_DARK have them
@@ -234,10 +231,9 @@ TITLE = "%al%nx%Lt"
 # Settings > Battery > Battery Percentage: the level left of the battery,
 # right-aligned in the clock's font and colour, PCT_GAP from it; the glyph
 # next to it, the playing status's or Night Mode's moon, by the level shown,
-# its ink LEVEL_GAP from the first digit's (the owner's, 2026-11-24), the
-# other GAP left of it; the titles' room as for 100 %, the glyphs' leftmost.
-# Against the battery right to left too (%aR). None while the level isn't
-# known (%bl's first case)
+# its ink LEVEL_GAP from the first digit's, the other GAP left of it; the
+# titles' room as for 100 %, the glyphs' leftmost. Against the battery right
+# to left too (%aR). None while the level isn't known (%bl's first case)
 PCT_TEXT = "%aR%?bl<|%bl%%>"
 LEVEL_GAP = 6
 # the half-covered columns of the playing glyphs end at column 12 (from 0),
@@ -367,8 +363,8 @@ def status(width, prefix="", name=None, pct=False, narrow=False, font=3,
 def images(modes, tinted=False):
     """the status line's glyphs, and with modes Now Playing's shuffle and
     repeat. tinted: Now Playing's, where the status line's glyphs, in the
-    clock's grey, take the clock's tint under Cover Colours (%xC; the
-    owner's, 2026-12-05); elsewhere they stay grey"""
+    clock's grey, take the clock's tint under Cover Colours (%xC); elsewhere
+    they stay grey"""
     out = []
     for name, label in (("Battery", "B"), ("Playing_Status", "P"), ("Hold", "H"),
                         ("Night", "N"), ("Shuffle", "S"), ("Repeat", "R")):
@@ -717,16 +713,16 @@ TIME = "%ac%?cb<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM>|>"
 # the font of Extras' time and the radio pane's frequency (radio_pane()), the
 # skin's number for it, and the line that loads it
 LETTERS = (4, art.TIME_FONT + ".fnt,160")
-# the date under Extras' time, Classic (7G)'s: month, its day unpadded, year;
-# nothing with the clock never set, its tokens empty then (%?cb)
+# the date under Extras' time, as Classic's: month, its day unpadded, year;
+# nothing while the clock has never been set, as its tokens are empty then (%?cb)
 DATE = ("%ac%?cb<%cb %?cd<2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25"
         "|26|27|28|29|30|31|1> %cY|>")
 # the iPod photo's: each on a line, cut with an ellipsis where it is wider
-# than the pane (the photo's card, owner 2026-11-21)
+# than the pane
 CARD_LINES = ("%ac%nx%?it<%it|%?fn<%fn|>>",
               "%ac%nx%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>",
               "%ac%nx%?id<%id|%Sx(Unknown Album)>")
-# the song playing beside its cover, Classic (7G)'s: its name, artist and
+# the song playing beside its cover, as Classic's: its name, artist and
 # album, each scrolling in turn
 NP_LINES = ("%t(6)%s%ac%?it<%it|%?fn<%fn|>>;%t(12)%ac%?it<%it|%?fn<%fn|>>",
             "%t(6)%ac%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>;%t(6)%s%ac%?ia<%ia|%?iA<%iA"
@@ -735,11 +731,10 @@ NP_LINES = ("%t(6)%s%ac%?it<%it|%?fn<%fn|>>;%t(12)%ac%?it<%it|%?fn<%fn|>>",
 
 
 def pane_7g(dark, note):
-    """The Video's pane's Extras, Shuffle Songs and song playing, Classic
-    (7G)'s rows in Neo's look, at make_pane_art.py's places and in its
-    pictures, the sign flat as the note is (%xG); the mockups' text places
-    (pane-7g-all, owner 2026-12-06), the iPod's name where Settings has what
-    is free. Returns (viewports, what a song playing shows)."""
+    """The Video's pane's Extras, Shuffle Songs and song playing: Classic's rows
+    in Neo's look, at make_pane_art.py's places and in its pictures, the sign
+    flat as the note is (%xG), the iPod's name where Settings has what is free.
+    Returns (viewports, what a song playing shows)."""
     sx, sy, sw, sh = art.sign_vp("neo")
     cx, cy, n = art.COVER["neo"]
     time_vp, date_vp = art.time_vps("19-Inter-SemiBold", 160, 160)
@@ -798,7 +793,8 @@ def pane_7g_photo(note, ring_middle, text_x, text_w, free_y, total_y):
     pictures: the time and the date one block in the pane's middle; the sign
     where Settings' ring is, the iPod's name and the library's songs where its
     lines are; the song's cover across the pane's top, its lines under it on
-    Classic's rows. Returns (viewports, what a song playing shows)."""
+    CARD_ROWS (make_pane_art_220x176.py). Returns (viewports, what a song
+    playing shows)."""
     sx, sy, sw, sh = art220.sign_vp("neo", ring_middle)
     cx, cy, n = art220.CARD
     time_vp, date_vp = art220.time_vps(SBS_FONTS[1], text_x, text_w, H // 2)
@@ -921,8 +917,7 @@ def sbs_text(dark):
                 half_vps=half_vps, long_vps=long_vps, stopped=stopped, playing=playing,
                 pane_7g=pane_vps, margin=MARGIN, text_y=TEXT_Y,
                 status=STATUS, list_top=LIST_TOP, list_rows=LIST_ROWS, half_w=HALF_W,
-                # No Photos' mark standing on the note's foot, as their
-                # captions share a row (the large set, 2026-12-05)
+                # No Photos' mark standing on the note's foot, as their captions share a row
                 photos_x=240 - photos[0] // 2,
                 photos_y=104 - note[1] // 2 + note[1] - photos[1],
                 photos_w=photos[0], photos_h=photos[1],
@@ -1047,10 +1042,9 @@ def wps():
         for name, width in (("Bar", bar_w), ("Volume", volume_w)):
             with open(os.path.join(OUT, "Neo", name + " Track.bmp"), "rb") as f:
                 assert struct.unpack_from("<i", f.read(26), 18)[0] == width, name
-    # the marks' ink, which their pictures are cropped to (the export), 6
-    # columns from the bar's ends, the right one's no further than the
-    # margin; their rows centred on the bar's (the owner's larger set,
-    # 2026-12-05)
+    # the marks' ink, which their pictures are cropped to, 6 columns from the
+    # bar's ends, the right one's no further than the margin; their rows
+    # centred on the bar's
     volume_x = (W - volume_w) // 2
     left_x = volume_x - 6 - (left[0] - 1)
     # the speed view's pictures, make_theme_glyphs.py's and Normal's mark
@@ -1066,11 +1060,11 @@ def wps():
     right_x = right_end(right[0])
     assert left[1] == right[1], "the volume's marks share their rows (marks_y)"
     # a podcast's skips, 12 px apart in the middle under the bar's box, so
-    # that their heads stand clear of the bar: a row under it on the Video
-    # (the owner's B, 2026-12-05), right under it on the iPod photo, one clear
-    # row below the bar there (the owner's pick); clear of the times at either
-    # side as the line between them is (under_x, under_w); the iPod photo's at
-    # their own size
+    # that their heads stand clear of the bar: a row under the box on the
+    # Video, right under it on the iPod photo, where the box's last row,
+    # clear under the capsule, leaves one clear row below the bar; clear of
+    # the times at either side as the line between them is (under_x,
+    # under_w); the iPod photo's at their own size
     skips = SIZES["Skips"]
     skips_x = (W - (2 * skips[0] + 12)) // 2
     skips_y = BAR_Y + bar_h + (1 if W > 220 else 0)

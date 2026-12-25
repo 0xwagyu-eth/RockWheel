@@ -32,94 +32,64 @@
 
 /**
  * Tape: the sound of music played from a tape or a record, of a kind (enum
- * tape_kind; the setting is Analog Effect). Each kind is a set of the
- * parts' parameters; nothing of the dry sound is mixed back in, as the
- * moving delay would comb with it into a flanger. The parts, in the order
- * the sound goes through them:
+ * tape_kind; the setting is Analog Effect). Each kind is a set of the parts'
+ * parameters; nothing of the dry sound is mixed back in, as the moving delay
+ * would comb with it into a flanger. The parts, in the order the sound goes
+ * through them:
  *
- * 1. The head bump: a resonant high-pass, a biquad as the EQ's, which lifts
- *    the low bass a little above its corner and rolls off what is below.
- *    Its b coefficients carry the kind's trim, the level into the tape. A
- *    record's is the phono stage's rumble filter instead, with no lift: a
- *    one-pole high-pass (tape_rumble()).
- * 2. Wow and flutter: the sound read from a delay line at a time that moves,
- *    a few tenths of a ms to a few ms back, interpolated linearly between
- *    the two frames around it: a slow sine (wow), a faster one (flutter)
- *    and a slow random glide (the speed's drift), worked out every
- *    TAPE_STEP frames and followed linearly in between. Both channels move
- *    together, as on a tape. A record's wow is its turn, 0.56 Hz at
- *    33 1/3 rpm, off centre. The linear read is a little duller than a
- *    cubic one in the top octave, under the loss that follows.
- * 3. Hiss: noise, high-passed, of each channel its own. A record's surface
- *    noise is the same noise and high-pass, then the RIAA playback's
- *    de-emphasis, one pole at 2122 Hz, over it and over the ticks: sparse,
- *    soft, at random times (tape_tick()), each in both channels, of a size
- *    between two set and mostly soft. They are made in the groove, so
- *    unlike the music they go through the de-emphasis, which rounds them.
- * 3a. A record's side, (L - R)/2: its crosstalk, the side lower, and the
- *    cut's mono bass (a one-pole high-pass): the mid passes as it is
- *    (tape_side()).
- * 4. The playback loss: a low-pass biquad, its coefficients to 15 bits;
- *    for a record, the cartridge's and the inner grooves' gentle top.
- * 5. The saturation: tanh above a knee, the samples below it untouched,
- *    never past the kind's ceiling, and with no input it gives 0: no DC.
+ * 1. Head bump: a resonant biquad high-pass, its b coefficients carrying the
+ *    kind's trim. A record has the phono stage's one-pole rumble filter
+ *    instead, with no lift (tape_rumble()).
+ * 2. Wow and flutter: a delay line read at a moving delay, interpolated
+ *    linearly (duller than cubic only in the top octave, under the loss): a
+ *    slow sine (wow), a faster one (flutter) and a slow random glide (drift),
+ *    worked out every TAPE_STEP frames and followed linearly between. Both
+ *    channels move together. A record's wow is its off-centre turn, 0.56 Hz
+ *    at 33 1/3 rpm.
+ * 3. Hiss: high-passed noise, each channel its own. A record's surface noise
+ *    is the same under the RIAA de-emphasis (one pole at 2122 Hz), which also
+ *    rounds its sparse, mostly soft ticks (tape_tick()).
+ * 3a. A record's side, (L - R)/2: lower, and high-passed for the cut's mono
+ *    bass; the mid passes as it is (tape_side()).
+ * 4. Playback loss: a low-pass biquad, its coefficients to 15 bits.
+ * 5. Saturation: tanh above a knee, never past the kind's ceiling; below the
+ *    knee the samples pass untouched, and no input gives 0 (no DC).
+ * The curve is last, so the output never passes the ceiling: a low-pass after
+ * it would ring past it at a loud edge, Reel's by up to a third. Nothing in
+ * the stage mutes the music: the delay only glides, and a tick only adds.
  *
- * The music plays on without a break: the line is read at a delay that
- * only ever glides, and nothing in the stage mutes or fades it. A tick
- * adds to the sound and takes nothing from it.
+ * Level: the pre-gain amp cuts by the kind's precut while Tape is on
+ * (PGA_TAPE_PRECUT) and the analog volume makes it up (dsp_tape_precut()), as
+ * for Surround; the precut so sets how hard the music drives the curve. It
+ * may be less than the head bump's peak: the line holds twice full scale, and
+ * the curve brings any of it under the ceiling, so an EQ after Tape gets no
+ * more than full scale.
  *
- * The curve is last, so the output is never over the ceiling, whatever
- * comes in. On a tape the loss comes after the saturation; here a low-pass
- * after it would ring past the ceiling at a loud edge, Reel's by up to a
- * third, near the top of the band.
+ * After a flush (a skip, a seek, a stop, a new output rate, the stage coming
+ * on or a new kind) the input rises over TAPE_RAMP frames, so that the line
+ * and the filters start from silence without a step. A track that follows on
+ * its own, gapless or crossfaded, is no flush.
  *
- * Level: the pre-gain amp cuts everything by the kind's precut while Tape
- * is on (PGA_TAPE_PRECUT), and the analog volume makes it up
- * (dsp_tape_precut()), as for Surround. The precut so sets how hard the
- * music drives the curve: the less it is, the more loud passages
- * saturate, quiet ones passing as before. It may be less than the head
- * bump's peak, the bass then driving the curve a little harder: the line
- * holds twice full scale and the curve brings any of it under the
- * ceiling. An EQ after Tape gets no more than full scale, and its precut
- * keeps its boosts from clipping as it did.
+ * The rest (dsp_tape_rest(), while Cover Flow is open) passes the music as it
+ * comes, the precut and the makeup kept so that the level never moves. Into
+ * it the delay glides to none (TAPE_GLIDE), and TAPE_FADE frames crossfade
+ * from the tape to the music as it came; out of it the filters wake as if
+ * they had let the music through (tape_wake()), the crossfade goes back and
+ * the delay glides up to the wobble's. Asked the other way meanwhile, it
+ * turns round where it is; a flush leaves it resting.
  *
- * After a flush (a skip, a seek, a stop and so the start after it, a new
- * output rate, the stage coming on or a new kind) the input rises over
- * TAPE_RAMP frames, so that the line and the filters start from silence
- * without a step. A track following another on its own, gapless or
- * crossfaded, is no flush: the stage goes on from the last, as the other
- * stages do.
+ * The work, for ARM7's few registers: up to TAPE_CHUNK frames at a time, the
+ * control steps planned first (tape_plan()), then one pass each with its
+ * state in registers: each channel through the line (tape_read()), the hiss
+ * or the surface noise, a record's side, the loss over both and each channel
+ * through the curve. On ARM each pass is tape_arm.S's, bit-exact with its C.
  *
- * The rest (dsp_tape_rest(), while Cover Flow is open): the stage leaves the
- * music as it comes, at the cost of a test a pass, its precut and the
- * analog volume's makeup kept, so that the level never moves and nothing
- * waits for the seconds in the PCM buffer to be heard. Into it the delay
- * glides to none first, at most TAPE_GLIDE a frame, the speed off by 0.2%
- * as in a slow wow; at no delay the tape and the music as it came are in
- * step, and a crossfade of TAPE_FADE frames, 46 ms, goes from the one to
- * the other, the hiss and the ticks fading with it. Out of it, the filters
- * as if they had let the music through (tape_wake(), as the EQ's
- * eq_warm()), the crossfade back at no delay, and the delay's glide up to
- * the wobble's, which it follows from there. Asked the other way meanwhile,
- * it turns round where it is. A flush while it rests leaves it resting:
- * the music after it comes as it is, from its start.
- *
- * The work, for ARM7's few registers: up to TAPE_CHUNK frames at a time,
- * the control steps planned first (tape_plan()), and a record's tick if one
- * falls in them, then each channel's own pass through the line
- * (tape_read()) and the hiss or the surface noise (tape_hiss(),
- * tape_surface()), a record's pass over the side (tape_side()), the loss
- * over both (tape_loss()), and each channel's pass through the curve
- * (tape_shape()), each pass with its state in registers. On ARM each pass
- * is tape_arm.S's, the same to the bit as its C here.
- *
- * Memory: the line is static, 2 KB, taken for good as Surround's is, so
- * that Tape comes on and changes as music plays with nothing allocated
- * (the owner's exception of 2026-12-02, extended to Tape). Its state is in
- * one struct and the line in a buffer of its own, both on cache lines of
- * their own, so that the stage could run on the other core with the rest
- * of the DSP. A record's parts need no more than their values and states
- * in that struct.
+ * Memory: the 2 KB line is static, reserved whether Tape is on or not, as
+ * Surround's is: an approved exception to the rule against always-on
+ * reservations, so that Tape comes on and changes while music plays with
+ * nothing allocated. Its state is one struct and the line a buffer of its
+ * own, both on cache lines of their own, so that the stage can run on the
+ * other core with the rest of the DSP.
  */
 
 #define TAPE_LINE_BITS  8
@@ -187,23 +157,12 @@ static const struct tape_kind_params
     int side_level;  /* and its level, thousandths, under 1000 */
 } tape_kinds[TAPE_NUM_KINDS] =
 {
-    /* design.md section 2 gives each value's reason, but for the hiss and
-       a record's surface noise. Reel's hiss and the surface noise are
-       each 3 dB under their level there: the owner's choice (2026-12-10),
-       as an EQ that lifts the highs lifts them too, the way an
-       amplifier's does a deck's hiss. Then he asked (2026-12-11) for
-       Worn's hiss to be what Cassette's was and for Cassette's to be a
-       little above Reel's. As heard, A-weighted out of the loss, Worn's
-       is now -65.4 dBFS, Cassette's -76.2 and Reel's -78.2. Their hiss_db,
-       the levels into the loss, differ more than that: Worn's loss takes
-       more of its hiss than Cassette's, and Cassette's more than Reel's,
-       whose hiss reaches the highs, where the ear hears less. And a
-       record's rumble filter is one pole at 14 Hz, its side without the
-       crosstalk's low-pass: they cost less, and he heard no difference
-       (2026-12-10).
-       A kind's character is in 2 to 10 kHz and in the bass, where it is
-       heard at once; the speed's wobble is slow and small, never a
-       stutter */
+    /* Hiss as heard, A-weighted after the loss: Worn -65.4 dBFS, Cassette
+       -76.2, Reel -78.2; hiss_db is the level into the loss, which takes more
+       of it the duller the kind. A record's rumble filter is one pole at
+       14 Hz and its side has no crosstalk low-pass, as they cost less and
+       sound the same. A kind's character is in 2 to 10 kHz and in the bass;
+       the speed's wobble is slow and small, never a stutter. */
     [TAPE_CASSETTE] =
     {
         .precut = 200, .trim = 0,
@@ -237,9 +196,9 @@ static const struct tape_kind_params
         .drift_us = 0, .drift_ms = 800, .drift_hold_ms = 2000,
         .hiss_db = -5740, .hiss_hz = 1500,
     },
-    /* a good record on a good turntable: its character is the surface
-       noise and the ticks on quiet music, and on any a narrower stereo
-       with the bass in the middle and a gentle top (design.md section 10) */
+    /* a good record on a good turntable: the surface noise and the ticks on
+       quiet music, a narrower stereo with the bass in the middle, and a
+       gentle top */
     [TAPE_VINYL] =
     {
         .precut = 200, .trim = 0,
@@ -257,7 +216,7 @@ static const struct tape_kind_params
 };
 
 /* tanh(v) at v = 0, 1/64, ... 4, and 4 again so that a read at 4 needs no
-   test, Q24 (ref/gen_table.py); tape_arm.S reads it too */
+   test, Q24; tape_arm.S reads it too */
 const int32_t tape_curve[258] =
 {
     0, 262123, 524117, 785857, 1047213, 1308060, 1568272, 1827726,
@@ -519,7 +478,6 @@ static void tape_update(struct tape_state *st, unsigned int fout)
     for (int i = 0; i < 3; i++)
         st->loss_k[i] = (st->loss.coefs[i ? i + 2 : 0] + (1 << 12)) >> 13;
 
-    /* the curve */
     const int32_t ceiling = (int64_t)TAPE_ONE * k->ceiling / 1000;
     st->knee = (int64_t)ceiling * k->knee / 1000;
     st->width = ceiling - st->knee;
@@ -641,8 +599,8 @@ static void tape_flush(struct tape_state *st)
     st->step_left = 0;
     st->wpos = 0;
     st->ramp = 0;
-    /* the noise and the drift the same from every flush:
-       the same input gives the same output (ref/tape_model.py) */
+    /* the noise and the drift the same from every flush: the same input
+       gives the same output */
     st->rng = 0x12345678;
     st->noise[0].rng = 0x2545f491;
     st->noise[1].rng = 0x9e3779b9;
@@ -675,7 +633,7 @@ static void tape_mono_to_stereo(struct tape_state *st)
 /* The delay's step a frame under the rest's glide, given the wobble's
    target: at most TAPE_GLIDE, towards none while the rest is asked, where it
    stays, under TAPE_STEP of Q16 (tape_rest_pass() takes it from there);
-   else towards the target, which the steps follow as ever from the one that
+   else towards the target, which the steps then follow from the one that
    reaches it. Rounded towards none, so never past either, nor under none */
 static int32_t tape_glide(struct tape_state *st, int32_t target)
 {
@@ -964,10 +922,9 @@ static FORCE_INLINE void tape_shape(struct tape_state *st, int32_t *x, int n,
         int32_t a = u < 0 ? -u : u;
         if (a > knee)
         {
-            /* (a - knee)/width, Q22, at most 4. Unsigned and clamped, so
-               that it reads within the table whatever the knee and the
-               width hold: a defence only, as no kind is set while this
-               runs */
+            /* (a - knee)/width, Q22, at most 4: unsigned and clamped so that it
+               stays in the table, a defence only, as no kind is set
+               meanwhile */
             uint32_t v = ((int64_t)(a - knee) * inv_width) >> 32;
             if (v > (4u << 22))
                 v = 4u << 22;
@@ -1241,9 +1198,6 @@ static void tape_process(struct dsp_proc_entry *this,
     }
 }
 
-/** DSP interface **/
-
-/* Set Tape's kind: TAPE_OFF for none */
 void dsp_tape_enable(int kind)
 {
     dsp_changing(NULL);
@@ -1251,7 +1205,7 @@ void dsp_tape_enable(int kind)
         kind = TAPE_OFF;
 
     if (kind == tape_kind)
-        return; /* No change */
+        return;
 
     tape_kind = kind;
 
@@ -1265,7 +1219,6 @@ void dsp_tape_enable(int kind)
     dsp_proc_enable(dsp, DSP_PROC_TAPE, kind != TAPE_OFF);
 }
 
-/* At rest, the music as it comes, or as set again (dsp_effects_rest()) */
 void dsp_tape_rest(bool rest)
 {
     dsp_changing(NULL);
@@ -1277,19 +1230,16 @@ bool dsp_tape_rested(void)
     return tape_rest && tape_state.phase == TAPE_RESTS;
 }
 
-/* The precut of the kind set, in tenths of a dB */
 int dsp_tape_precut(void)
 {
     return tape_kinds[tape_kind].precut / 10;
 }
 
-/* The kind set, TAPE_OFF for none */
 int dsp_tape_kind(void)
 {
     return tape_kind;
 }
 
-/* DSP message hook */
 static intptr_t tape_configure(struct dsp_proc_entry *this,
                                struct dsp_config *dsp,
                                unsigned int setting,
@@ -1302,7 +1252,6 @@ static intptr_t tape_configure(struct dsp_proc_entry *this,
     case DSP_PROC_INIT:
         if (value == 0)
         {
-            /* Coming online; was disabled */
             this->data = (intptr_t)st;
             this->process = tape_process;
             dsp_proc_activate(dsp, DSP_PROC_TAPE, true);
@@ -1315,7 +1264,6 @@ static intptr_t tape_configure(struct dsp_proc_entry *this,
         break;
 
     case DSP_FLUSH:
-        /* Discontinuity; clear filters */
         tape_flush(st);
         break;
 
@@ -1340,7 +1288,6 @@ static intptr_t tape_configure(struct dsp_proc_entry *this,
     return 0;
 }
 
-/* Database entry */
 DSP_PROC_DB_ENTRY(
     TAPE,
     tape_configure);

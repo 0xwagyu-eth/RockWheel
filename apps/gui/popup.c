@@ -19,23 +19,18 @@
 /* Popups in the middle of the screen for splash(), splash_progress() and
    the yes/no question: in the Classic themes as GlossySlate, a Rockbox
    fork for the iPod classic, draws them (its apps/gui/popup.c and
-   docs/ipod6g-popups.md, GPLv2 or later, adapted), a dark glossy panel
-   with a soft shadow; in Modern, Neo and Dieter in each one's own look, of
-   its colours and shapes (style_make()). Every part is drawn here by code,
-   the two symbols from the masks tools/make_popup_symbols.py makes; none
-   of GlossySlate's pictures is used.
+   docs/ipod6g-popups.md, GPLv2 or later, adapted), in the others in their
+   own looks (style_make()). Every part is drawn here by code, the symbols
+   from tools/make_popup_symbols.py's masks; none of GlossySlate's pictures
+   is used.
 
-   The screen under a popup is the caller's, as under the splashes before:
-   nothing of it is kept, and the caller draws it again after. No memory is
-   taken: the frame buffer is drawn into, and its rectangle goes to the LCD
-   once a popup is drawn. A popup drawn while the one before is on the
-   screen untouched (a progress, a question's time left, a message after
-   another) is drawn again only inside: its shadow and the corners'
-   rounding, mixed with what was under them, stay as they are, as mixing
-   them again would darken them. Untouched is the sum of those pixels as
-   they were left. A popup of another size there takes the size of both, as
-   the splashes kept the largest they had, and its shadow goes only where
-   there was none. */
+   No memory is taken: the frame buffer is drawn into, and the screen under
+   a popup is the caller's to draw again after. A popup drawn while the one
+   before is on the screen untouched (the sum of those pixels as they were
+   left) is drawn again only inside: its shadow and the corners' rounding,
+   mixed with what was under them, stay, as mixing them again would darken
+   them. A popup of another size there takes the size of both, and its
+   shadow goes only where there was none */
 
 #include "config.h"
 #include <stdio.h>
@@ -105,8 +100,6 @@
 #define HINT         RGB8(0xb4, 0xbe, 0xcc)
 #define SYMBOL       RGB8(0xf2, 0xf5, 0xfa)
 
-/* ---------------------------------------------------------------- pixels */
-
 /* The screen's own frame buffer, whatever viewport the caller has set: the
    popup is the screen's, the menus' covers' pane drawn as much so
    (menu_cover.c) */
@@ -164,8 +157,6 @@ static int shape_cover(int col, int row, int w, int h, int r)
     return line_corner_cover(r, cx, cy);
 }
 
-/* ----------------------------------------------------------------- parts */
-
 /* A part: a rectangle rounded to a radius, with an outline a pixel wide or
    none, its rows inside in the colours of shade() */
 struct part {
@@ -198,10 +189,9 @@ static struct part edged_part(unsigned colour, unsigned first, unsigned last)
     return part;
 }
 
-/* The Classic themes' parts, GlossySlate's */
-
-/* the panel's: a lit top row, a slate half that darkens to its foot, a
-   short fall into the dark half, which darkens to the panel's foot */
+/* the Classic themes' panel, GlossySlate's: a lit top row, a slate half
+   that darkens to its foot, a short fall into the dark half, which darkens
+   to the panel's foot */
 static unsigned panel_shade(int row, int rows, const struct part *part)
 {
     (void)part;
@@ -255,8 +245,6 @@ static struct part accent_part(bool lined)
                          native_to_rgb8(ui_colour(UI_COLOUR_SELECTOR_END)), 0, 0 };
     return part;
 }
-
-/* --------------------------------------------------------------- style */
 
 /* The theme's popups, made at each (style_make()) */
 static struct {
@@ -328,8 +316,6 @@ static void draw_part(int x, int y, int w, int h, int r,
         }
     }
 }
-
-/* --------------------------------------------------------------- shadow */
 
 /* the shadow's strength, of 256, at d half pixels outside its box's edge */
 static int falloff(int d)
@@ -413,8 +399,6 @@ static uint32_t edge_sum(int x, int y, int w, int h)
     }
     return sum;
 }
-
-/* ---------------------------------------------------------------- panel */
 
 /* the panel on the screen, as its last popup left it */
 static struct {
@@ -510,8 +494,6 @@ static void panel_end(bool again, bool dirty)
     display->set_viewport_ex(last, flags);
 }
 
-/* ------------------------------------------------------------------ text */
-
 /* The text's fonts, of those the theme's skins load: a bold of its own
    where it has one */
 static int find_font(const char *const *files, int count, int otherwise)
@@ -551,8 +533,6 @@ static int role_font(enum ui_font role, int otherwise)
     const int font = file ? font_find(file) : -1;
     return font >= 0 ? font : otherwise;
 }
-
-/* ---------------------------------------------------------------- style */
 
 #define C(role) native_to_rgb8(ui_colour(role))
 /* c1 p percent of the way to c2 */
@@ -686,10 +666,10 @@ static int string_width(const char *s, int len, int font)
 
 /* Text at x, y in the screen's own viewport. Static, its buffer NULL before
    it's set up: viewport_set_fullscreen() starts with init_viewport(), which
-   reads the buffer and writes through it if it's set (GlossySlate's iPod
-   froze with one on the stack). x from the left in any language: a
-   right-to-left one's viewport, as Hebrew's, would mirror it, and put
-   Yes's label under No */
+   reads the buffer and writes through it if it's set, so one on the stack
+   can freeze the iPod. x from the left in any language: a right-to-left
+   one's viewport, as Hebrew's, would mirror it, and put Yes's label under
+   No */
 static void draw_text(int x, int y, const char *s, int len, int font,
                       unsigned colour)
 {
@@ -713,8 +693,8 @@ struct line {
 
 /* a splash's text with its marks as splash.c reads them: a tab starts a
    line, the others a space; a form feed first, which resets a splash's
-   size, left out. NULL for a text longer than buf holds, which is shown as
-   before rather than cut */
+   size, left out. NULL for a text longer than buf holds, which the caller
+   shows its own way rather than cut */
 static const char *clean(const char *text, char *buf, size_t size)
 {
     size_t n = 0;
@@ -932,8 +912,6 @@ static void draw_lines(int x, int y, int w, const struct line *lines, int n,
                   lines[i].s, lines[i].len, font, style.text);
 }
 
-/* -------------------------------------------------------------- symbols */
-
 /* a mask of popup_symbols.h at x, y in the symbols' colour */
 static void draw_symbol(const unsigned char *mask, int x, int y)
 {
@@ -976,8 +954,6 @@ static const unsigned char *symbol_of(int lang_id)
             return NULL;
     }
 }
-
-/* --------------------------------------------------------------- popups */
 
 static char text_buf[256];
 
@@ -1045,7 +1021,8 @@ bool popup_progress(const char *text, int current, int total)
         draw_part(x + PAD_X + in, bar_y + in, fill, bar_h - 2 * in,
                   MAX(style.bar_radius - in, 0), &style.fill, false);
     }
-    /* not as it goes, as splash_progress()'s plaque didn't */
+    /* the screen marked dirty only at the end, not as it goes, as
+       splash_progress()'s plaque */
     panel_end(again, current >= total);
     return true;
 }
@@ -1167,7 +1144,7 @@ static int yesno_layout(const char *const *question, int count, int seconds,
 
 /* The question laid out in the rows of hints that let it fit the screen,
    two, else one, else none: its height, -1 for one that fits in none,
-   which is asked on its screen as before */
+   which yesno.c asks on its own screen */
 static int yesno_fit(const char *const *question, int count, int seconds,
                      bool yes_default, struct line *lines, int *n)
 {

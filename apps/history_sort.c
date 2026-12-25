@@ -32,9 +32,9 @@ static uint64_t files_used;
 static bool failed, stopped;
 static bool (*stop_fn)(void);
 static uint32_t since_asked;
-/* each file's descriptor + 1, 0 if closed: closed by xs_clean() whatever
-   the stream left; streams name their file, never a descriptor, as one may
-   be closed for another's (XS_FDS) */
+/* Each file's descriptor + 1, 0 if closed; xs_clean() closes whatever a
+   stream left. Streams name their file, never a descriptor, as one may be
+   closed for another's (XS_FDS). */
 static int file_fd[XS_FILES];
 static uint32_t file_used_at[XS_FILES], use_clock;
 
@@ -52,7 +52,7 @@ static void fd_close(int file)
     }
 }
 
-/* the least recently used closed if XS_FDS are open */
+/* Closes the least recently used descriptor if XS_FDS are open. */
 static void fd_room(void)
 {
     int open_n = 0, lru = -1;
@@ -74,8 +74,8 @@ static int fd_opened(int file, int fd)
     return fd;
 }
 
-/* the file's descriptor, opened again if closed meanwhile; -1 if it can't
-   be */
+/* Returns the file's descriptor, opening it again if it was closed
+   meanwhile; -1 if it can't. */
 static int fd_of(int file)
 {
     if (file < 0 || file >= XS_FILES || !(files_used & (1ull << file)))
@@ -134,8 +134,8 @@ void xs_clean(void)
             close(file_fd[i] - 1);
         file_fd[i] = 0;
     }
-    /* those the folder lists: every phase cleans, so a lookup of each
-       name would cost every Updating Library */
+    /* Removes those the folder lists: every phase cleans, so looking up
+       each name would cost every Updating Library. */
     DIR *dir = opendir(XS_DIR);
     if (dir)
     {
@@ -183,7 +183,8 @@ bool xs_stopped(void)
     return stopped;
 }
 
-/* a record's step: false once failed, the stop asked every so many */
+/* Counts a record's step: false once failed; asks stop() every
+   XS_STOP_EVERY. */
 static bool go_on(void)
 {
     if (++since_asked >= XS_STOP_EVERY)
@@ -218,8 +219,6 @@ static bool get_at(int file, uint64_t at, void *p, size_t n)
     }
     return true;
 }
-
-/** Records in order **/
 
 void xs_seq_open(struct xs_seq *q, uint32_t rec, void *buf, size_t cap)
 {
@@ -313,7 +312,7 @@ bool xs_seq_park(struct xs_seq *q)
     q->buf = NULL;
     q->cap = q->len = q->at = 0;
     q->done = 0;
-    /* parked, its file stays without a descriptor: few may be open */
+    /* Parked, its file keeps no descriptor: few may be open. */
     fd_close(q->file);
     return !failed;
 }
@@ -329,8 +328,6 @@ bool xs_seq_unpark(struct xs_seq *q, void *buf, size_t cap)
         failed = true;
     return !failed;
 }
-
-/** Bytes **/
 
 void xs_blob_open(struct xs_blob *b, void *buf, size_t cap)
 {
@@ -377,7 +374,7 @@ bool xs_blob_get(struct xs_blob *b, uint64_t at, void *p, size_t n)
         failed = true;
         return false;
     }
-    /* what is still in the buffer, else the file's */
+    /* Bytes still in the buffer come from it, the rest from the file. */
     const uint64_t in_buf = b->size - b->len;
     if (at >= in_buf)
     {
@@ -418,8 +415,8 @@ void xs_blob_close(struct xs_blob *b)
     b->size = 0;
 }
 
-/** Sorted: runs of the buffer, merged **/
-
+/* Sorts the buffer and writes it to the file as a run; the runs are merged
+   once there are XS_RUNS_MAX, and by xs_sort_end(). */
 static void run_out(struct xs_sort *s, uint64_t *file_end)
 {
     qsort(s->buf, s->len / s->rec, s->rec, s->cmp);
@@ -433,7 +430,7 @@ static void run_out(struct xs_sort *s, uint64_t *file_end)
     s->len = 0;
 }
 
-/* run i's next bytes into its buffer, false at its end */
+/* Reads run r's next bytes into its buffer; false at its end. */
 static bool run_fill(struct xs_sort *s, int file, struct xs_run *r,
                      size_t room)
 {
@@ -475,7 +472,7 @@ static void heap_down(struct xs_sort *s, int i)
     }
 }
 
-/* runs [first, first + k) ready to merge, each a share of room */
+/* Readies runs [first, first + k) to merge, each with a share of room. */
 static bool merge_begin(struct xs_sort *s, int file, int first, int k,
                         uint8_t *room, size_t share)
 {
@@ -494,7 +491,7 @@ static bool merge_begin(struct xs_sort *s, int file, int first, int k,
     return true;
 }
 
-/* the least record of the merge, into out; false at its end */
+/* Puts the merge's least record in out; false at its end. */
 static bool merge_next(struct xs_sort *s, int file, size_t share, void *out)
 {
     if (!s->n_heap || !go_on())
@@ -509,7 +506,7 @@ static bool merge_next(struct xs_sort *s, int file, size_t share, void *out)
     return true;
 }
 
-/* how many runs one merge takes, each with XS_READ_MIN at least */
+/* Returns how many runs one merge takes, each with XS_READ_MIN at least. */
 static int sort_ways(const struct xs_sort *s, bool writing)
 {
     const size_t parts = s->cap / XS_READ_MIN;
@@ -518,8 +515,8 @@ static int sort_ways(const struct xs_sort *s, bool writing)
     return ways < 2 ? 2 : ways;
 }
 
-/* The runs merged into fewer, through a second file, until one merge
-   takes them all */
+/* Merges the runs into fewer, through a second file, until one merge takes
+   them all. */
 static bool runs_reduce(struct xs_sort *s, int ways)
 {
     while (s->n_runs > ways && !failed)
@@ -531,8 +528,8 @@ static bool runs_reduce(struct xs_sort *s, int ways)
         uint8_t *wbuf = s->buf + (size_t)ways * share;
         int n_out = 0;
         uint64_t end = 0;
-        /* merged run n_out is written in runs[n_out] once its runs, from
-           n_out * ways on, are read */
+        /* Merged run n_out is written in runs[n_out] once its runs, from
+           n_out * ways on, are read. */
         for (int first = 0; first < s->n_runs && !failed; first += ways)
         {
             const int k = s->n_runs - first < ways ? s->n_runs - first : ways;
@@ -570,7 +567,8 @@ void xs_sort_open(struct xs_sort *s, uint32_t rec, xs_cmp cmp, void *buf,
     s->rec = rec;
     s->cmp = cmp;
     s->file = -1;
-    /* the runs' 64-bit offsets aligned, then the out record, the heap */
+    /* The runs, their 64-bit offsets aligned, then the out record and the
+       heap. */
     uint8_t *p = buf;
     const size_t skip = (8 - ((uintptr_t)p & 7)) & 7;
     const size_t meta = skip + XS_RUNS_MAX * sizeof(struct xs_run)

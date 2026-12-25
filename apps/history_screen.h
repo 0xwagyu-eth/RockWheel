@@ -20,13 +20,17 @@
 #ifndef _HISTORY_SCREEN_H_
 #define _HISTORY_SCREEN_H_
 
-/* Music > Listening History: the report of what was played, made of the
-   history's caches (history_cache.h), a screen of its own in Music as
-   Search is. Opened anew from Music, it asks for the report first and
-   shows its making (history_build.h); opened again from Now Playing's
-   Menu, it is where it was left, as it was. The screen to go to. */
+#include <stdbool.h>
+
+/* Shows Listening History's report, made of its caches (history_cache.h).
+   A new opening (history_screen_new()) asks for the report first and shows
+   its making (history_build.h); any other is where the last one was left.
+   Returns the screen to go to. */
 int history_screen(void);
-/* the next opening is a new one, at its first page */
+/* Makes the next opening a new one, at its first page. */
 void history_screen_new(void);
+/* True while history_screen() runs, also under another screen: what it shows
+   doesn't follow the caches. */
+bool history_screen_open(void);
 
 #endif /* _HISTORY_SCREEN_H_ */

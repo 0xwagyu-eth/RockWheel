@@ -1,4 +1,4 @@
-# Part of Classic (7G)'s generator (make_classic7g_theme.py): designed by Sergei Sarkisian;
+# Part of Classic's generator (make_classic7g_theme.py): designed by Sergei Sarkisian;
 # GPL v2 or later, as the rest of themes/tools. Not edited by hand: its pictures are made by it.
 # Now Playing's signs as a stock iPod classic's with firmware 2.0.5 has them: the small stars beside the cover, the
 # rating view's stars and dots, the scrubber's knob, and the shuffle and repeat signs. Our drawings, geometric
@@ -108,7 +108,7 @@ def to_u8(f):
     return out
 
 
-# ---- the small stars beside the cover: only the set ones, as stock's (11 x 11, 13 px apart, #525552) ---------
+# the small stars beside the cover: only the set ones, as stock's (11 x 11, 13 px apart, #525552)
 # A frame per rating by halves, 0 to 10, 66 x 13: the first star's middle at (6.5, 6.75) of it, which the skin
 # puts at the screen's (159, 125); a half star its left half (its right one in the mirrored, right-to-left strip)
 SMALL_STAR = dict(r=6.75, ratio=0.38, sy=0.92)
@@ -140,7 +140,7 @@ def ratings_strip(rtl=False):
     return frames
 
 
-# ---- the rating view: stars, dots for the rest, their reflection ---------------------------------------------
+# the rating view: stars, dots for the rest, their reflection
 # Stock's stars 22 px apart, the strip in the middle of the screen (x 106-213), their tips on row 200 and their
 # legs on row 219, glossy blue: each row's tone below (the upper half lighter), the rest of the row the ground;
 # under them their reflection, the star mirrored about its legs' row, fading over rows 220-225. An unset place a grey
@@ -214,7 +214,7 @@ def stars_strip(rtl=False):
     return frames
 
 
-# ---- the scrubber's knob: a blue diamond 13 x 14 on the bar's body, its reflection under it -------------------
+# the scrubber's knob: a blue diamond 13 x 14 on the bar's body, its reflection under it
 # Each row's half width, colours across it, and the reflection's strength: the upper half lighter with a bright
 # line along its upper edges, the middle row's tips dark, the lower half brighter to its tip with a dark rim; the
 # lower rows' corners a faint shade of the track under them. 13 x 25: the bar's rows from 207
@@ -251,7 +251,7 @@ def knob():
     return to_u8(out)
 
 
-# ---- the shuffle and repeat signs: thin strokes with small filled arrowheads, #313031 --------------------------
+# the shuffle and repeat signs: thin strokes with small filled arrowheads, #313031
 # Stock's alone under the title bar's right end: shuffle x 292-309, repeat x 296-314, rows 25-39. Drawn in a
 # box 23 x 16 from the screen's (292, 24), each at its place; repeat's frames that box, shuffle's its first 18
 # columns, so that with both on the skin draws shuffle's 18 px further left (x 274-291), clear of repeat's.

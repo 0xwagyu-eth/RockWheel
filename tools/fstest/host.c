@@ -47,8 +47,8 @@ void host_close(void)
     img_fd = -1;
 }
 
-/* every sector written from now on goes to the journal too, one record
-   each: its number and its bytes, so a run can be cut between any two */
+/* Every sector written after this call goes to the journal too, one record
+   each: its number and its bytes, so a run can be cut between any two. */
 void host_journal(const char *path)
 {
     journal = fopen(path, "wb");
@@ -77,6 +77,14 @@ long host_counted_reads(void)
     return counted;
 }
 
+/* From then on the sectors that hold text can't be read; NULL: all can. */
+static const char *bad_text;
+
+void host_bad_sector(const char *text)
+{
+    bad_text = text;
+}
+
 int host_read(uint64_t sector, int count, void *buf)
 {
     for (int i = 0; i < count; i++)
@@ -84,6 +92,10 @@ int host_read(uint64_t sector, int count, void *buf)
     if (sector + count > img_sectors)
         return -1;
     ssize_t n = pread(img_fd, buf, (size_t)count * SECTOR, sector * SECTOR);
+    for (int i = 0; bad_text && i < count; i++)
+        if (memmem((char *)buf + i * SECTOR, SECTOR, bad_text,
+                   strlen(bad_text)))
+            return -3;
     return n == (ssize_t)count * SECTOR ? 0 : -2;
 }
 

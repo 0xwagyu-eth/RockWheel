@@ -1,6 +1,6 @@
-# Part of Classic (7G)'s generator (make_classic7g_theme.py): designed by Sergei Sarkisian;
+# Part of Classic's generator (make_classic7g_theme.py): designed by Sergei Sarkisian;
 # GPL v2 or later, as the rest of themes/tools. Not edited by hand: its pictures are made by it.
-# The Shuffle Songs pane icon, drawn from a geometric model whose few numbers were fitted to stock 2.0.5's icon
+# The Shuffle Songs pane icon, drawn from a geometric model whose few numbers are fitted to stock 2.0.5's icon
 # (FIT): two bands of constant width, each flat, then a circular bend into a straight diagonal and a bend back; the
 # band from the lower left passes over, the other is cut by a gap around it (the weave); flat left ends; broad
 # right-angled arrowheads with rounded corners. The fill is a vertical gradient (white above, a light grey below)
@@ -9,8 +9,8 @@ import numpy as np
 
 # Drawn OPTICAL columns right of stock's place, so that it looks centred on the pane: its ink's box, stock's
 # place, is (to a pixel's half), but the flat ends of its bands at the left weigh more than its arrowheads'
-# tips at the right, and the gap at its left looked the smaller (owner, 2026-12-06, every theme). Its look's
-# middle is optical_middle()'s.
+# tips at the right, and the gap at its left looks the smaller (in every theme). Its look's middle is
+# optical_middle()'s.
 OPTICAL = 3
 BOX = (196 + OPTICAL, 80, 292 + OPTICAL, 150)   # screen coordinates of the area drawn (x0, y0, x1, y1), exclusive
 

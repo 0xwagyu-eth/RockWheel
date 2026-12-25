@@ -176,6 +176,13 @@ struct ata_counters
     unsigned int retried[4];  /* errors -4 to -7 in a transfer, each followed
                                  by a soft reset; -7 is DMA's wait for INTRQ
                                  timing out */
+    /* Wakes that failed and were tried again after a power cut (ata.c). Of the
+       last one: whether it was from off, and the step each try failed at, 0 for
+       a second that worked: -1 not ready, -2 and -5 IDENTIFY, -61 to -85 the
+       features, -3 the multiple mode, -4 the freeze lock */
+    unsigned int wakes_again;
+    bool wake_from_off;
+    signed char wake_steps[2];
     unsigned int bsy_timeouts;
     unsigned int rdy_timeouts;
     long longest[2];          /* read, write: of a drive that was awake, ticks */
@@ -184,6 +191,11 @@ struct ata_counters
                                  before, each was a reset and a retry */
 };
 const struct ata_counters *ata_get_counters(void);
+#ifdef ATA_DMA_RANGE
+/* What the DMA control's bits 16-18 held before ATA_DMA_RANGE was first set
+   there (ata-pp5020.c), -1 before the first DMA */
+int ata_dma_range_at_boot(void);
+#endif
 
 #if defined(HAVE_ATA_POWER_OFF) && !defined(BOOTLOADER) && !defined(SIMULATOR)
 /* Flash that doesn't say so, known by how soon it reads after power-on (ata.c),
@@ -235,8 +247,8 @@ static inline int ata_disk_can_sleep(void)
 int ata_flush(void);
 
 /* With true, the calling thread's waits for the disk keep the CPU, 4 ms at
-   most each, as a list's reads of the covers its frame is about to draw:
-   yielding, the UI got it back only milliseconds later; with false, they
+   most each, as a list's reads of the covers its frame is about to draw,
+   which yielding would get back only milliseconds later; with false, they
    give it up again as every thread's do */
 void ata_spin_waits(bool on);
 /* The drivers' waits (ata_wait.c): when one began, and the CPU given up as
@@ -254,8 +266,9 @@ static inline void ata_wait_done(void)
 void ata_wait_done(void);
 #endif
 
-/* the drive spins up now, or began to or was reset at tick or since: the
-   hang catcher's grace for a UI that waits on it (HAVE_HANG_CATCHER, hang.c) */
+/* True if a spin-up or a wake goes on, or began or ended, or the drive was
+   reset, at tick or since: the hang catcher then gives a waiting UI longer
+   (HAVE_HANG_CATCHER, hang.c) */
 bool ata_troubled_since(long tick);
 
 #ifdef HAVE_ATA_DMA
