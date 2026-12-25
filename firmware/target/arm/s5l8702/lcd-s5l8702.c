@@ -654,12 +654,6 @@ void lcd_te_rolo(void)
     te_drop();
 }
 
-void lcd_get_te_counters(struct lcd_te_counters *counters)
-{
-    const int flags = disable_irq_save();
-    *counters = te_counters;
-    restore_irq(flags);
-}
 #endif /* HAVE_LCD_TE_SYNC */
 
 // TODO: wait if there is a DMA transfer in progress
@@ -692,12 +686,98 @@ extern void lcd_copy_tint(uint16_t *dst, const fb_data *src, int count,
                           unsigned int tint);
 #endif
 
+#if defined(IPOD_6G) && !defined(BOOTLOADER)
+#define HAVE_LCD_CHANGED_ROWS
+/* What the panel shows, as the framebuffer had it, before the tint, for an
+   update to send only from its first changed row to its last: a row goes out
+   in 98 us and is compared in far less. All with lcd_mutex held */
+static fb_data lcd_shown[LCD_HEIGHT][LCD_WIDTH] CACHEALIGN_ATTR;
+/* the tint each whole row went out with; ROW_UNKNOWN once something else was
+   drawn there, or the panel slept: sent whatever it holds */
+#define ROW_UNKNOWN (~0u) /* no tint: LCD_TINT_ON's and two bytes at most */
+static unsigned int lcd_shown_tint[LCD_HEIGHT];
+static unsigned long rows_asked, rows_sent, updates_same;
+
+static void lcd_shown_forget(void)
+{
+    for (int y = 0; y < LCD_HEIGHT; y++)
+        lcd_shown_tint[y] = ROW_UNKNOWN;
+}
+
+static bool row_changed(int x, int y, int width, unsigned int tint)
+{
+    return lcd_shown_tint[y] != tint
+           || memcmp(&lcd_shown[y][x], FBADDR(x, y), width * sizeof(fb_data));
+}
+
+/* The rectangle's rows cut to those from its first changed one to its last,
+   which are taken as shown; false if none is. The caller sends them before
+   anything yields */
+static bool NO_INLINE lcd_changed_rows(int x, int *y, int width, int *height,
+                                       unsigned int tint)
+{
+    int first = *y, last = *y + *height - 1;
+
+    rows_asked += *height;
+    while (first <= last && !row_changed(x, first, width, tint))
+        first++;
+    if (first > last)
+    {
+        updates_same++;
+        return false;
+    }
+    while (last > first && !row_changed(x, last, width, tint))
+        last--;
+
+    for (int row = first; row <= last; row++)
+    {
+        memcpy(&lcd_shown[row][x], FBADDR(x, row), width * sizeof(fb_data));
+        if (width == LCD_WIDTH)
+            lcd_shown_tint[row] = tint;
+        else if (lcd_shown_tint[row] != tint)
+            lcd_shown_tint[row] = ROW_UNKNOWN; /* the rest has another */
+    }
+    *y = first;
+    *height = last - first + 1;
+    rows_sent += *height;
+    return true;
+}
+#endif /* IPOD_6G && !BOOTLOADER */
+
 /* A rectangle of the framebuffer to the display, as it is: with lcd_mutex
    held and the LCD powered; if te, timed by the TE line where it can be */
 static void displaylcd_rect(int x, int y, int width, int height,
                             bool te) ICODE_ATTR;
 static void displaylcd_rect(int x, int y, int width, int height, bool te)
 {
+    uint16_t* out = lcd_dblbuf[0];
+
+    // XXX: We contemplate the case where the LCD has entered SLEEP,
+    //      the s5l_lcd_set_command_mode() writes LCD_CONFIG
+    // XXX: It is also possible that if the LCD clockgate has been disabled,
+    //      the LCD_CONFIG = xxx may still be blocked by the while(status == ok),
+    //      since it does not check the same status bit as when writing command/data
+
+    displaylcd_wait_dma();
+
+    /* from here to the DMA nothing yields */
+#ifdef HAVE_LCD_TINT
+    /* read once: the rectangle goes out at one tint */
+    const unsigned int tint = lcd_tint;
+#endif
+#ifdef HAVE_LCD_CHANGED_ROWS
+    /* all of it for a crash screen, over an update that may not have got
+       there, and for the video output, which mirrors what is sent */
+    if (!irq_enabled()
+#ifdef HAVE_COMPOSITE_VIDEO_OUT
+        || videoout_lcd_clock_required()
+#endif
+        )
+        lcd_shown_forget();
+    if (!lcd_changed_rows(x, &y, width, &height, tint))
+        return;
+#endif
+
     int pixels = width * height;
 #ifdef HAVE_LCD_TE_SYNC
     /* before the copy counts height down */
@@ -709,19 +789,6 @@ static void displaylcd_rect(int x, int y, int width, int height, bool te)
     int original_height = height;
 #endif
     fb_data* p = FBADDR(x,y);
-    uint16_t* out = lcd_dblbuf[0];
-#ifdef HAVE_LCD_TINT
-    /* read once: the rectangle goes out at one tint */
-    const unsigned int tint = lcd_tint;
-#endif
-
-    // XXX: We contemplate the case where the LCD has entered SLEEP,
-    //      the s5l_lcd_set_command_mode() writes LCD_CONFIG
-    // XXX: It is also possible that if the LCD clockgate has been disabled,
-    //      the LCD_CONFIG = xxx may still be blocked by the while(status == ok),
-    //      since it does not check the same status bit as when writing command/data
-
-    displaylcd_wait_dma();
 
     displaylcd_setup(x, y, width, height);
 
@@ -764,6 +831,20 @@ static void displaylcd_rect(int x, int y, int width, int height, bool te)
 #endif
     displaylcd_dma(pixels);
 }
+
+#ifdef HAVE_LCD_TE_SYNC
+void lcd_get_te_counters(struct lcd_te_counters *counters)
+{
+    const int flags = disable_irq_save();
+    *counters = te_counters;
+    restore_irq(flags);
+#ifdef HAVE_LCD_CHANGED_ROWS
+    counters->rows_asked = rows_asked;
+    counters->rows_sent = rows_sent;
+    counters->same = updates_same;
+#endif
+}
+#endif
 
 /* Update a fraction of the display. */
 void lcd_update_rect(int, int, int, int) ICODE_ATTR;
@@ -828,6 +909,9 @@ void lcd_blit_yuv(unsigned char * const src[3],
         if (lcd_ispowered)
         {
             displaylcd_wait_dma();
+#ifdef HAVE_LCD_CHANGED_ROWS
+            lcd_shown_forget();
+#endif
 #if defined(HAVE_COMPOSITE_VIDEO_OUT) && !defined(BOOTLOADER)
             videoout_mirror_rgb565(src[0], 0, 0, LCD_WIDTH, LCD_HEIGHT,
                                    LCD_WIDTH);
@@ -853,6 +937,9 @@ void lcd_blit_yuv(unsigned char * const src[3],
     if (lcd_ispowered)
     {
         displaylcd_wait_dma();
+#ifdef HAVE_LCD_CHANGED_ROWS
+        lcd_shown_forget();
+#endif
 
 #if defined(HAVE_COMPOSITE_VIDEO_OUT) && !defined(BOOTLOADER)
         /* MPEG playback already supplies planar YUV420. Send those planes
@@ -965,6 +1052,9 @@ void lcd_awake(void)
 #ifdef HAVE_LCD_TE_SYNC
     lcd_te.misses = 0;
 #endif
+#ifdef HAVE_LCD_CHANGED_ROWS
+    lcd_shown_forget();
+#endif
 
     /* the framebuffer's whole picture, whatever lcd_update_held() would
        hold: none of the updates while the LCD slept reached it. Waited for
@@ -996,6 +1086,9 @@ void lcd_init_device(void)
 
     lcd_target_enable_clocks(true);
 #if defined(IPOD_6G) || defined(IPOD_NANO3G)
+    /* On a classic's type 1 panel its two digits' sum counts: a screen takes
+       23.47 ms at 6 and 22.05 at 4, with DMA bursts too; at 3 and under it is
+       wrong, in 10 ms or less with them */
     LCD_PHTIME = 0x33;
 #elif defined(IPOD_NANO4G) && defined(BOOTLOADER)
     cg16_config(&CG16_LCD, true, CG16_SEL_PLL0, 16, 1, 0x0);
@@ -1041,5 +1134,8 @@ void lcd_init_device(void)
     lcd_run_seq(lcd_info->seq_init);
 #endif
 
+#ifdef HAVE_LCD_CHANGED_ROWS
+    lcd_shown_forget(); /* the bootloader's screen */
+#endif
     lcd_ispowered = true;
 }

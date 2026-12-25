@@ -678,8 +678,13 @@ struct lcd_te_counters
     unsigned long push_max;  /* the longest synced DMA */
     unsigned long held_max;  /* an unboost's longest wait */
     unsigned long early_max; /* the earliest start before its delay */
+    unsigned long rows_asked; /* of every update since boot, and those sent: */
+    unsigned long rows_sent;  /* from its first changed row to its last */
+    unsigned long same;       /* updates with none changed, not sent */
 };
 extern void lcd_get_te_counters(struct lcd_te_counters *counters);
+/* the panel's type, 0 to 3, as lcd_init_device() found it (lcd-6g.c) */
+extern int lcd_type;
 /* ROLO's, interrupts off, before the jump: no update left waiting for the
    line's interrupts, which the firmware it starts may not handle */
 extern void lcd_te_rolo(void);

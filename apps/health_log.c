@@ -802,8 +802,9 @@ static int panel_line(char *line, size_t size)
 #ifdef HAVE_LCD_TE_SYNC
 /* The iPod classic's updates timed by its panel's TE line since boot
    (lcd_get_te_counters()), when there are more since the last line: whether
-   the line's rise came and the starts kept their time. Its length, 0 for
-   none. */
+   the line's rise came and the starts kept their time; and the panel's type,
+   which the times go by. Its length, 0 for none. */
+#define TE_LINE_MAX 400 /* each number its widest */
 static unsigned long te_noted, te_seen;
 
 static int te_line(char *line, size_t size)
@@ -813,14 +814,15 @@ static int te_line(char *line, size_t size)
     te_seen = c.synced + c.missed + c.held;
     if (te_seen == te_noted)
         return 0;
-    int len = snprintf(line, size, "%ld lcd: TE sync since boot: %lu"
-                       " updates synced, %lu started with no rise; the"
+    int len = snprintf(line, size, "%ld lcd: panel type %d; TE sync since"
+                       " boot: %lu updates synced, %lu started with no rise; the"
                        " longest %lu us from the copy to the start, %lu us"
                        " of a synced DMA; a start %lu us late, %lu us early"
-                       " at most; %lu unboosts waited, the longest %lu us\n",
-                       current_tick / HZ, c.synced, c.missed, c.ready_max,
-                       c.push_max, c.late_max, c.early_max, c.held,
-                       c.held_max);
+                       " at most; %lu unboosts waited, the longest %lu us;"
+                       " %lu of %lu rows sent, %lu updates the same\n",
+                       current_tick / HZ, lcd_type, c.synced, c.missed,
+                       c.ready_max, c.push_max, c.late_max, c.early_max, c.held,
+                       c.held_max, c.rows_sent, c.rows_asked, c.same);
     if (len >= (int)size) /* cut: it still ends its line */
     {
         len = size - 1;
@@ -1717,7 +1719,7 @@ void health_flush(void)
     const int panel_len = 0;
 #endif
 #ifdef HAVE_LCD_TE_SYNC
-    static char te[NOTE_MAX];
+    static char te[TE_LINE_MAX];
     const int te_len = te_line(te, sizeof(te));
 #else
     const char *te = NULL;

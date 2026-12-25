@@ -1171,6 +1171,7 @@ MAKE_MENU(main_menu_, ID2P(LANG_SETTINGS), NULL,
 #endif
         &language_item,
         &show_legal_item,
+        &debug_menu_item,
 #if defined(HAVE_TAGCACHE) && defined(HAVE_SYNCED_MENU_COVERS)
         &rebuild_covers_item,
 #endif
