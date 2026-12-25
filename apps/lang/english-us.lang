@@ -29522,3 +29522,17 @@
     *: "Shuffle Play"
   </voice>
 </phrase>
+<phrase>
+  id: LANG_ANIMATIONS
+  desc: in Settings > Appearance: how fast the slides between screens are, Normal, Fast or Off
+  user: core
+  <source>
+    *: "Animations"
+  </source>
+  <dest>
+    *: "Animations"
+  </dest>
+  <voice>
+    *: "Animations"
+  </voice>
+</phrase>

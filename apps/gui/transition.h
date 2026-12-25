@@ -31,6 +31,14 @@ enum transition_dir {
     TRANSITION_BACK,
 };
 
+/* Settings > Appearance > Animations (global_settings.animations): how fast
+   all of these go, or that none does */
+enum animations {
+    ANIMATIONS_NORMAL,
+    ANIMATIONS_FAST,
+    ANIMATIONS_OFF,
+};
+
 #if LCD_DEPTH == 16 && LCD_STRIDEFORMAT != VERTICAL_STRIDE && !defined(BOOTLOADER)
 void transition_begin(enum transition_dir dir);
 /* the same from a screen of the whole width, whatever the list's is: a

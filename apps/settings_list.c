@@ -99,6 +99,7 @@
 #include "title_time.h"
 #include "after_album.h"
 #include "boot_logo.h"
+#include "gui/transition.h"
 #ifdef HAVE_CPU_OVERCLOCK
 #include "overclock.h"
 #endif
@@ -3680,6 +3681,12 @@ const struct settings_list settings[] = {
                    boot_logo_changed, BOOT_LOGO_COUNT,
                    ID2P(LANG_BOOT_LOGO_ROCKWHEEL),
                    ID2P(LANG_BOOT_LOGO_SILVER), ID2P(LANG_BOOT_LOGO_RED)),
+#endif
+#ifdef HAVE_LCD_COLOR
+    /* Settings > Appearance, after Boot Logo: in the order of enum animations */
+    CHOICE_SETTING(0, animations, LANG_ANIMATIONS, ANIMATIONS_NORMAL,
+                   "animations", "normal,fast,off", NULL, 3,
+                   ID2P(LANG_NORMAL), ID2P(LANG_FAST), ID2P(LANG_OFF)),
 #endif
 #ifdef HAVE_SCROBBLER
     /* Last.fm: the plays in /.scrobbler.log, for an uploader to send to

@@ -25,6 +25,7 @@
 #include "statusbar-skinned.h"
 #include "misc.h"
 #include "plugin.h"
+#include "settings.h"
 #include "transition.h"
 #include "ui_theme.h"
 #include "fixedpoint.h"
@@ -105,6 +106,22 @@ static bool shade;
 #define DOORS_MS        200
 #define DOORS_LIST_MS   135
 #define DOORS_SHADOW    32  /* the shadow's columns, at most */
+
+/* Settings > Appearance > Animations: how much of a slide's time has gone by,
+   in its own ticks, which Fast has go by in 60 % of the time; and whether
+   there are none, the next screen shown at once as it's drawn in full */
+#define FAST_PERCENT 60
+
+static long slide_elapsed(long start, long now)
+{
+    return global_settings.animations == ANIMATIONS_FAST
+           ? (now - start) * 100 / FAST_PERCENT : now - start;
+}
+
+static bool slides_off(void)
+{
+    return global_settings.animations == ANIMATIONS_OFF;
+}
 
 /* The rows' tops of the screen being drawn (transition_row()), and of the one
    kept in old_pic: Zune's slides (zune_run()) */
@@ -324,7 +341,7 @@ static void doors_run(int edge)
             yield();
         lcd_update_wait();
         now = current_tick;
-        ms = MIN((now - start) * 1000 / HZ, DOORS_MS);
+        ms = MIN(slide_elapsed(start, now) * 1000 / HZ, DOORS_MS);
         doors_draw(edge, ms, keep, shadow);
         lcd_update_rect(0, 0, LCD_WIDTH, LCD_HEIGHT);
     } while (ms < DOORS_MS);
@@ -543,7 +560,7 @@ void transition_shade(const fb_data *over, const fb_data *under, bool down)
 {
     /* the time was up and the screen shown, or none to see a slide: the
        framebuffer, the slide's last frame, at once */
-    if (!lcd_release_updates() || !display_lit())
+    if (!lcd_release_updates() || !display_lit() || slides_off())
     {
         lcd_update();
         return;
@@ -600,8 +617,9 @@ void transition_keep(void)
 
 bool transition_open(void)
 {
-    if (!kept)
+    if (!kept || slides_off())
     {
+        kept = false;
         lcd_update();
         return false;
     }
@@ -705,7 +723,7 @@ static void view_run(void)
             yield();
         lcd_update_wait();
         now = current_tick;
-        t = MIN(now - start, ticks);
+        t = MIN(slide_elapsed(start, now), ticks);
         const int off = view_off(t, ticks);
         const int keep = LCD_WIDTH - off;
         for (int y = 0; y < rows; y++)
@@ -817,7 +835,7 @@ static void band_run(void)
             yield();
         lcd_update_wait();
         now = current_tick;
-        t = MIN(now - start, SLIDE_TICKS);
+        t = MIN(slide_elapsed(start, now), SLIDE_TICKS);
         if (!button_queue_empty())
             t = SLIDE_TICKS;
         /* as a menu's slide: an ease out of the third power */
@@ -879,7 +897,7 @@ static void shade_run(const fb_data *over, const fb_data *under, bool down)
             yield();
         lcd_update_wait();
         now = current_tick;
-        t = MIN(now - start, SLIDE_TICKS);
+        t = MIN(slide_elapsed(start, now), SLIDE_TICKS);
         const int left = SLIDE_TICKS - t;
         const int come = LCD_HEIGHT - LCD_HEIGHT * left * left * left
                                       / (SLIDE_TICKS * SLIDE_TICKS * SLIDE_TICKS);
@@ -992,7 +1010,7 @@ static void zune_run(void)
             yield();
         lcd_update_wait();
         now = current_tick;
-        ms = MIN((now - start) * 1000 / HZ, ZUNE_SLIDE_MS);
+        ms = MIN(slide_elapsed(start, now) * 1000 / HZ, ZUNE_SLIDE_MS);
         if (!button_queue_empty())
             ms = ZUNE_SLIDE_MS;
         short old_off[LCD_HEIGHT], new_off[LCD_HEIGHT];
@@ -1040,10 +1058,12 @@ void transition_run(void)
     if (!pending)
         return;
     pending = false;
-    /* the time was up and the screen shown */
-    if (!lcd_release_updates())
+    /* the time was up and the screen shown, or no slides */
+    if (!lcd_release_updates() || slides_off())
     {
         shade = false;
+        view_kind = 0;
+        band_h = 0;
         lcd_update();
         return;
     }
@@ -1161,7 +1181,7 @@ void transition_run(void)
             yield();
         lcd_update_wait();
         now = current_tick;
-        t = MIN(now - start, SLIDE_TICKS);
+        t = MIN(slide_elapsed(start, now), SLIDE_TICKS);
         /* fast, then settling: an ease out of the third power */
         int left = SLIDE_TICKS - t;
         int off = width - width * left * left * left

@@ -111,6 +111,10 @@ Copy Rockbox or RockWheel `.cfg` presets or AutoEq folders containing `Parametri
 
 My Presets lists up to 256 files and folders, nested up to four levels deep. AutoEq files can contain up to ten filters of types `PK`, `LSC` and `HSC`. Separate channel settings aren't supported. RockWheel calculates its own preamp adjustment from the curve.
 
+## Animations
+
+Settings › Appearance › Animations sets how fast screens slide in: Normal, Fast or Off. Fast takes about 60% of the time. With Off, the next screen shows as soon as it's drawn.
+
 ## Boot Logo
 
 Settings › Appearance › Boot Logo chooses the logo shown while RockWheel starts: Silver Pineapple, Red Pineapple or RockWheel. The new one shows the next time the iPod starts. A pineapple starts as an outline, and a beam of light fills it in. The iPod can't read its settings before the disk is ready, so the choice is also kept in `rockbox.ipod`. After you install a new version, the first start shows the silver pineapple and the next one shows your choice. On an iPod classic, the bootloader draws its own logo first, whatever you choose: the original's draws RockWheel's ring. The one built from this repository draws the pineapple's outline in the same place, so the light fills in what's already there. It isn't in the downloads.

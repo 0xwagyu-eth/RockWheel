@@ -546,6 +546,9 @@ MENUITEM_GROUP(appearance_group_now_playing, ID2P(LANG_NOW_PLAYING));
 #ifdef BOOT_LOGO_CHOICE
 MENUITEM_SETTING(boot_logo_item, &global_settings.boot_logo, NULL);
 #endif
+#ifdef HAVE_LCD_COLOR
+MENUITEM_SETTING(animations_item, &global_settings.animations, NULL);
+#endif
 MAKE_MENU(appearance_menu, ID2P(LANG_APPEARANCE), NULL, Icon_NOICON,
 #ifdef HAVE_LCD_COLOR
           &theme_folder, &dark_theme_item,
@@ -556,6 +559,9 @@ MAKE_MENU(appearance_menu, ID2P(LANG_APPEARANCE), NULL, Icon_NOICON,
 #endif
 #ifdef BOOT_LOGO_CHOICE
           &boot_logo_item,
+#endif
+#ifdef HAVE_LCD_COLOR
+          &animations_item,
 #endif
 #if defined(HAVE_TAGCACHE) && defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
           &appearance_group_covers,

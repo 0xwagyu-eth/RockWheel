@@ -1444,6 +1444,11 @@ struct user_settings
        (boot_logo.h), copied into rockbox.ipod for the next start */
     int boot_logo;
 #endif
+#ifdef HAVE_LCD_COLOR
+    /* Settings > Appearance > Animations: one of enum animations
+       (gui/transition.h), the slides between screens; Normal at first */
+    int animations;
+#endif
 };
 
 /* The most times the hint of where Sort By is shows (sort_by_hints), and that
