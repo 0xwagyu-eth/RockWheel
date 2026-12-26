@@ -64,6 +64,9 @@ static uint8_t        packet_count;
 
 static bool enabled;
 static bool exhausted;
+/* USB Audio Out's (usb_audio_out.c): no accessory and no libiap, nothing to
+ * announce, and the one rate in samprs is the host's choice */
+static bool plain;
 static bool track_attrs_sent;
 /* held by the PCM lock (pcm_play_lock(), pcm_switch_sink()) */
 static volatile unsigned int lock_count;
@@ -80,6 +83,9 @@ static void sink_set_freq(uint16_t freq) {
     }
     set_freq = freq;
     cur_freq = freq;
+    if(plain) {
+        return;
+    }
     /* an iAP2 car is told the rate by DA01, not by iAP1's packet, which would
      * go out amid that link's */
     usb_iap2_sink_rate(samprs[freq]);
@@ -245,6 +251,10 @@ static void sink_play(const void* addr, size_t size) {
     pulled_buf_cursor = 0;
     exhausted         = false;
 
+    if(plain) {
+        return;
+    }
+
     /* resolve pending play request before sending TrackNewAudioAttributes (by sink_set_freq).
      * some accessories will get confused when receiving it while waiting for an ack */
     struct IAPContext* ctx = _iap_acquire_ctx(true);
@@ -321,8 +331,8 @@ struct pcm_sink iap_pcm_sink = {
     },
 };
 
-bool iap_audio_init(void) {
-    check_act(usb_drv_batch_init(AS_EP_IN, batch_get_more) == 0, return false);
+static bool audio_init(int ep) {
+    check_act(usb_drv_batch_init(ep, batch_get_more) == 0, return false);
 
     for(size_t i = 0; i < USB_BATCH_SLOTS; i += 1) {
         staging_buffers[i].ptr    = staging_iram[i];
@@ -339,6 +349,10 @@ bool iap_audio_init(void) {
     packet_count     = 0;
 
     return true;
+}
+
+bool iap_audio_init(void) {
+    return audio_init(AS_EP_IN);
 }
 
 bool iap_audio_deinit(void) {
@@ -387,4 +401,59 @@ bool iap_audio_set_sampr(uint32_t sampr) {
     LOG("sampr=%lu, set_freq=%d cur_freq=%d", sampr, set_freq, cur_freq);
 
     return true;
+}
+
+/* the sink's rates, while it isn't the current one */
+static void plain_list(const unsigned long* list, size_t count) {
+    /* the packets are sized from these in the USB interrupt */
+    const int oldlevel = disable_irq_save();
+    memcpy(samprs, list, count * sizeof(list[0]));
+    iap_pcm_sink.caps.num_samprs   = count;
+    iap_pcm_sink.caps.default_freq = 0;
+    iap_pcm_sink.pending_freq      = 0;
+    iap_pcm_sink.configured_freq   = -1U; /* set anew at the switch */
+    set_freq                       = -1;
+    cur_freq                       = 0; /* silence is sized by it until then */
+    restore_irq(oldlevel);
+}
+
+bool plain_audio_init(int ep, uint32_t sampr) {
+    check_act(audio_init(ep), return false);
+    plain = true;
+    return plain_audio_set_sampr(sampr);
+}
+
+void plain_audio_deinit(void) {
+    static const unsigned long all[] = { SAMPR_48, SAMPR_44, SAMPR_32 };
+    plain_audio_close();
+    iap_audio_deinit();
+    plain_list(all, ARRAYLEN(all)); /* a car's again */
+    plain = false;
+}
+
+/* The mixer goes to the built-in sink and back, so that it and playback take
+ * the new rate as they do any sink's (audio_sink_rate()) */
+bool plain_audio_set_sampr(uint32_t sampr) {
+    if(sampr != SAMPR_48 && sampr != SAMPR_44 && sampr != SAMPR_32) {
+        return false;
+    }
+    if(iap_pcm_sink.caps.num_samprs == 1 && samprs[0] == sampr) {
+        return true;
+    }
+    const unsigned long list[]  = { sampr };
+    const bool          playing = pcm_current_sink() == PCM_SINK_IAP;
+    if(playing) {
+        mixer_switch_sink(PCM_SINK_BUILTIN);
+    }
+    plain_list(list, 1);
+    return !playing || mixer_switch_sink(PCM_SINK_IAP);
+}
+
+bool plain_audio_open(void) {
+    return mixer_switch_sink(PCM_SINK_IAP) && iap_audio_enable();
+}
+
+bool plain_audio_close(void) {
+    mixer_switch_sink(PCM_SINK_BUILTIN);
+    return iap_audio_disable();
 }

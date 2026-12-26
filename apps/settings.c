@@ -1298,6 +1298,9 @@ void settings_apply(bool read_disk)
     /* So does iPhone Mode, before a car may connect. */
     car_mode_apply(global_settings.car_mode);
 #endif
+#ifdef HAVE_USB_AUDIO_OUT
+    usb_audio_out_apply(global_settings.usb_audio_out);
+#endif
     menu_cover_changed(global_settings.moving_cover);
 #ifdef HAVE_TAGCACHE
     /* So do the lists' row covers; and Albums' rows are checked, which a .cfg

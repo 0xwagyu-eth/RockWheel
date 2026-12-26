@@ -284,6 +284,9 @@ static const struct {
 #ifdef HAVE_LISTENING_HISTORY
     { &global_settings.listening_history, LANG_HINT_LISTENING_HISTORY },
 #endif
+#ifdef HAVE_USB_AUDIO_OUT
+    { &global_settings.usb_audio_out, LANG_HINT_USB_AUDIO_OUT },
+#endif
 #ifdef HAVE_CPU_OVERCLOCK
     /* in red, as its name (menu_draw_value_line(), list.c) */
     { &global_settings.overclock, LANG_HINT_OVERCLOCK },

@@ -127,6 +127,24 @@ static struct mutex lcd_mutex;
 static uint16_t lcd_dblbuf[LCD_HEIGHT][LCD_WIDTH] CACHEALIGN_ATTR;
 static bool lcd_ispowered;
 
+#ifdef HAVE_HW_VIDEO_DISPLAY
+/* The display controller could not hand the LCD interface back: the LCD stays
+   off then, instead of waiting for its FIFO for ever */
+static bool lcd_video_fault;
+/* What ends the controller's transfer that may still run: once, with
+   lcd_mutex held, before anything else uses the LCD interface */
+static void (*lcd_video_pending)(void);
+static void NO_INLINE lcd_video_complete(void)
+{
+    void (*complete)(void) = lcd_video_pending;
+    lcd_video_pending = NULL;
+    if (complete)
+        complete();
+}
+#else
+#define lcd_video_complete() do { } while (0)
+#endif
+
 /* TODO: there is no info about these specific drivers,
    some useful info on similar HW such as ILI9320, ILI9326, ILI9340 and */
 
@@ -673,6 +691,7 @@ void lcd_update_wait(void)
     /* under the lock: an update another thread has begun, which may yield
        for the DMA before it, copies and sends first, and is waited for */
     mutex_lock(&lcd_mutex);
+    lcd_video_complete();
     displaylcd_wait_dma();
     mutex_unlock(&lcd_mutex);
 }
@@ -743,6 +762,143 @@ static bool NO_INLINE lcd_changed_rows(int x, int *y, int width, int *height,
     return true;
 }
 #endif /* IPOD_6G && !BOOTLOADER */
+
+#ifdef HAVE_HW_VIDEO_DISPLAY
+/* The LCD interface for a display controller that streams to the panel
+   (lcd-s5l8702.h). From PodBox, on this driver's own waits */
+void lcd_video_delay(void)
+{
+    /* a tick of the timer, for what is written to the controller to settle;
+       bounded, should the timer have stopped */
+    const unsigned long start = USEC_TIMER;
+    for (unsigned spins = 0; spins < 4096 && USEC_TIMER == start; spins++);
+}
+
+static bool lcd_video_wait(uint32_t mask, uint32_t wanted)
+{
+    const unsigned long start = USEC_TIMER;
+    const long until = current_tick + HZ / 4 + 1;
+    while ((LCD_STATUS & mask) != wanted)
+    {
+        if (USEC_TIMER - start >= 250000 || TIME_AFTER(current_tick, until))
+            return false;
+        yield();
+    }
+    return true;
+}
+
+int lcd_video_begin(uint32_t *saved_mode)
+{
+    mutex_lock(&lcd_mutex);
+    /* the controller's own before; an update readied for the TE line, and
+       the DMA */
+    lcd_video_complete();
+    displaylcd_wait_dma();
+    if (!lcd_ispowered || lcd_video_fault
+        || lcd_info->mpuiface != LCD_MPUIFACE_PAR18
+        || !lcd_video_wait(0x12, 2))
+    {
+        mutex_unlock(&lcd_mutex);
+        return -1;
+    }
+#ifdef HAVE_LCD_CHANGED_ROWS
+    lcd_shown_forget();
+#endif
+    *saved_mode = LCD_CON;
+    return 0;
+}
+
+int lcd_video_window(int x, int y, int width, int height)
+{
+    /* as displaylcd_setup(), with waits that end */
+    const int xe = x + width - 1, ye = y + height - 1;
+    const uint16_t seq8[] = {
+        0x100 | R_COLUMN_ADDR_SET, x >> 8, x & 255, xe >> 8, xe & 255,
+        0x100 | R_ROW_ADDR_SET, y >> 8, y & 255, ye >> 8, ye & 255,
+        0x100 | R_MEMORY_WRITE
+    };
+#ifdef S5L_LCD_WITH_CMDSET16
+    const uint16_t regs[][2] = {
+        { R_HORIZ_ADDR_START_POS, x }, { R_HORIZ_ADDR_END_POS, xe },
+        { R_VERT_ADDR_START_POS, y }, { R_VERT_ADDR_END_POS, ye },
+        { R_HORIZ_GRAM_ADDR_SET, x }, { R_VERT_GRAM_ADDR_SET, y },
+    };
+#endif
+
+    if (!lcd_video_wait(2, 2))
+        return -1;
+    lcd_video_delay();
+    LCD_CON = lcd_cmd_mode;
+#ifdef S5L_LCD_WITH_CMDSET16
+    if (lcd_info->cmdset == LCD_CMDSET_16BIT)
+    {
+        for (unsigned i = 0; i < ARRAYLEN(regs); i++)
+        {
+            if (!lcd_video_wait(0x10, 0))
+                return -1;
+            LCD_WCMD = regs[i][0];
+            if (!lcd_video_wait(0x10, 0))
+                return -1;
+            LCD_WDATA = regs[i][1];
+        }
+        if (!lcd_video_wait(0x10, 0))
+            return -1;
+        LCD_WCMD = R_WRITE_DATA_TO_GRAM;
+    }
+    else
+#endif
+    for (unsigned i = 0; i < ARRAYLEN(seq8); i++)
+    {
+        if (!lcd_video_wait(0x10, 0))
+            return -1;
+        if (seq8[i] & 0x100)
+            LCD_WCMD = seq8[i] & 255;
+        else
+            LCD_WDATA = seq8[i];
+    }
+    if (!lcd_video_wait(2, 2))
+        return -1;
+    lcd_video_delay();
+    LCD_CON = lcd_frame_mode;
+    return 0;
+}
+
+int lcd_video_restore(uint32_t saved_mode)
+{
+    if (!lcd_video_wait(0x12, 2))
+    {
+        lcd_video_fault = true;
+        lcd_ispowered = false;
+        return -1;
+    }
+    if (LCD_CON != saved_mode)
+    {
+        lcd_video_delay();
+        LCD_CON = saved_mode;
+    }
+    return 0;
+}
+
+int lcd_video_end(uint32_t saved_mode)
+{
+    const int result = lcd_video_restore(saved_mode);
+    mutex_unlock(&lcd_mutex);
+    return result;
+}
+
+void lcd_video_release(void (*complete)(void))
+{
+    lcd_video_pending = complete;
+    mutex_unlock(&lcd_mutex);
+}
+
+void lcd_video_finish(void)
+{
+    mutex_lock(&lcd_mutex);
+    lcd_video_complete();
+    mutex_unlock(&lcd_mutex);
+}
+#endif /* HAVE_HW_VIDEO_DISPLAY */
 
 /* A rectangle of the framebuffer to the display, as it is: with lcd_mutex
    held and the LCD powered; if te, timed by the TE line where it can be */
@@ -868,6 +1024,7 @@ void lcd_update_rect(int x, int y, int width, int height)
 
     /* FIXME: ISR()->panicf()->lcd_update() blocks forever */
     mutex_lock(&lcd_mutex);
+    lcd_video_complete(); /* which may find the LCD lost */
     if (lcd_ispowered)
         displaylcd_rect(x, y, width, height, true);
     mutex_unlock(&lcd_mutex);
@@ -906,6 +1063,7 @@ void lcd_blit_yuv(unsigned char * const src[3],
         /* The whole screen in its own RGB565, from the video player: sent
            from where it is, which stays as it is till the next one */
         mutex_lock(&lcd_mutex);
+        lcd_video_complete();
         if (lcd_ispowered)
         {
             displaylcd_wait_dma();
@@ -934,6 +1092,7 @@ void lcd_blit_yuv(unsigned char * const src[3],
 
     /* TODO: ISR()->panicf()->lcd_update() blocks forever */
     mutex_lock(&lcd_mutex);
+    lcd_video_complete();
     if (lcd_ispowered)
     {
         displaylcd_wait_dma();
@@ -1006,6 +1165,14 @@ bool lcd_active(void)
 static void lcd_powersave(void)
 {
     mutex_lock(&lcd_mutex);
+    lcd_video_complete();
+#ifdef HAVE_HW_VIDEO_DISPLAY
+    if (lcd_video_fault)
+    {
+        mutex_unlock(&lcd_mutex);
+        return;
+    }
+#endif
 
     displaylcd_wait_dma();
                                    // XXX: Do not change modes while data is being sent
@@ -1041,6 +1208,14 @@ void lcd_sleep(void)
 void lcd_awake(void)
 {
     mutex_lock(&lcd_mutex);
+    lcd_video_complete();
+#ifdef HAVE_HW_VIDEO_DISPLAY
+    if (lcd_video_fault)
+    {
+        mutex_unlock(&lcd_mutex);
+        return;
+    }
+#endif
     /* awake already, as at power-off: an update readied or under way is
        sent first, the command mode would break it */
     displaylcd_wait_dma();

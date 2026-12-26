@@ -908,6 +908,9 @@ static const struct plugin_api rockbox_api = {
 #ifdef HAVE_HW_H264
     &target_hw_h264_api,
 #endif
+#ifdef HAVE_HW_VIDEO_DISPLAY
+    &target_hw_video_display_api,
+#endif
 #ifdef HAVE_JPEG
     clip_jpeg_fd,
 #endif

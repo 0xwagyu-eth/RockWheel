@@ -65,9 +65,10 @@
 #define VIDEO_MAX_SAMPLES        400000u
 #define VIDEO_MAX_AUDIO_SAMPLES  600000u
 #define VIDEO_READ_BUFFER        (512u * 1024u)
-#define VIDEO_OUTPUT_BUFFER      (LCD_WIDTH * LCD_HEIGHT * 3u / 2u)
+#define VIDEO_OUTPUT_BUFFER      (LCD_WIDTH * LCD_HEIGHT * 2u)
 #define VIDEO_PCM_BUFFER         (256u * 1024u)
 #define VIDEO_OSD_SHOW_TICKS     (HZ * 4)
+#define VIDEO_OSD_ROWS           34
 #define VIDEO_RESUME_MAGIC       0x48323634u
 #define VIDEO_RESUME_FILE        PLUGIN_APPS_DATA_DIR \
                                  "/h264-resume-%08lx.dat"
@@ -695,7 +696,7 @@ static void video_draw_overlay(uint8_t * const *planes, bool paused,
     char volume[20];
     char minimum_volume[20];
     const char *unit = rb->sound_unit(SOUND_VOLUME);
-    int top = LCD_HEIGHT - 34;
+    int top = LCD_HEIGHT - VIDEO_OSD_ROWS;
     int bar_x = 2;
     int bar_y = top + 21;
     int bar_height = 8;
@@ -727,7 +728,7 @@ static void video_draw_overlay(uint8_t * const *planes, bool paused,
     duration_width = video_yuv_text_width(duration);
 
     /* Match MPEG player's raised purple OSD and element placement. */
-    video_yuv_rect(planes, 0, top, LCD_WIDTH, 34, 115, 117, 189);
+    video_yuv_rect(planes, 0, top, LCD_WIDTH, VIDEO_OSD_ROWS, 115, 117, 189);
     video_yuv_rect(planes, 0, top, LCD_WIDTH, 1, 220, 221, 239);
     video_yuv_rect(planes, 0, top + 1, LCD_WIDTH, 1, 159, 160, 210);
     video_yuv_rect(planes, 0, LCD_HEIGHT - 2, LCD_WIDTH, 1, 93, 95, 153);
@@ -748,6 +749,59 @@ static void video_draw_overlay(uint8_t * const *planes, bool paused,
                    volume, 255, 255, 255);
 }
 
+/* where a picture of that size goes on the screen, all of it, as large as
+ * fits */
+static void video_fit(int width, int height, int *x, int *y,
+                      int *draw_width, int *draw_height)
+{
+    *draw_width = LCD_WIDTH;
+    *draw_height = (int)((int64_t)height * LCD_WIDTH / width);
+    if (*draw_height > LCD_HEIGHT)
+    {
+        *draw_height = LCD_HEIGHT;
+        *draw_width = (int)((int64_t)width * LCD_HEIGHT / height);
+    }
+    *draw_width &= ~1;
+    *draw_height &= ~1;
+    *x = ((LCD_WIDTH - *draw_width) / 2) & ~1;
+    *y = ((LCD_HEIGHT - *draw_height) / 2) & ~1;
+}
+
+/* A picture to the screen by the display compositor, which reads it where it
+ * is, till video_hw_finish() or the next that's shown. overlay: a screen in
+ * RGB565 with the bar drawn in it, read as long, or NULL. 0, or less than 0
+ * for one it doesn't show: HW_VIDEO_DISPLAY_BUSY for now, else not at all,
+ * as with the video output on, and the CPU is to draw it. */
+static int video_hw_present(const uint8_t *y, const uint8_t *cb,
+                            const uint8_t *cr, int width, int height,
+                            int stride, const uint8_t *overlay)
+{
+    struct hw_video_frame f;
+    int left, top, w, h;
+
+    rb->memset(&f, 0, sizeof(f));
+    f.plane[0] = y;
+    f.plane[1] = cb;
+    f.plane[2] = cr;
+    f.stride[0] = stride;
+    f.stride[1] = f.stride[2] = stride / 2;
+    f.width = width & ~1;
+    f.height = height & ~1;
+    f.format = HW_VIDEO_I420;
+    video_fit(width, height, &left, &top, &w, &h);
+    if (overlay)
+        overlay += (LCD_HEIGHT - VIDEO_OSD_ROWS) * LCD_WIDTH * 2;
+    rb->hw_video_display->set_overlay(
+        (const uint16_t *)(const void *)overlay,
+        LCD_HEIGHT - VIDEO_OSD_ROWS, VIDEO_OSD_ROWS);
+    return rb->hw_video_display->present(&f, left, top, w, h);
+}
+
+static void video_hw_finish(void)
+{
+    rb->hw_video_display->finish();
+}
+
 static void video_draw_frame(const uint8_t *y, const uint8_t *cb,
                              const uint8_t *cr, int width, int height,
                              int stride, uint8_t *scaled, bool paused,
@@ -764,19 +818,17 @@ static void video_draw_frame(const uint8_t *y, const uint8_t *cb,
         width <= 0 || height <= 0 || stride < width)
         return;
 
-    draw_width = LCD_WIDTH;
-    draw_height = (int)((int64_t)height * LCD_WIDTH / width);
-    if (draw_height > LCD_HEIGHT)
-    {
-        draw_height = LCD_HEIGHT;
-        draw_width = (int)((int64_t)width * LCD_HEIGHT / height);
-    }
-    draw_width &= ~1;
-    draw_height &= ~1;
-    x = ((LCD_WIDTH - draw_width) / 2) & ~1;
-    y_pos = ((LCD_HEIGHT - draw_height) / 2) & ~1;
-
+    /* the one before off the screen's way, and its bar free to draw in */
+    video_hw_finish();
     planes[0] = scaled;
+    planes[1] = planes[2] = NULL;
+    video_draw_overlay(planes, paused, position_ms, duration_ms,
+                       overlay_visible);
+    if (video_hw_present(y, cb, cr, width, height, stride,
+                         overlay_visible ? scaled : NULL) == 0)
+        return;
+
+    video_fit(width, height, &x, &y_pos, &draw_width, &draw_height);
     planes[1] = scaled + LCD_WIDTH * LCD_HEIGHT;
     planes[2] = planes[1] + LCD_WIDTH * LCD_HEIGHT / 4;
     rb->memset(planes[0], 16, LCD_WIDTH * LCD_HEIGHT);
@@ -816,8 +868,12 @@ static void video_redraw_frame(struct vpu_h264 *decoder, uint8_t *scaled,
 
 /* ---- Main profile: the software decoder ----
  *
- * Pictures are decoded ahead into a queue, already of the screen's size, so
- * those that take long are made up for by those that don't. The queue is
+ * Pictures are decoded ahead into a queue, so those that take long are made up
+ * for by those that don't. They stay where they were decoded, for the display
+ * compositor to show from there: the CPU neither scales nor copies them. Only
+ * when it can't, as with the video output on, are they drawn by the CPU, as
+ * they are shown. With too little memory for a queue of those, it is of
+ * pictures already of the screen's size and format, by the CPU. The queue is
  * shown from the decoder's row callback as well, on time while a picture is
  * decoded. When it runs low the pictures no other refers to go without
  * deblocking, and when late without decoding. */
@@ -825,6 +881,7 @@ static void video_redraw_frame(struct vpu_h264 *decoder, uint8_t *scaled,
 #define SW_FRAME_BYTES      (LCD_WIDTH * LCD_HEIGHT * 2)
 #define SW_QUEUE_MAX        96
 #define SW_QUEUE_MIN        4
+#define SW_HELD_MIN         32      /* as they were decoded; else drawn ones */
 #define SW_KEEP_FREE        (256 * 1024)
 #define SW_SCREEN_US        23800   /* a picture's way to the screen */
 /* A number of seconds in it: the next video plays for that long, with two
@@ -841,13 +898,17 @@ struct sw_stats
     uint32_t decode_us, scale_us, blit_us, other_us, read_us;
     uint32_t decode_max_us;
     uint32_t start_us, end_us;
+    uint32_t composed;          /* of those shown, by the compositor */
+    uint32_t busy;              /* times it wasn't done with the one before */
 };
 
 struct sw_player
 {
     const struct mp4v_demux_res *demux;
     struct swh264 *decoder;
-    uint8_t *frames;
+    bool held;                  /* the queue is of the decoder's pictures */
+    struct swh264_frame queue[SW_QUEUE_MAX], on_screen;
+    uint8_t *frames;            /* or of these */
     uint32_t pts[SW_QUEUE_MAX];
     int size, head, count;
     uint8_t *window;            /* of the file */
@@ -861,7 +922,8 @@ struct sw_player
     long start_tick;
     long overlay_until;
     uint32_t displayed_ms, duration_ms;
-    uint8_t *copies;            /* two more, for the overlay */
+    size_t room;                /* that the copies and the queue have */
+    uint8_t *copies;            /* two, for the overlay */
     int copy;
     uint32_t sent_us;           /* the last picture, to the screen */
     int owed;                   /* pictures to leave out, in 256ths */
@@ -920,6 +982,62 @@ static uint32_t sw_clock_ms(const struct sw_player *p)
         (uint32_t)(((*rb->current_tick) - p->start_tick) * 1000 / HZ);
 }
 
+/* The decoder's picture to the screen. False if the one before is still on its
+ * way there, which it doesn't wait for. */
+static bool sw_show(struct sw_player *p, const struct swh264_frame *f,
+                    bool overlay)
+{
+    /* the bar, or all of the picture, in the one of the two that's not on its
+       way to the screen */
+    unsigned char *planes[3] =
+        { p->copies + (p->copy ^ 1) * SW_FRAME_BYTES, NULL, NULL };
+    int result;
+
+    video_draw_overlay(planes, p->paused, p->displayed_ms, p->duration_ms,
+                       overlay);
+    result = video_hw_present(f->y, f->cb, f->cr, f->width, f->height,
+                              f->stride, overlay ? planes[0] : NULL);
+    if (result == HW_VIDEO_DISPLAY_BUSY)
+    {
+        p->stats.busy++;
+        return false;
+    }
+    if (result < 0)
+    {
+        video_hw_finish();
+        sw_rgb_frame((uint16_t *)(void *)planes[0], f);
+        video_draw_overlay(planes, p->paused, p->displayed_ms,
+                           p->duration_ms, overlay);
+        rb->lcd_blit_yuv(planes, 0, 0, LCD_WIDTH, 0, 0, LCD_WIDTH,
+                         LCD_HEIGHT);
+    }
+    else
+        p->stats.composed++;
+    if (result < 0 || overlay)
+        p->copy ^= 1;
+    p->overlay_drawn = overlay;
+    p->sent_us = USEC_TIMER;
+    return true;
+}
+
+/* the first of the queue off it, not shown */
+static void sw_drop(struct sw_player *p)
+{
+    if (p->held)
+        swh264_hold(&p->queue[p->head], false);
+    p->head = (p->head + 1) % p->size;
+    p->count--;
+}
+
+/* The one before is let go of only now: it was read till this one was
+ * started. */
+static void sw_on_screen(struct sw_player *p, const struct swh264_frame *f)
+{
+    if (p->on_screen.pic)
+        swh264_hold(&p->on_screen, false);
+    p->on_screen = *f;
+}
+
 /* 3:2 both ways: of three samples the first, and the average of the others */
 static void sw_blit(struct sw_player *p, uint8_t *frame, bool overlay)
 {
@@ -944,7 +1062,7 @@ static void sw_blit(struct sw_player *p, uint8_t *frame, bool overlay)
 /* what is due to the screen; the slot shown last stays out of the queue */
 static void sw_show_due(struct sw_player *p)
 {
-    uint32_t now, t;
+    uint32_t now, t, before;
     bool overlay;
 
     if (p->paused || p->count == 0)
@@ -960,21 +1078,33 @@ static void sw_show_due(struct sw_player *p)
        after another than they are due, and make up for it */
     while (p->count > 2 && p->pts[(p->head + 2) % p->size] <= now)
     {
-        p->head = (p->head + 1) % p->size;
-        p->count--;
+        sw_drop(p);
         p->stats.dropped++;
     }
     t = USEC_TIMER;
-    p->last = p->frames + p->head * SW_FRAME_BYTES;
+    before = p->displayed_ms;
+    p->displayed_ms = p->pts[p->head];
+    overlay = TIME_BEFORE((*rb->current_tick), p->overlay_until);
+    if (p->held)
+    {
+        if (!sw_show(p, &p->queue[p->head], overlay))
+        {
+            p->displayed_ms = before;
+            return;
+        }
+        sw_on_screen(p, &p->queue[p->head]);
+    }
+    else
+    {
+        p->last = p->frames + p->head * SW_FRAME_BYTES;
+        sw_blit(p, p->last, overlay);
+    }
     if (p->have_frame)
     {
-        uint32_t gap = p->pts[p->head] - p->displayed_ms;
+        uint32_t gap = p->displayed_ms - before;
         p->stats.gap_ms = MAX(p->stats.gap_ms, gap);
         p->stats.gaps += gap > 70;
     }
-    p->displayed_ms = p->pts[p->head];
-    overlay = TIME_BEFORE((*rb->current_tick), p->overlay_until);
-    sw_blit(p, p->last, overlay);
     p->have_frame = true;
     p->head = (p->head + 1) % p->size;
     p->count--;
@@ -1165,8 +1295,14 @@ static void sw_collect(struct sw_player *p, bool flush)
         sw_show_due(p);
         slot = (p->head + p->count) % p->size;
         t = USEC_TIMER;
-        sw_rgb_frame((uint16_t *)(void *)(p->frames +
-                                          slot * SW_FRAME_BYTES), &f);
+        if (p->held)
+        {
+            swh264_hold(&f, true);
+            p->queue[slot] = f;
+        }
+        else
+            sw_rgb_frame((uint16_t *)(void *)(p->frames +
+                                              slot * SW_FRAME_BYTES), &f);
         p->pts[slot] = sw_pts_ms(p, f.tag + f.order);
         p->count++;
         p->stats.scale_us += USEC_TIMER - t;
@@ -1201,6 +1337,9 @@ static void sw_log(const struct sw_player *p, const char *title)
                  (unsigned long)(s->blit_us / m),
                  (unsigned long)(s->read_us / 1000),
                  (unsigned long)(s->other_us / 1000));
+    rb->fdprintf(fd, "  by the compositor %lu, busy %lu; held %d\n",
+                 (unsigned long)s->composed, (unsigned long)s->busy,
+                 (int)p->held);
     rb->close(fd);
 }
 
@@ -1268,7 +1407,7 @@ static void sw_bench(struct sw_player *p)
     uint32_t busy_line, busy_words, cache, free_blit, late_blit;
     int fd;
 
-    if ((size_t)p->size * SW_FRAME_BYTES < 2 * SW_BENCH_BYTES)
+    if (p->room < 2 * SW_BENCH_BYTES + 2 * SW_FRAME_BYTES)
         return;
     loop = USEC_TIMER;
     asm volatile ("1: subs %0, %0, #1\n\tbne 1b" : "+r" (n) : : "cc");
@@ -1364,7 +1503,9 @@ static void sw_speed_test(struct sw_player *p)
     int pass, crcs, shots;
 
     rb->splash(0, "Measuring the memory...");
-    sw_bench(p);
+    sw_bench(p);                /* writes over the queue's memory */
+    if (p->held)
+        swh264_add_extra(p->decoder, p->frames, p->size);
     crcs = rb->open(ROCKBOX_DIR "/h264-check.txt",
                     O_WRONLY | O_CREAT | O_TRUNC, 0666);
     shots = rb->open(ROCKBOX_DIR "/h264-shots.rgb",
@@ -1406,6 +1547,16 @@ static void sw_speed_test(struct sw_player *p)
                     sw_check(crcs, &f);
                 if (pass < 2)
                     continue;
+                if (p->held)
+                {
+                    video_hw_finish();
+                    swh264_hold(&f, true);
+                    sw_show(p, &f, false);
+                    sw_on_screen(p, &f);
+                    p->stats.shown++;
+                    p->stats.blit_us += USEC_TIMER - t;
+                    continue;
+                }
                 frame = p->frames + (p->stats.shown & 1) * SW_FRAME_BYTES;
                 sw_rgb_frame((uint16_t *)(void *)frame, &f);
                 p->stats.scale_us += USEC_TIMER - t;
@@ -1496,15 +1647,13 @@ static int video_sw_play(const char *filepath,
     }
     room = pool->end - pool->cursor;
     room = room > SW_KEEP_FREE ? room - SW_KEEP_FREE : 0;
-    p->size = MIN(room / SW_FRAME_BYTES, SW_QUEUE_MAX + 2) - 2;
-    p->frames = p->size >= SW_QUEUE_MIN ? video_pool_take(
-        pool, (size_t)(p->size + 2) * SW_FRAME_BYTES, 32) : NULL;
-    if (p->frames == NULL)
+    p->room = room & ~(size_t)31;
+    p->frames = video_pool_take(pool, p->room, 32);
+    if (p->frames == NULL || room < (SW_QUEUE_MIN + 2) * SW_FRAME_BYTES)
     {
         rb->splash(HZ * 2, "Not enough video memory");
         return -1;
     }
-    p->copies = p->frames + p->size * SW_FRAME_BYTES;
     sw_rgb_init();
     {
         int w = (demux->width + 15) & ~15, h = (demux->height + 15) & ~15;
@@ -1521,6 +1670,16 @@ static int video_sw_play(const char *filepath,
             rb->hw_h264->close(sw_chip);
         return -1;
     }
+    /* two for the CPU to draw in, then the queue's */
+    p->copies = p->frames;
+    p->frames += 2 * SW_FRAME_BYTES;
+    room = p->room - 2 * SW_FRAME_BYTES;
+    p->size = MIN(room / swh264_extra_size(p->decoder), SW_QUEUE_MAX);
+    p->held = p->size >= SW_HELD_MIN;
+    if (!p->held)
+        p->size = MIN(room / SW_FRAME_BYTES, SW_QUEUE_MAX);
+    else if (!rb->strcasestr(filepath, "speedtest"))
+        swh264_add_extra(p->decoder, p->frames, p->size);
     p->fd = rb->open(filepath, O_RDONLY);
     if (p->fd < 0)
     {
@@ -1639,7 +1798,9 @@ static int video_sw_play(const char *filepath,
             sample = first = to;
             at_ms = sw_pts_ms(p, sample);
             swh264_reset(p->decoder);
-            p->head = p->count = 0;
+            while (p->count > 0)
+                sw_drop(p);
+            p->head = 0;
             p->have_frame = false;
             p->filling = true;
             if (have_audio)
@@ -1656,7 +1817,15 @@ static int video_sw_play(const char *filepath,
         if (p->have_frame && p->count < p->size &&
             (redraw || (p->overlay_drawn &&
              !TIME_BEFORE((*rb->current_tick), p->overlay_until))))
-            sw_blit(p, p->last, redraw);
+        {
+            if (p->held)
+            {
+                video_hw_finish();
+                sw_show(p, &p->on_screen, redraw);
+            }
+            else
+                sw_blit(p, p->last, redraw);
+        }
         clock_ms = sw_clock_ms(p);
         if (p->audio_master && !p->paused &&
             (video_audio_failed() ||
@@ -1710,6 +1879,7 @@ static int video_sw_play(const char *filepath,
     sw_log_played();
 done:
     rb->close(p->fd);
+    rb->hw_video_display->off();
     swh264_reset(p->decoder);       /* waits for the chip */
     rb->hw_h264->close(sw_chip);
     if (!cpu_boosted)
@@ -1954,6 +2124,7 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
                 sample = video_sample_for_ms(&demux, (uint32_t)target,
                                              &timing);
                 pts_ms = video_pts_ms(&demux, &timing);
+                video_hw_finish();      /* open() clears the pictures */
                 rb->hw_h264->close(decoder);
                 decoder = rb->hw_h264->open(
                     decoder_buffer, decoder_size,
@@ -2061,6 +2232,7 @@ cleanup:
         video_audio_stop();
     if (video_fd >= 0)
         rb->close(video_fd);
+    rb->hw_video_display->off();
     if (decoder != NULL)
         rb->hw_h264->close(decoder);
     rb->pcmbuf_fade(false, false);

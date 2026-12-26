@@ -117,6 +117,9 @@ static inline bool usb_drv_is_set_address(const struct usb_ctrlrequest *req)
 void usb_drv_reset_endpoint(int endpoint, bool send);
 bool usb_drv_powered(void);
 int usb_drv_port_speed(void);
+/* DesignWare: the connections to come are at full speed at most, set before
+   usb_drv_init() */
+void usb_drv_full_speed_only(bool on);
 void usb_drv_cancel_all_transfers(void);
 void usb_drv_set_test_mode(int mode);
 bool usb_drv_connected(void);

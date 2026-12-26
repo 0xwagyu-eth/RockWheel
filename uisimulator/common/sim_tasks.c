@@ -252,6 +252,23 @@ void sim_trigger_usb(bool inserted)
 
 }
 
+#ifdef HAVE_USB_AUDIO_OUT
+void usb_audio_out_apply(bool on)
+{
+    (void)on;
+}
+
+void usb_audio_out_setting(bool on)
+{
+    (void)on;
+}
+
+bool usb_audio_out_on(void)
+{
+    return false;
+}
+#endif
+
 #ifdef HAVE_USB_ASK
 void usb_set_mode(int mode)
 {

@@ -143,6 +143,9 @@ static enum {
     CHARGE_FOR_SETTING, /* Charge Only, or Sync with a button held */
     CHARGE_FOR_ASK,     /* Ask Every Time, not answered */
     CHARGE_FOR_EJECT,   /* the disk given back after an eject */
+#ifdef HAVE_USB_AUDIO_OUT
+    CHARGE_FOR_AUDIO,   /* USB Audio Out: no disk to offer */
+#endif
 #ifdef USB_DISK_NEEDS_MEMORY
     CHARGE_FOR_MEMORY,  /* no memory for the disk's buffers */
 #endif
@@ -151,6 +154,10 @@ static enum {
 #if defined(HAVE_USB_ASK) && defined(HAVE_USBSTACK)
 static bool usb_charge_told;          /* this connection's host counted */
 static unsigned int usb_charge_seq;   /* connections counted */
+#endif
+#ifdef HAVE_USB_AUDIO_OUT
+static bool usb_audio_out;      /* the setting */
+static bool usb_audio_out_conn; /* and as this connection has it */
 #endif
 static uint32_t usb_broadcast_seqnum = 0x80000000;
 #if defined(USB_FIREWIRE_HANDLING) || \
@@ -232,6 +239,16 @@ static inline void usb_configure_drivers(int for_state)
 #ifdef USB_ENABLE_AUDIO
     // FIXME: doesn't seem to get set when loaded at boot...
     usb_audio = global_settings.usb_audio;
+#endif
+#ifdef HAVE_USB_AUDIO_OUT
+    /* alone, in either state */
+    if(usb_audio_out_conn && for_state != USB_EXTRACTED)
+    {
+        for(int i = 0; i < USB_NUM_DRIVERS; i++)
+            usb_core_enable_driver(i, i == USB_DRIVER_AUDIO_OUT);
+        usb_attach();
+        return;
+    }
 #endif
     switch(for_state)
     {
@@ -651,7 +668,7 @@ static void usb_set_host_present(bool present)
        it: with Car's USB Drive, the clock for a host that takes no
        configuration, and the watch for one that takes iAP's
        (usb_fallback.h). By Car itself: iAP is offered there too */
-    usb_fallback_host(usb_car_usb_drive());
+    usb_fallback_host(usb_car_usb_drive() && !usb_audio_out_on());
 #ifdef USB_SILENT_RECONNECT
     if(exclusive_storage_enabled) /* kept through a silent bus */
         usb_fallback_disk();
@@ -743,6 +760,26 @@ static void usb_charge_connection(int reason)
 #endif
 }
 
+/* A new connection's mode, by the USB row, or by USB Audio Out, charge-only
+   to all but its driver; a button held turns the row's */
+static void usb_connection_mode(bool turned)
+{
+#ifdef HAVE_USB_AUDIO_OUT
+    if(usb_audio_out_conn)
+    {
+        usb_power_only = true;
+        usb_charge_connection(CHARGE_FOR_AUDIO);
+        return;
+    }
+#endif
+    usb_power_only = (usb_mode != USB_MODE_MASS_STORAGE) != turned;
+    /* Ask Every Time charges until answered; a button held turns it,
+       as Charge Only, to Sync at once */
+    usb_charge_connection(!usb_power_only ? CHARGE_FOR_NONE
+                          : usb_mode == USB_MODE_ASK ? CHARGE_FOR_ASK
+                          : CHARGE_FOR_SETTING);
+}
+
 /* a host that proved itself an iPhone Mode car: never the disk
    (usb_core.c), and so never asked or shown the charging screen */
 static inline bool usb_charge_host_is_car(void)
@@ -796,6 +833,9 @@ enum
     RECONNECT_FALLBACK,   /* USB Drive's host took no configuration, or
                              iAP's: the plain drive (usb_fallback.h), by
                              the USB thread itself */
+#ifdef HAVE_USB_AUDIO_OUT
+    RECONNECT_AUDIO_OUT,  /* USB Audio Out switched on or off */
+#endif
 #ifdef USB_DISK_NEEDS_MEMORY
     RECONNECT_NO_MEMORY,  /* none for the disk's buffers */
     RECONNECT_MEMORY_FREED,
@@ -818,6 +858,24 @@ void usb_hand_back(void)
 void usb_car_changed(void)
 {
     queue_post(&usb_queue, USB_RECONNECT, RECONNECT_CAR);
+}
+#endif
+
+#ifdef HAVE_USB_AUDIO_OUT
+void usb_audio_out_apply(bool on)
+{
+    usb_audio_out = on;
+}
+
+void usb_audio_out_setting(bool on)
+{
+    usb_audio_out = on;
+    queue_post(&usb_queue, USB_RECONNECT, RECONNECT_AUDIO_OUT);
+}
+
+bool usb_audio_out_on(void)
+{
+    return usb_audio_out_conn;
 }
 #endif
 
@@ -888,6 +946,15 @@ static void usb_reconnect(int why)
 {
     if(why == RECONNECT_HAND_BACK)
         restart_mark_usb_phase(RESTART_USB_HAND_BACK);
+#ifdef HAVE_USB_AUDIO_OUT
+    /* a charger, USB off: for a computer its port may yet be */
+    if(why == RECONNECT_AUDIO_OUT && usb_adapter_there())
+    {
+        usb_audio_out_conn = usb_audio_out;
+        usb_connection_mode(false);
+        return;
+    }
+#endif
     /* the cable out meanwhile, or the state not what was asked for by now */
     if((usb_state != USB_INSERTED && usb_state != USB_POWERED)
        || usb_adapter_there())
@@ -920,6 +987,15 @@ static void usb_reconnect(int why)
             return;
         break;
 #endif
+#ifdef HAVE_USB_AUDIO_OUT
+    case RECONNECT_AUDIO_OUT:
+        /* back as it was by now; or the disk the computer's, whose next
+           connection has it. Without a host too, for one to come. */
+        if(usb_audio_out == usb_audio_out_conn
+           || exclusive_storage_requested || exclusive_storage_enabled)
+            return;
+        break;
+#endif
     default:
         /* a host's first request sets usb_host_present (ARC detects by
            request): a charger's is never. The plain drive's host may be
@@ -938,6 +1014,9 @@ static void usb_reconnect(int why)
         usb_fallback_take();
     else
         usb_fallback_ended(why == RECONNECT_CAR ? USB_FALLBACK_CAR
+#ifdef HAVE_USB_AUDIO_OUT
+                           : why == RECONNECT_AUDIO_OUT ? USB_FALLBACK_CAR
+#endif
                            : why == RECONNECT_HAND_BACK ? USB_FALLBACK_EJECTED
 #ifdef USB_DISK_NEEDS_MEMORY
                            : why != RECONNECT_OFFER_DISK ? USB_FALLBACK_MEMORY
@@ -947,6 +1026,14 @@ static void usb_reconnect(int why)
     usb_stack_enable(false);
     usb_stay_off_bus();
 
+#ifdef HAVE_USB_AUDIO_OUT
+    if(why == RECONNECT_AUDIO_OUT)
+    {
+        usb_audio_out_conn = usb_audio_out;
+        usb_connection_mode(false);
+    }
+    else
+#endif
     if(why != RECONNECT_CAR && why != RECONNECT_FALLBACK)
     {
         usb_power_only = usb_reconnect_charges(why);
@@ -1169,6 +1256,9 @@ static void NORETURN_ATTR usb_thread(void)
 
             usb_state = USB_POWERED;
 
+#ifdef HAVE_USB_AUDIO_OUT
+            usb_audio_out_conn = usb_audio_out;
+#endif
             usb_start();
 #ifndef BOOTLOADER
 #ifndef HAVE_USB_POWER
@@ -1178,16 +1268,13 @@ static void NORETURN_ATTR usb_thread(void)
 #endif
 #ifdef HAVE_USB_POWER
             /* Power (charging-only) button */
+#ifdef HAVE_USB_RECONNECT
+            usb_connection_mode(button_status() & ~USBPOWER_BTN_IGNORE);
+#else
             usb_power_only = usb_mode != USB_MODE_MASS_STORAGE;
             if(button_status() & ~USBPOWER_BTN_IGNORE) {
                 usb_power_only = !usb_power_only;
             }
-#ifdef HAVE_USB_RECONNECT
-            /* Ask Every Time charges until answered; a button held turns it,
-               as Charge Only, to Sync at once */
-            usb_charge_connection(!usb_power_only ? CHARGE_FOR_NONE
-                                  : usb_mode == USB_MODE_ASK ? CHARGE_FOR_ASK
-                                  : CHARGE_FOR_SETTING);
 #endif
 #endif
 

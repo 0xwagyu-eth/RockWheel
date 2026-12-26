@@ -3720,6 +3720,12 @@ const struct settings_list settings[] = {
                    ID2P(LANG_CAR_STANDARD), ID2P(LANG_CAR_IPHONE),
                    ID2P(LANG_CAR_USB_DRIVE)),
 #endif
+#ifdef HAVE_USB_AUDIO_OUT
+    /* USB Audio Out: the iPod a USB audio input to a speaker or computer, no
+       disk with it (usb.h); a cable that is in gets the change at once */
+    OFFON_SETTING(0, usb_audio_out, LANG_USB_AUDIO_OUT, false,
+                  "usb audio out", usb_audio_out_setting),
+#endif
 #ifdef HAVE_BATTERY_LEVEL_HOLD
     /* .resume.cfg's: the battery level shown at a power-off or a restart, to
        show again at boot (powermgmt.h); -1 at every other save. Not in

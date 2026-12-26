@@ -97,6 +97,12 @@
 #define USB_DW_DCFG_SPEED 0
 #endif
 
+static bool full_speed_only;
+void usb_drv_full_speed_only(bool on)
+{
+    full_speed_only = on;
+}
+
 /* The core's own waits, at most: Apple's limits (iPod classic 2.0.5), whose
  * firmware goes on without what it waited for */
 #define USB_DW_WAIT_US       100
@@ -1718,7 +1724,8 @@ static void usb_dw_init(void)
 #endif
     DWC_GAHBCFG = gahbcfg;
 
-    DWC_DCFG = NZLSOHSK | USB_DW_DCFG_SPEED;
+    /* DEVSPD 1: full speed on the PHY of high speed */
+    DWC_DCFG = NZLSOHSK | (full_speed_only ? 1 : USB_DW_DCFG_SPEED);
 #ifdef USB_DW_SHARED_FIFO
     /* Set EP mismatch counter to the maximum */
     DWC_DCFG |= EPMISCNT(0x1f);

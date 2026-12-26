@@ -1082,6 +1082,10 @@ MENUITEM_SETTING(car_item, &global_settings.car_mode, NULL);
    those in the Effects folder */
 MENUITEM_SETTING(car_effects_item, &global_settings.car_effects, NULL);
 #endif
+#ifdef HAVE_USB_AUDIO_OUT
+/* USB Audio Out, last: the music to a speaker's USB audio input */
+MENUITEM_SETTING(usb_audio_out_item, &global_settings.usb_audio_out, NULL);
+#endif
 /* Connections: what a computer and a car get on the USB port, each set once */
 #if defined(HAVE_USB_ASK) || defined(HAVE_CAR_SETTING)
 MAKE_MENU(settings_connections, ID2P(LANG_SETTINGS_CONNECTIONS), NULL,
@@ -1091,6 +1095,9 @@ MAKE_MENU(settings_connections, ID2P(LANG_SETTINGS_CONNECTIONS), NULL,
 #endif
 #ifdef HAVE_CAR_SETTING
           &car_item, &car_effects_item,
+#endif
+#ifdef HAVE_USB_AUDIO_OUT
+          &usb_audio_out_item,
 #endif
           );
 #endif

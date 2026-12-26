@@ -1002,6 +1002,9 @@ usbstack/usb_charging_only.c
 usbstack/usb_hid.c
 #endif
 #ifdef USB_ENABLE_IAP
+#ifdef IPOD_6G /* HAVE_USB_AUDIO_OUT, usb.h */
+usbstack/usb_audio_out.c
+#endif
 usbstack/iap/audio.c
 usbstack/iap/buffer.c
 usbstack/iap/debug.c
@@ -1728,6 +1731,7 @@ target/arm/s5l8702/ipod6g/storage_ata-6g.c
 #if defined(HAVE_HW_H264) && !defined(BOOTLOADER)
 target/arm/s5l8702/ipod6g/vpu-6g.c
 target/arm/s5l8702/ipod6g/vpu-h264-6g.c
+target/arm/s5l8702/ipod6g/clcd-6g.c
 #endif
 #if (CONFIG_RTC == RTC_NANO2G)
 target/arm/s5l8702/ipod6g/rtc-6g.c
