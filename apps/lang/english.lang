@@ -29385,3 +29385,17 @@
     *: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_THEME_SNAZZY
+  desc: a value of Theme under Settings > Appearance: the name of a look, Phil Graves's theme for Rockbox, a proper name kept as it is
+  user: core
+  <source>
+    *: "SNAZZY"
+  </source>
+  <dest>
+    *: "SNAZZY"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>

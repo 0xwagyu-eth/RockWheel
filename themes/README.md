@@ -142,6 +142,15 @@ pixel taller than the capitals, the others at the font's em.
   other colours, so it is under Modern's licence. For the 320x240 screen alone.
   `make_zune_theme.py` writes its skins and pictures, light and dark (see
   `Zune/README.md`).
+- **SNAZZY** by Phil Graves, based on SPAZZ by Chuck Lardo and SNAZZ/SNAZZ2 by
+  Jihoon Kim, with elements of adwaitapod by even Dook.
+  https://themes.rockbox.org/index.php?themeid=3627. Changed for this copy of
+  RockWheel, for the 320x240 screen alone. It is under Creative Commons
+  Attribution-ShareAlike 4.0, not the other themes' licence.
+  `make_snazzy_theme.py` writes its skins from `Snazzy/original` (see
+  `Snazzy/README.md`). Its Kode Mono fonts are under the SIL Open Font License
+  1.1 (`Kode-Mono-OFL.txt`), with letters of JetBrains Mono, under the same
+  (`JetBrains-Mono-OFL.txt`; `make_snazzy_fonts.sh`).
 - **iClassic Square** by Humberto Santana, derived from iLike by Alan Brito, itself
   ported from the 176x132 version by Hayden Pearce.
   https://themes.rockbox.org/index.php?themeid=1311&target=ipodvideo

@@ -546,6 +546,18 @@ void zune_colour_changed(int colour)
 }
 #endif
 
+#ifdef UI_THEME_HAS_SNAZZY
+void snazzy_colour_changed(int colour)
+{
+    (void)colour;
+    if (!settings_loaded)
+        return;
+    /* Now Playing's text in a cover's colour was made for the old ground */
+    cover_palette_theme_changed();
+    ui_theme_snazzy_changed();
+}
+#endif
+
 void night_mode_changed(bool on)
 {
     if (settings_loaded)

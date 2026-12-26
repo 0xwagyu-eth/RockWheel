@@ -443,6 +443,21 @@ static int zune_colour_callback(int action,
 MENUITEM_SETTING(zune_colour_item, &global_settings.zune_colour,
                  zune_colour_callback);
 #endif
+#ifdef UI_THEME_HAS_SNAZZY
+/* and SNAZZY's pair of colours */
+static int snazzy_colour_callback(int action,
+                                 const struct menu_item_ex *this_item,
+                                 struct gui_synclist *this_list)
+{
+    (void)this_item;
+    (void)this_list;
+    if (action == ACTION_REQUEST_MENUITEM && !ui_theme_snazzy())
+        return ACTION_EXIT_MENUITEM;
+    return action;
+}
+MENUITEM_SETTING(snazzy_colour_item, &global_settings.snazzy_colour,
+                 snazzy_colour_callback);
+#endif
 #endif
 #ifdef HAVE_MOVING_COVER
 /* none with Album Art off, nor in a theme without the pane, as there's no
@@ -516,6 +531,9 @@ MAKE_MENU_DYNTEXT(theme_folder, theme_row_name, NULL, Icon_NOICON,
           &ui_theme_item, &classic_colour_item, &dieter_colour_item,
 #ifdef UI_THEME_HAS_ZUNE
           &zune_colour_item,
+#endif
+#ifdef UI_THEME_HAS_SNAZZY
+          &snazzy_colour_item,
 #endif
           &theme_colour_item, &tinted_background_item,
 #if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)

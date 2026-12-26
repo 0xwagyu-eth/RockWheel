@@ -270,7 +270,8 @@ static bool do_non_text_tags(struct gui_wps *gwps, struct skin_draw_info *info,
                 {
 #if LCD_DEPTH > 1
                     unsigned backup = skin_vp->vp.fg_pattern;
-                    skin_vp->vp.fg_pattern = rect->start_colour;
+                    skin_vp->vp.fg_pattern = ui_theme_snazzy() ?
+                        ui_theme_skin_text(rect->start_colour) : rect->start_colour;
 #endif
                     gwps->display->fillrect(rect->x, rect->y, rect->width,
                         rect->height);

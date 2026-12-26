@@ -314,7 +314,7 @@ static void set_surfaces(struct wps_data *data)
 
 static void skin_surfaces(struct wps_data *data)
 {
-    if (!data->wps_loaded || !ui_theme_current()->cover_tone)
+    if (!data->wps_loaded || !(ui_theme_current()->cover_tone || ui_theme_snazzy()))
         return;
     set_surfaces(data);
 }

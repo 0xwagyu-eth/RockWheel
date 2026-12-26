@@ -606,6 +606,19 @@ static void style_make(void)
         style.yes = style.fill = flat_part(C(UI_COLOUR_ACCENT), NO_OUTLINE);
         style.yes_text = LCD_WHITE;
     }
+    if (ui_theme_snazzy())
+    {
+        /* a card of the ground in a line of the ink, its Yes key inked */
+        style.panel = flat_part(C(UI_COLOUR_GROUND), C(UI_COLOUR_TEXT));
+        style.radius = 0;
+        style.key_radius = 1;
+        style.text = style.symbol = style.no_text = C(UI_COLOUR_TEXT);
+        style.hint = C(UI_COLOUR_HINT_TEXT);
+        style.no = style.track = flat_part(C(UI_COLOUR_SWITCH_OFF), NO_OUTLINE);
+        style.bar_h = 8;
+        style.bar_radius = 0;
+        return;
+    }
     if (global_settings.ui_theme == UI_THEME_MODERN || ui_theme_zune())
     {
         /* the corners of Quick Scroll's box (line.c draw_initial_box());

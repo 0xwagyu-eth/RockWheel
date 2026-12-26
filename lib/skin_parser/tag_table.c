@@ -218,6 +218,9 @@ static const struct tag_info legal_tags[] =
     TAG(SKIN_TOKEN_MENU_WIDE,             "LW", "", SKIN_REFRESH_DYNAMIC),
     /* the main menu is the list shown: Zune's has its place and no heading */
     TAG(SKIN_TOKEN_MENU_HOME,             "LH", "", SKIN_REFRESH_DYNAMIC),
+    /* a screen of the firmware's own is shown, no list, as the Control Center
+       or the equalizer: SNAZZY's lists are narrower than those need */
+    TAG(SKIN_TOKEN_OWN_SCREEN,            "LO", "", SKIN_REFRESH_DYNAMIC),
     /* the volume by the share of the volume bar, as "Volume: 62%", or with
        the limit, if one is set, as "Volume: 62/80%"; %nv(1) the level alone,
        "62%" or "62/80%"; %nv(2) beside the name, "Volume 62%"; Night Mode on */

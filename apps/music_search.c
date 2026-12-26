@@ -2633,7 +2633,7 @@ static void draw_field(struct screen *display)
                a dark look, where it hardly shows on the field, a lighter
                tone of the selection's own (ui_theme_dark_caret()); Zune's,
                whose selection is the ground, its accent */
-            display->set_foreground(ui_theme_zune() ? ui_colour(UI_COLOUR_ACCENT)
+            display->set_foreground(ui_theme_over_modern() ? ui_colour(UI_COLOUR_ACCENT)
                                     : ui_theme_dark() ? ui_theme_dark_caret(FIELD_FILL)
                                                     : (unsigned)UI_SETTINGS_SELECTOR_END);
             display->fillrect(text_x + text_w + 1, y + 3, 2, h - 6);

@@ -119,6 +119,7 @@ enum skin_token_type {
     SKIN_TOKEN_IMAGE_ABOUT_BACKDROP,
     SKIN_TOKEN_MENU_WIDE,
     SKIN_TOKEN_MENU_HOME,
+    SKIN_TOKEN_OWN_SCREEN,
     SKIN_TOKEN_VOLUME_PERCENT,
     SKIN_TOKEN_NIGHT_MODE,
     /* the track's kind, its release date, what is left of it and its speed */

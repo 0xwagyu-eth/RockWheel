@@ -1166,7 +1166,8 @@ static void grid_look(void)
     look.stock = false;
     look.theme_bar = theme != UI_THEME_MODERN && theme != UI_THEME_NEO;
 #ifdef UI_THEME_HAS_ZUNE
-    if (theme == UI_THEME_ZUNE)
+    /* and SNAZZY, on the same screens */
+    if (theme == UI_THEME_ZUNE || theme == UI_THEME_SNAZZY)
     {
         look.frame = rb->ui_colour(UI_COLOUR_ACCENT);
         look.theme_bar = false;

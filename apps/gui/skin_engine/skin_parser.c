@@ -2595,7 +2595,8 @@ static int convert_viewport(struct wps_data *data, struct skin_element* element)
     skin_vp->plain_bg = skin_vp->vp.bg_pattern;
 #ifdef HAVE_LCD_COLOR
     /* the settings' ground is in the theme's tone */
-    if (curr_screen == SCREEN_MAIN && ui_theme_current()->cover_tone)
+    if (curr_screen == SCREEN_MAIN
+        && (ui_theme_current()->cover_tone || ui_theme_snazzy()))
         skin_vp->plain_bg = ui_theme_plain_ground();
 #endif
 

@@ -361,10 +361,11 @@ static const char graphic_numeric[] = "graphic,numeric";
    took its look (settings.c cfg_was[]) */
 #if defined(UI_THEME_HAS_CLASSIC_5G)
 #ifdef UI_THEME_HAS_ZUNE
-#define UI_THEME_NAMES "classic,classic 5g,modern,neo,dieter,zune"
+#define UI_THEME_NAMES "classic,classic 5g,modern,neo,dieter,zune,snazzy"
 #define UI_THEME_PHRASES ID2P(LANG_THEME_CLASSIC), ID2P(LANG_THEME_CLASSIC_5G), \
                          ID2P(LANG_THEME_MODERN), ID2P(LANG_THEME_NEO), \
-                         ID2P(LANG_THEME_DIETER), ID2P(LANG_THEME_ZUNE)
+                         ID2P(LANG_THEME_DIETER), ID2P(LANG_THEME_ZUNE), \
+                         ID2P(LANG_THEME_SNAZZY)
 #else
 #define UI_THEME_NAMES "classic,classic 5g,modern,neo,dieter"
 #define UI_THEME_PHRASES ID2P(LANG_THEME_CLASSIC), ID2P(LANG_THEME_CLASSIC_5G), \
@@ -3660,6 +3661,16 @@ const struct settings_list settings[] = {
                    ID2P(LANG_COLOUR_MAGENTA), ID2P(LANG_COLOUR_ORANGE),
                    ID2P(LANG_COLOUR_BLUE), ID2P(LANG_COLOUR_LIME),
                    ID2P(LANG_COLOUR_PURPLE), ID2P(LANG_COLOUR_RED)),
+#endif
+#ifdef UI_THEME_HAS_SNAZZY
+    /* and in SNAZZY: its ink and ground, in the order of enum ui_snazzy_colour */
+    CHOICE_SETTING(F_CB_ON_SELECT_ONLY|F_CB_ONLY_IF_CHANGED, snazzy_colour,
+                   LANG_THEME_COLOUR, UI_SNAZZY_DEFAULT, "snazzy colour",
+                   "graphite,pink,green,blue,orange,purple",
+                   snazzy_colour_changed, UI_SNAZZY_COUNT,
+                   ID2P(LANG_COLOUR_GRAPHITE), ID2P(LANG_COLOUR_PINK),
+                   ID2P(LANG_COLOUR_GREEN), ID2P(LANG_COLOUR_BLUE),
+                   ID2P(LANG_COLOUR_ORANGE), ID2P(LANG_COLOUR_PURPLE)),
 #endif
 #ifdef BOOT_LOGO_CHOICE
     /* Settings > Appearance, after Explicit Badge: the logo at the start, in

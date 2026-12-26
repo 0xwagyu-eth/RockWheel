@@ -1377,7 +1377,7 @@ static void draw_cover(struct screen *display, int x, int y)
 #if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
     if (display->screen_type == SCREEN_MAIN)
     {
-        if (global_settings.ui_theme == UI_THEME_MODERN || ui_theme_zune())
+        if (global_settings.ui_theme == UI_THEME_MODERN || ui_theme_over_modern())
             line_draw_note(modern_note_header_alpha, MODERN_NOTE_HEADER_W,
                            MODERN_NOTE_HEADER_H,
                            x + (COVER_SIZE - MODERN_NOTE_HEADER_W) / 2,

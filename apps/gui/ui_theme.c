@@ -23,6 +23,7 @@
 #include <stdlib.h>
 #include "string-extra.h"
 #include "settings.h"
+#include "settings_list.h"
 #include "ui_theme.h"
 #include "screen_access.h"
 #include "viewport.h"
@@ -315,6 +316,9 @@ static const struct ui_cover_angle classic7g_angle = {
    dark, the default's: a name for the one chosen, which takes its place
    wherever a colour is asked for (zune_colour()) */
 #define ZUNE_ACCENT RGB(0xe7, 0x00, 0x8c)
+#endif
+#ifdef UI_THEME_HAS_SNAZZY
+#include "snazzy_palette.h"
 #endif
 
 static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
@@ -2059,6 +2063,170 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
         },
     },
 #endif
+#ifdef UI_THEME_HAS_SNAZZY
+    [UI_THEME_SNAZZY] = {
+        .look = {
+            {
+                .skin = "SNAZZY",
+                .backdrop = "-",
+                .colour = {
+                    [UI_COLOUR_TEXT]              = SNAZZY_LIGHT_INK,
+                    [UI_COLOUR_GROUND]            = SNAZZY_LIGHT_GROUND,
+                    [UI_COLOUR_GROUP_TEXT]        = SNAZZY_LIGHT_DIM,
+                    [UI_COLOUR_GROUP_BAR]         = SNAZZY_LIGHT_GROUND,
+                    [UI_COLOUR_VALUE]             = SNAZZY_LIGHT_DIM,
+                    [UI_COLOUR_VALUE_SELECTED]    = SNAZZY_LIGHT_GROUND,
+                    [UI_COLOUR_INITIAL_BOX]       = SNAZZY_LIGHT_INK,
+                    [UI_COLOUR_SCROLLBAR_EDGE]    = SNAZZY_LIGHT_GROUND,
+                    [UI_COLOUR_SEARCH_SECOND]     = SNAZZY_LIGHT_DIM,
+                    [UI_COLOUR_SEARCH_FIELD]      = SNAZZY_LIGHT_FAINT,
+                    [UI_COLOUR_SEARCH_RULE]       = SNAZZY_LIGHT_FAINT,
+                    [UI_COLOUR_SEARCH_DIM]        = SNAZZY_LIGHT_FAINT,
+                    [UI_COLOUR_SELECTOR_START]    = SNAZZY_LIGHT_INK,
+                    [UI_COLOUR_SELECTOR_END]      = SNAZZY_LIGHT_INK,
+                    [UI_COLOUR_SELECTOR_TEXT]     = SNAZZY_LIGHT_GROUND,
+                    [UI_COLOUR_QUIET]             = SNAZZY_LIGHT_DIM,
+                    [UI_COLOUR_LEAD]              = SNAZZY_LIGHT_DIM,
+                    [UI_COLOUR_BITRATE]           = SNAZZY_LIGHT_DIM,
+                    [UI_COLOUR_HINT_TEXT]         = SNAZZY_LIGHT_DIM,
+                    [UI_COLOUR_HINT_BAND]         = SNAZZY_LIGHT_GROUND,
+                    [UI_COLOUR_SCROLLBAR_THUMB]   = SNAZZY_LIGHT_INK,
+                    [UI_COLOUR_INITIAL_TEXT]      = SNAZZY_LIGHT_GROUND,
+                    [UI_COLOUR_COVER_TILE]        = SNAZZY_LIGHT_FAINT,
+                    [UI_COLOUR_NOTE_TOP]          = SNAZZY_LIGHT_DIM,
+                    [UI_COLOUR_NOTE_FOOT]         = SNAZZY_LIGHT_DIM,
+                    [UI_COLOUR_ACCENT]            = SNAZZY_LIGHT_INK,
+                    [UI_COLOUR_ROW_RULE]          = SNAZZY_LIGHT_FAINT,
+                    [UI_COLOUR_SWITCH_ON]         = SNAZZY_LIGHT_INK,
+                    [UI_COLOUR_SWITCH_OFF]        = SNAZZY_LIGHT_FAINT,
+                    [UI_COLOUR_SCROLLBAR_LINE]    = SNAZZY_LIGHT_FAINT,
+                    [UI_COLOUR_LYRICS_DIM]        = SNAZZY_LIGHT_DIM,
+                    [UI_COLOUR_RING_TRACK]        = SNAZZY_LIGHT_FAINT,
+                    [UI_COLOUR_GROUP_RULE]        = SNAZZY_LIGHT_FAINT,
+                    [UI_COLOUR_SETTINGS_SELECTOR] = SNAZZY_LIGHT_INK,
+                    [UI_COLOUR_BADGE]             = SNAZZY_LIGHT_DIM,
+                },
+                .scrollbar_track = { { 0xf7, 0xf7, 0xff }, { 0xf7, 0xf7, 0xff } },
+                .initial_opacity = 16,
+            },
+            {
+                .skin = "SNAZZY-Dark",
+                .backdrop = "-",
+                .colour = {
+                    [UI_COLOUR_TEXT]              = SNAZZY_DARK_INK,
+                    [UI_COLOUR_GROUND]            = SNAZZY_DARK_GROUND,
+                    [UI_COLOUR_GROUP_TEXT]        = SNAZZY_DARK_DIM,
+                    [UI_COLOUR_GROUP_BAR]         = SNAZZY_DARK_GROUND,
+                    [UI_COLOUR_VALUE]             = SNAZZY_DARK_DIM,
+                    [UI_COLOUR_VALUE_SELECTED]    = SNAZZY_DARK_GROUND,
+                    [UI_COLOUR_INITIAL_BOX]       = SNAZZY_DARK_INK,
+                    [UI_COLOUR_SCROLLBAR_EDGE]    = SNAZZY_DARK_GROUND,
+                    [UI_COLOUR_SEARCH_SECOND]     = SNAZZY_DARK_DIM,
+                    [UI_COLOUR_SEARCH_FIELD]      = SNAZZY_DARK_FAINT,
+                    [UI_COLOUR_SEARCH_RULE]       = SNAZZY_DARK_FAINT,
+                    [UI_COLOUR_SEARCH_DIM]        = SNAZZY_DARK_FAINT,
+                    [UI_COLOUR_SELECTOR_START]    = SNAZZY_DARK_INK,
+                    [UI_COLOUR_SELECTOR_END]      = SNAZZY_DARK_INK,
+                    [UI_COLOUR_SELECTOR_TEXT]     = SNAZZY_DARK_GROUND,
+                    [UI_COLOUR_QUIET]             = SNAZZY_DARK_DIM,
+                    [UI_COLOUR_LEAD]              = SNAZZY_DARK_DIM,
+                    [UI_COLOUR_BITRATE]           = SNAZZY_DARK_DIM,
+                    [UI_COLOUR_HINT_TEXT]         = SNAZZY_DARK_DIM,
+                    [UI_COLOUR_HINT_BAND]         = SNAZZY_DARK_GROUND,
+                    [UI_COLOUR_SCROLLBAR_THUMB]   = SNAZZY_DARK_INK,
+                    [UI_COLOUR_INITIAL_TEXT]      = SNAZZY_DARK_GROUND,
+                    [UI_COLOUR_COVER_TILE]        = SNAZZY_DARK_FAINT,
+                    [UI_COLOUR_NOTE_TOP]          = SNAZZY_DARK_DIM,
+                    [UI_COLOUR_NOTE_FOOT]         = SNAZZY_DARK_DIM,
+                    [UI_COLOUR_ACCENT]            = SNAZZY_DARK_INK,
+                    [UI_COLOUR_ROW_RULE]          = SNAZZY_DARK_FAINT,
+                    [UI_COLOUR_SWITCH_ON]         = SNAZZY_DARK_INK,
+                    [UI_COLOUR_SWITCH_OFF]        = SNAZZY_DARK_FAINT,
+                    [UI_COLOUR_SCROLLBAR_LINE]    = SNAZZY_DARK_FAINT,
+                    [UI_COLOUR_LYRICS_DIM]        = SNAZZY_DARK_DIM,
+                    [UI_COLOUR_RING_TRACK]        = SNAZZY_DARK_FAINT,
+                    [UI_COLOUR_GROUP_RULE]        = SNAZZY_DARK_FAINT,
+                    [UI_COLOUR_SETTINGS_SELECTOR] = SNAZZY_DARK_INK,
+                    [UI_COLOUR_BADGE]             = SNAZZY_DARK_DIM,
+                },
+                .scrollbar_track = { { 0x00, 0x00, 0x00 }, { 0x00, 0x00, 0x00 } },
+                .initial_opacity = 16,
+            },
+        },
+        .list_font = "22-KodeMono-SemiBold",
+        .selector_bevel = false,
+        .cover_colours = false,
+        .flat_cover = true,
+        .flat_bar = true,
+        .font = {
+            [UI_FONT_LIST]          = FONT_DIR "/22-KodeMono-SemiBold.fnt",
+            [UI_FONT_HINT]          = FONT_DIR "/15-KodeMono-SemiBold.fnt",
+            [UI_FONT_LEAD]          = FONT_DIR "/15-KodeMono-SemiBold.fnt",
+            [UI_FONT_VALUE]         = FONT_DIR "/15-KodeMono-SemiBold.fnt",
+            [UI_FONT_SUBLINE]       = FONT_DIR "/15-KodeMono-SemiBold.fnt",
+            [UI_FONT_HEADER_ARTIST] = FONT_DIR "/15-KodeMono-SemiBold.fnt",
+            [UI_FONT_HEADER_COUNTS] = FONT_DIR "/15-KodeMono-SemiBold.fnt",
+            [UI_FONT_MENU_VALUE]    = FONT_DIR "/15-KodeMono-SemiBold.fnt",
+            [UI_FONT_GROUP]         = FONT_DIR "/15-KodeMono-SemiBold.fnt",
+            [UI_FONT_INITIAL]       = FONT_DIR "/72-KodeMono-Bold.fnt",
+            [UI_FONT_HEADER_NAME]   = FONT_DIR "/22-KodeMono-SemiBold.fnt",
+        },
+        .metric = {
+            /* five rows between the lines */
+            [UI_METRIC_ROW_HEIGHT]             = 26,
+            [UI_METRIC_TEXT_INSET]             = 4,
+            [UI_METRIC_INITIAL_HEIGHT]         = 80,
+            [UI_METRIC_INITIAL_MARGIN]         = 16,
+            [UI_METRIC_INITIAL_RADIUS]         = 1,
+            [UI_METRIC_INITIAL_FLAT]           = 1,
+            [UI_METRIC_STATUS_ROWS]            = 20,
+            [UI_METRIC_PANEL_HEAD_PLAIN]       = 1,
+            [UI_METRIC_CHEVRON_MARGIN]         = 6,
+            [UI_METRIC_LEAD_GAP]               = 8,
+            [UI_METRIC_VALUE_MARGIN]           = 6,
+            [UI_METRIC_VALUE_MARGIN_CHEVRON]   = 20,
+            [UI_METRIC_VALUE_GAP]              = 12,
+            [UI_METRIC_HINT_X]                 = 4,
+            [UI_METRIC_HINT_TOP]               = 5,
+            [UI_METRIC_HINT_PITCH]             = 16,
+            [UI_METRIC_NAME_PART_CUT]          = 0,
+            [UI_METRIC_SUBLINE_GAP]            = 2,
+            [UI_METRIC_NAME_TEXT_DY]           = 0,
+            [UI_METRIC_SUBLINE_TOP_DY]         = 0,
+            [UI_METRIC_ROW_COVER_GAP]          = 10,
+            [UI_METRIC_ROW_COVER_INSET]        = 4,
+            [UI_METRIC_HEADER_COVER_TOP]       = 5,
+            [UI_METRIC_HEADER_COVER_GAP]       = 12,
+            [UI_METRIC_HEADER_TEXT_MARGIN]     = 12,
+            [UI_METRIC_HEADER_NAME_TOP]        = 4,
+            [UI_METRIC_HEADER_NAME_LEADING]    = 0,
+            [UI_METRIC_HEADER_ARTIST_GAP]      = 3,
+            [UI_METRIC_HEADER_COUNTS_GAP]      = 2,
+            [UI_METRIC_HEADER_FOOT]            = 5,
+            [UI_METRIC_HEADER_CENTRED]         = 1,
+            [UI_METRIC_SELECTION_INK]          = 1,
+            [UI_METRIC_ROW_RIGHT]              = 6,
+            [UI_METRIC_ROW_RIGHT_GAP]          = 16,
+            [UI_METRIC_GROUP_BAR]              = 3,
+            [UI_METRIC_LEAD_COLUMN]            = 24,
+            [UI_METRIC_SUBLINE_INK]            = 1,
+            [UI_METRIC_SCROLLBAR_LINE]         = 2,
+            [UI_METRIC_SCROLLBAR_THUMB_W]      = 3,
+            [UI_METRIC_ACCENT_MARKS]           = 1,
+            [UI_METRIC_SPLASH_RADIUS]          = 0,
+            [UI_METRIC_LYRICS_DIM]             = 1,
+            [UI_METRIC_PLAYING_SUBLINE]        = 1,
+            [UI_METRIC_RING_TRACK]             = 1,
+            [UI_METRIC_EXPLICIT_BADGE]         = 1,
+            [UI_METRIC_NO_PANE]                = 1,
+            [UI_METRIC_COVERFLOW_STOCK]        = 1,
+        },
+        .scrollbar_thumb = {
+            SNAZZY_DARK_INK, SNAZZY_DARK_INK, SNAZZY_DARK_INK, SNAZZY_DARK_INK, SNAZZY_DARK_INK,
+            SNAZZY_DARK_INK, SNAZZY_DARK_INK, SNAZZY_DARK_INK, SNAZZY_DARK_INK, SNAZZY_DARK_INK,
+        },
+    },
+#endif
 };
 
 const struct ui_theme *ui_theme_current(void)
@@ -2822,9 +2990,53 @@ void ui_theme_zune_changed(void)
 }
 #endif
 
-/* a colour of the theme's, its accent the one chosen */
+bool ui_theme_snazzy(void)
+{
+#ifdef UI_THEME_HAS_SNAZZY
+    return global_settings.ui_theme == UI_THEME_SNAZZY;
+#else
+    return false;
+#endif
+}
+
+bool ui_theme_over_modern(void)
+{
+    return ui_theme_zune() || ui_theme_snazzy();
+}
+
+#ifdef UI_THEME_HAS_SNAZZY
+static int snazzy_pair(void)
+{
+    const int pair = global_settings.snazzy_colour;
+    return pair >= 0 && pair < UI_SNAZZY_COUNT ? pair : UI_SNAZZY_DEFAULT;
+}
+
+/* the chosen pair's tone in the place of the default's */
+static unsigned snazzy_colour_in(unsigned colour, bool dark)
+{
+    const unsigned *const plain = snazzy_tones[UI_SNAZZY_DEFAULT][dark ? 1 : 0];
+    for (int i = 0; i < SNAZZY_TONES; i++)
+        if (colour == plain[i])
+            return snazzy_tones[snazzy_pair()][dark ? 1 : 0][i];
+    return colour;
+}
+
+unsigned ui_theme_snazzy_swatch(int colour, int quarter)
+{
+    if (colour < 0 || colour >= UI_SNAZZY_COUNT)
+        colour = UI_SNAZZY_DEFAULT;
+    /* the ink, and the quiet tone for the swatch's lower half */
+    return snazzy_tones[colour][global_settings.dark_theme ? 1 : 0][quarter >= 2 ? 1 : 0];
+}
+#endif
+
+/* a colour of the theme's, its accent the one chosen, or in SNAZZY its pair's */
 static unsigned zune_colour(unsigned colour)
 {
+#ifdef UI_THEME_HAS_SNAZZY
+    if (ui_theme_snazzy())
+        return snazzy_colour_in(colour, global_settings.dark_theme);
+#endif
 #ifdef UI_THEME_HAS_ZUNE
     if (colour == ZUNE_ACCENT && ui_theme_zune())
         return ui_theme_zune_swatch(global_settings.zune_colour, 0);
@@ -2834,7 +3046,7 @@ static unsigned zune_colour(unsigned colour)
 
 unsigned ui_theme_signal(void)
 {
-    if (ui_theme_zune())
+    if (ui_theme_over_modern())
         return ui_colour(UI_COLOUR_ACCENT);
     return signal_of(global_settings.dieter_colour, ui_theme_dark());
 }
@@ -3026,6 +3238,10 @@ bool ui_theme_accent_shown(void)
     if (ui_theme_zune())
         return global_settings.zune_colour != UI_ZUNE_DEFAULT;
 #endif
+#ifdef UI_THEME_HAS_SNAZZY
+    if (ui_theme_snazzy())
+        return snazzy_pair() != UI_SNAZZY_DEFAULT;
+#endif
 #ifdef HAVE_ACCENT
     return accent != NULL;
 #else
@@ -3175,7 +3391,7 @@ unsigned ui_theme_surface(unsigned colour)
     if (tone)
         return tone_now->surface[tone_surface_of(colour, global_settings.dark_theme)];
 #endif
-    return colour;
+    return ui_theme_snazzy() ? zune_colour(colour) : colour;
 }
 
 unsigned ui_theme_status_surface(unsigned colour)
@@ -3193,7 +3409,7 @@ unsigned ui_theme_status_surface(unsigned colour)
 /* (a greyscale screen's skins take its own ground, skin_parser.c) */
 unsigned ui_theme_plain_ground(void)
 {
-    return ui_theme_current()->cover_tone
+    return ui_theme_current()->cover_tone || ui_theme_snazzy()
            ? ui_theme_look(global_settings.dark_theme)->colour[UI_COLOUR_GROUND]
            : (unsigned)global_settings.bg_color;
 }
@@ -3460,13 +3676,67 @@ bool ui_theme_owns(const void *variable)
         || variable == &s->fg_color || variable == &s->bg_color
         || variable == &s->lss_color || variable == &s->lse_color
         || variable == &s->lst_color || variable == &s->list_selector_bevel
-        || variable == &s->list_text_padding;
+        || variable == &s->list_text_padding
+        || (ui_theme_snazzy()
+            && (variable == s->icon_file || variable == s->viewers_icon_file
+                || variable == &s->show_icons));
 #else
     /* none on a greyscale screen (ui_theme_to_settings()) */
     (void)variable;
     return false;
 #endif
 }
+
+#ifdef UI_THEME_HAS_SNAZZY
+/* the pair's, which the lists read from the settings */
+static void snazzy_to_settings(bool dark)
+{
+    struct user_settings *const s = &global_settings;
+    const unsigned *const colour = ui_theme_look(dark)->colour;
+    s->fg_color = snazzy_colour_in(colour[UI_COLOUR_TEXT], dark);
+    s->bg_color = snazzy_colour_in(colour[UI_COLOUR_GROUND], dark);
+    s->lss_color = snazzy_colour_in(colour[UI_COLOUR_SELECTOR_START], dark);
+    s->lse_color = snazzy_colour_in(colour[UI_COLOUR_SELECTOR_END], dark);
+    s->lst_color = snazzy_colour_in(colour[UI_COLOUR_SELECTOR_TEXT], dark);
+}
+
+/* its icons before the lists' rows, which no other theme shows: as it goes,
+   the settings are the defaults again */
+static void snazzy_icons(bool on)
+{
+    struct user_settings *const s = &global_settings;
+    if (on)
+    {
+        strmemccpy(s->icon_file, "SNAZZY", sizeof(s->icon_file));
+        strmemccpy(s->viewers_icon_file, "SNAZZY_viewer", sizeof(s->viewers_icon_file));
+        s->show_icons = true;
+    }
+    else if (!strcmp(s->icon_file, "SNAZZY"))
+    {
+        void *const own[] = { s->icon_file, s->viewers_icon_file, &s->show_icons };
+        for (unsigned i = 0; i < ARRAYLEN(own); i++)
+        {
+            const struct settings_list *const setting = find_setting(own[i]);
+            if (setting)
+                reset_setting(setting, setting->setting);
+        }
+    }
+}
+
+void ui_theme_snazzy_changed(void)
+{
+    if (!ui_theme_snazzy())
+        return;
+    snazzy_to_settings(global_settings.dark_theme);
+    screens[SCREEN_MAIN].set_foreground(global_settings.fg_color);
+    screens[SCREEN_MAIN].set_background(global_settings.bg_color);
+    skin_surfaces_changed();
+    skin_request_full_update(CUSTOM_STATUSBAR);
+    skin_request_full_update(WPS);
+    sb_skin_force_next_update();
+    viewportmanager_theme_changed(THEME_STATUSBAR);
+}
+#endif
 
 void ui_theme_to_settings(bool dark)
 {
@@ -3488,6 +3758,11 @@ void ui_theme_to_settings(bool dark)
     s->lss_color = look->colour[UI_COLOUR_SELECTOR_START];
     s->lse_color = look->colour[UI_COLOUR_SELECTOR_END];
     s->lst_color = look->colour[UI_COLOUR_SELECTOR_TEXT];
+#ifdef UI_THEME_HAS_SNAZZY
+    if (ui_theme_snazzy())
+        snazzy_to_settings(dark);
+    snazzy_icons(ui_theme_snazzy());
+#endif
     s->list_selector_bevel = theme->selector_bevel;
     s->list_text_padding = theme->metric[UI_METRIC_TEXT_INSET];
 #ifdef HAVE_ACCENT

@@ -662,6 +662,9 @@ bool option_screen(const struct settings_list *setting,
 #ifdef UI_THEME_HAS_ZUNE
         || setting->setting == &global_settings.zune_colour
 #endif
+#ifdef UI_THEME_HAS_SNAZZY
+        || setting->setting == &global_settings.snazzy_colour
+#endif
         || setting->setting == &global_settings.dieter_colour)
     {
         colour_swatch = setting->setting == &global_settings.theme_colour
@@ -671,6 +674,10 @@ bool option_screen(const struct settings_list *setting,
 #ifdef UI_THEME_HAS_ZUNE
                         : setting->setting == &global_settings.zune_colour
                         ? ui_theme_zune_swatch
+#endif
+#ifdef UI_THEME_HAS_SNAZZY
+                        : setting->setting == &global_settings.snazzy_colour
+                        ? ui_theme_snazzy_swatch
 #endif
                         : ui_theme_signal_swatch;
         lists.callback_draw_item = colour_row_draw;

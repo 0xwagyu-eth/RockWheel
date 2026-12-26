@@ -1,0 +1,44 @@
+# SNAZZY-Dark: the radio, for RockWheel, on SNAZZY's lines. Made by
+# themes/tools/make_snazzy_theme.py
+%wd
+%Fl(3,15-KodeMono-SemiBold.fnt)
+%Fl(5,29-KodeMono-SemiBold.fnt)
+%Fl(6,72-KodeMono-Bold.fnt)
+%Fl(7,29-KodeMono-SemiBold.fnt)
+%Fl(8,12-KodeMono-SemiBold.fnt)
+%Fl(9,22-KodeMono-SemiBold.fnt)
+%xl(VBB,vb_back.bmp,0,0)
+%xl(VB,vb.bmp,0,0)
+%Vd(freq)
+%?mv(2.0)<%Vd(volume)|%?tv<%Vd(dial)|%?if(%mp, =, 9)<%Vd(rdsdim)|%Vd(rds)>>>
+%V(20,8,100,17,3)%Vf(FFFFFF)%Vb(000000)
+%aL%?cf<%cH:%cM|%cl:%cM%cP>
+%V(265,8,35,20,3)%Vf(FFFFFF)%Vb(000000)
+%aR%bl%%
+%V(20,25,280,30,5)%Vf(FFFFFF)%Vb(000000)
+%aL%Sx(Radio)
+%V(20,57,280,1,-)%Vf(FFFFFF)%Vb(000000)
+%dr(0,0,280,1)
+# the frequency, drawn by the firmware (apps/radio/radio_skin.c): the digits'
+# cell, their baseline on row 146; "MHz" and a favourite's triangle in the
+# colours of unit and fav; in standby each viewport's background
+%Vl(freq,11,87,298,77,6)%Vf(FFFFFF)%Vb(000000)
+%Vl(unit,0,0,1,1,7)%Vf(FFFFFF)%Vb(000000)
+%Vl(fav,0,0,1,1,-)%Vf(FFFFFF)%Vb(000000)
+# the dial over the strip, and the needle
+%Vl(dial,14,182,292,47,8)%Vf(FFFFFF)%Vb(000000)
+%Vl(needle,0,0,1,1,-)%Vf(FFFFFF)%Vb(000000)
+# the station's name (RDS), or a favourite's from a file, over its text; the
+# first viewport of each takes the dial away
+%Vl(rds,14,182,292,47,-)
+%Vl(rds,14,180,292,24,9)%Vf(FFFFFF)
+%s%ac%?ty<%ty|%?Tn<%Tn|>>
+%Vl(rds,14,208,292,17,3)%Vf(FFFFFF)
+%s%ac%tz
+%Vl(rdsdim,14,182,292,47,-)
+%Vl(rdsdim,14,180,292,24,9)%Vf(ADAAAD)
+%s%ac%?ty<%ty|%?Tn<%Tn|>>
+%Vl(rdsdim,14,208,292,17,3)%Vf(ADAAAD)
+%s%ac%tz
+%Vl(volume,14,182,292,47,-)%Vf(FFFFFF)%Vb(000000)
+%pv(96,14,100,18,VB,backdrop,VBB)

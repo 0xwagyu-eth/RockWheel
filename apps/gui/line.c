@@ -1410,8 +1410,8 @@ static const struct glyph glyphs[UI_THEME_COUNT][GLYPH_COUNT] = {
 
 static const struct glyph *glyph(int which)
 {
-    /* Zune's are Modern's */
-    const int theme = ui_theme_zune() ? UI_THEME_MODERN : global_settings.ui_theme;
+    /* Zune's and SNAZZY's are Modern's */
+    const int theme = ui_theme_over_modern() ? UI_THEME_MODERN : global_settings.ui_theme;
     return &glyphs[theme >= 0 && theme < UI_THEME_COUNT ? theme : UI_THEME_CLASSIC][which];
 }
 

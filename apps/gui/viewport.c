@@ -250,6 +250,14 @@ static bool is_theme_enabled(enum screen_type screen)
     return theme_stack[screen][top].enabled;
 }
 
+/* the theme shown is round a screen that laid itself out in a viewport of its
+   own, not round a list (%LO) */
+bool viewportmanager_own_screen(enum screen_type screen)
+{
+    const int top = theme_stack_top[screen];
+    return theme_stack[screen][top].enabled && theme_stack[screen][top].vp;
+}
+
 int viewport_get_nb_lines(const struct viewport *vp)
 {
     return vp->height/font_get(vp->font)->height;
