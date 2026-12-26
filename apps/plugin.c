@@ -1074,6 +1074,7 @@ static const struct plugin_api rockbox_api = {
 #ifdef HAVE_TAGCACHE
     tagcache_track_merged,
 #endif
+    volume_percent,
 };
 
 static int plugin_buffer_handle;

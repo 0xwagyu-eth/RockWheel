@@ -1,6 +1,7 @@
 mp4_demux.c
 video_audio.c
 video_pcm.c
+video_osd.c
 video_playback.c
 sw_h264.c
 sw_h264_dsp.c

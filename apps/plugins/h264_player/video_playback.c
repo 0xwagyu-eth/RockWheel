@@ -49,6 +49,7 @@
 #include "splash.h"
 #include "system.h"
 #include "video_audio.h"
+#include "video_osd.h"
 #include "video_pcm.h"
 #include "video_playback.h"
 #include "sw_h264.h"
@@ -68,7 +69,6 @@
 #define VIDEO_OUTPUT_BUFFER      (LCD_WIDTH * LCD_HEIGHT * 2u)
 #define VIDEO_PCM_BUFFER         (256u * 1024u)
 #define VIDEO_OSD_SHOW_TICKS     (HZ * 4)
-#define VIDEO_OSD_ROWS           34
 #define VIDEO_RESUME_MAGIC       0x48323634u
 #define VIDEO_RESUME_FILE        PLUGIN_APPS_DATA_DIR \
                                  "/h264-resume-%08lx.dat"
@@ -81,6 +81,7 @@ enum video_input_action
     VIDEO_INPUT_MENU,
     VIDEO_INPUT_SEEK_BACK,
     VIDEO_INPUT_SEEK_FORWARD,
+    VIDEO_INPUT_RESTART,
 };
 
 struct video_resume_record
@@ -460,6 +461,7 @@ static enum video_input_action video_input(bool *paused, long *start_tick,
     if (action == ACTION_WPS_VOLUP)
     {
         video_volume_change(1);
+        video_osd_show_volume(true);
         *overlay_until = (*rb->current_tick) + VIDEO_OSD_SHOW_TICKS;
         *redraw = true;
         return VIDEO_INPUT_NONE;
@@ -467,18 +469,26 @@ static enum video_input_action video_input(bool *paused, long *start_tick,
     if (action == ACTION_WPS_VOLDOWN)
     {
         video_volume_change(-1);
+        video_osd_show_volume(true);
         *overlay_until = (*rb->current_tick) + VIDEO_OSD_SHOW_TICKS;
         *redraw = true;
         return VIDEO_INPUT_NONE;
     }
     if (action == ACTION_WPS_SKIPPREV || action == ACTION_WPS_SEEKBACK)
+    {
+        video_osd_show_volume(false);
         return VIDEO_INPUT_SEEK_BACK;
+    }
     if (action == ACTION_WPS_SKIPNEXT || action == ACTION_WPS_SEEKFWD)
+    {
+        video_osd_show_volume(false);
         return VIDEO_INPUT_SEEK_FORWARD;
+    }
     if (action == ACTION_WPS_PLAY)
     {
         video_set_paused(!*paused, paused, start_tick, pause_started,
                          have_audio, cpu_boosted);
+        video_osd_show_volume(false);
         *overlay_until = (*rb->current_tick) + VIDEO_OSD_SHOW_TICKS;
         *redraw = true;
     }
@@ -489,38 +499,28 @@ static enum video_input_action video_input(bool *paused, long *start_tick,
     return VIDEO_INPUT_NONE;
 }
 
-enum video_menu_item
-{
-    VIDEO_MENU_RESUME = 0,
-    VIDEO_MENU_QUIT,
-};
-
 static enum video_input_action video_show_menu(
     bool *paused, long *start_tick, long *pause_started, bool have_audio,
     bool *cpu_boosted, long *overlay_until, bool *redraw)
 {
     bool resume_after = !*paused;
-    int selection;
-
-    MENUITEM_STRINGLIST(menu, "H.264 Player", NULL,
-                        ID2P(LANG_RESUME_PLAYBACK),
-                        ID2P(LANG_MENU_QUIT));
+    enum video_osd_choice choice;
 
     video_set_paused(true, paused, start_tick, pause_started, have_audio,
                      cpu_boosted);
-    rb->button_clear_queue();
-    selection = rb->do_menu(&menu, NULL, NULL, false);
-    rb->button_clear_queue();
-    if (selection == MENU_ATTACHED_USB)
+    choice = video_osd_menu();
+    if (choice == VIDEO_OSD_USB)
         return VIDEO_INPUT_USB;
-    if (selection == VIDEO_MENU_QUIT)
+    if (choice == VIDEO_OSD_QUIT)
         return VIDEO_INPUT_EXIT;
-    if (resume_after)
+    if (resume_after || choice == VIDEO_OSD_RESTART)
         video_set_paused(false, paused, start_tick, pause_started,
                          have_audio, cpu_boosted);
+    video_osd_show_volume(false);
     *overlay_until = (*rb->current_tick) + VIDEO_OSD_SHOW_TICKS;
     *redraw = true;
-    return VIDEO_INPUT_NONE;
+    return choice == VIDEO_OSD_RESTART ? VIDEO_INPUT_RESTART :
+        VIDEO_INPUT_NONE;
 }
 
 static void video_scale_plane(uint8_t *destination, int destination_stride,
@@ -576,177 +576,36 @@ static void video_yuv_color(int red, int green, int blue,
         ((112 * red - 94 * green - 18 * blue + 128) >> 8) + 128);
 }
 
-static void video_yuv_pixel(uint8_t * const *planes, int x, int y,
-                            int red, int green, int blue)
-{
-    uint8_t py;
-    uint8_t pu;
-    uint8_t pv;
-
-    if (x < 0 || x >= LCD_WIDTH || y < 0 || y >= LCD_HEIGHT)
-        return;
-    if (planes[1] == NULL)
-    {
-        /* the software player's, in the screen's format */
-        ((uint16_t *)(void *)planes[0])[y * LCD_WIDTH + x] =
-            (red >> 3) << 11 | (green >> 2) << 5 | blue >> 3;
-        return;
-    }
-    video_yuv_color(red, green, blue, &py, &pu, &pv);
-    planes[0][y * LCD_WIDTH + x] = py;
-    planes[1][(y / 2) * (LCD_WIDTH / 2) + x / 2] = pu;
-    planes[2][(y / 2) * (LCD_WIDTH / 2) + x / 2] = pv;
-}
-
-static void video_yuv_rect(uint8_t * const *planes, int x, int y,
-                           int width, int height,
-                           int red, int green, int blue)
-{
-    int row;
-    int column;
-
-    for (row = MAX(0, y); row < MIN(LCD_HEIGHT, y + height); row++)
-        for (column = MAX(0, x);
-             column < MIN(LCD_WIDTH, x + width); column++)
-            video_yuv_pixel(planes, column, row, red, green, blue);
-}
-
-static int video_yuv_text_width(const char *text)
-{
-    struct font *font = rb->font_get(FONT_SYSFIXED);
-    int width = 0;
-
-    if (font == NULL)
-        return 0;
-    while (*text != '\0')
-        width += rb->font_get_width(font, (unsigned char)*text++);
-    return width;
-}
-
-static void video_yuv_text(uint8_t * const *planes, int x, int y,
-                           const char *text,
-                           int red, int green, int blue)
-{
-    struct font *font = rb->font_get(FONT_SYSFIXED);
-
-    if (font == NULL || font->depth != 0)
-        return;
-    while (*text != '\0' && x < LCD_WIDTH)
-    {
-        unsigned char ch = *text++;
-        int glyph_width = rb->font_get_width(font, ch);
-        const unsigned char *bits = rb->font_get_bits(font, ch);
-        int column;
-
-        for (column = 0; column < glyph_width; column++)
-        {
-            const unsigned char *source = bits + column;
-            int row;
-
-            for (row = 0; row < (int)font->height; row++)
-                if (source[(row >> 3) * glyph_width] &
-                    (1u << (row & 7)))
-                    video_yuv_pixel(planes, x + column, y + row,
-                                    red, green, blue);
-        }
-        x += glyph_width;
-    }
-}
-
-static void video_time_text(uint32_t milliseconds, char *text, size_t size)
-{
-    uint32_t seconds = milliseconds / 1000u;
-
-    if (seconds >= 3600u)
-        rb->snprintf(text, size, "%lu:%02lu:%02lu",
-                 (unsigned long)(seconds / 3600u),
-                 (unsigned long)((seconds / 60u) % 60u),
-                 (unsigned long)(seconds % 60u));
-    else
-        rb->snprintf(text, size, "%lu:%02lu",
-                 (unsigned long)(seconds / 60u),
-                 (unsigned long)(seconds % 60u));
-}
-
-static void video_draw_status_icon(uint8_t * const *planes, int x, int y,
-                                   bool paused)
-{
-    int row;
-
-    if (paused)
-    {
-        video_yuv_rect(planes, x, y, 2, 9, 255, 255, 255);
-        video_yuv_rect(planes, x + 5, y, 2, 9, 255, 255, 255);
-        return;
-    }
-    for (row = 0; row < 9; row++)
-    {
-        int width = row <= 4 ? row + 1 : 9 - row;
-
-        video_yuv_rect(planes, x, y + row, width, 1, 255, 255, 255);
-    }
-}
-
+/* the theme's bar (video_osd.c) over a screen's foot */
 static void video_draw_overlay(uint8_t * const *planes, bool paused,
                                uint32_t position_ms, uint32_t duration_ms,
                                bool visible)
 {
-    char current[20];
-    char duration[20];
-    char volume[20];
-    char minimum_volume[20];
-    const char *unit = rb->sound_unit(SOUND_VOLUME);
-    int top = LCD_HEIGHT - VIDEO_OSD_ROWS;
-    int bar_x = 2;
-    int bar_y = top + 21;
-    int bar_height = 8;
-    int volume_right = LCD_WIDTH - 2;
-    int volume_field_width;
-    int volume_width;
-    int space_width;
-    int bar_width;
-    int fill_width;
-    int duration_width;
+    const int top = LCD_HEIGHT - VIDEO_OSD_ROWS;
+    const fb_data *bar;
+    int x;
+    int y;
 
     if (!visible)
         return;
+    bar = video_osd_bar(paused, position_ms, duration_ms);
+    if (planes[1] == NULL)
+    {
+        /* in the screen's format */
+        rb->memcpy(planes[0] + top * LCD_WIDTH * sizeof(*bar), bar,
+                   VIDEO_OSD_ROWS * LCD_WIDTH * sizeof(*bar));
+        return;
+    }
+    for (y = top; y < LCD_HEIGHT; y++)
+        for (x = 0; x < LCD_WIDTH; x++, bar++)
+        {
+            const int c = (y / 2) * (LCD_WIDTH / 2) + x / 2;
 
-    video_time_text(position_ms, current, sizeof(current));
-    video_time_text(duration_ms, duration, sizeof(duration));
-    rb->snprintf(volume, sizeof(volume), "%d%s",
-             rb->sound_val2phys(SOUND_VOLUME, rb->global_status->volume), unit);
-    rb->snprintf(minimum_volume, sizeof(minimum_volume), "%d%s",
-             rb->sound_val2phys(SOUND_VOLUME,
-                                rb->sound_min(SOUND_VOLUME)), unit);
-    volume_field_width = video_yuv_text_width(minimum_volume);
-    volume_width = video_yuv_text_width(volume);
-    space_width = video_yuv_text_width(" ");
-    bar_width = volume_right - volume_field_width - space_width - bar_x;
-    fill_width = duration_ms == 0 ? 0 :
-        (int)((uint64_t)MIN(position_ms, duration_ms) *
-              (bar_width - 2) / duration_ms);
-    duration_width = video_yuv_text_width(duration);
-
-    /* Match MPEG player's raised purple OSD and element placement. */
-    video_yuv_rect(planes, 0, top, LCD_WIDTH, VIDEO_OSD_ROWS, 115, 117, 189);
-    video_yuv_rect(planes, 0, top, LCD_WIDTH, 1, 220, 221, 239);
-    video_yuv_rect(planes, 0, top + 1, LCD_WIDTH, 1, 159, 160, 210);
-    video_yuv_rect(planes, 0, LCD_HEIGHT - 2, LCD_WIDTH, 1, 93, 95, 153);
-    video_yuv_rect(planes, 0, LCD_HEIGHT - 1, LCD_WIDTH, 1, 57, 58, 94);
-    video_yuv_text(planes, bar_x, top + 6, current, 255, 255, 255);
-    video_yuv_text(planes, bar_x + bar_width - duration_width, top + 6,
-                   duration, 255, 255, 255);
-    video_draw_status_icon(planes,
-                           bar_x + (bar_width - 7) / 2,
-                           top + 5, paused);
-    video_yuv_rect(planes, bar_x, bar_y, bar_width, bar_height,
-                   255, 255, 255);
-    video_yuv_rect(planes, bar_x + 1, bar_y + 1,
-                   bar_width - 2, bar_height - 2, 0, 0, 0);
-    video_yuv_rect(planes, bar_x + 1, bar_y + 1,
-                   fill_width, bar_height - 2, 255, 255, 255);
-    video_yuv_text(planes, volume_right - volume_width, bar_y,
-                   volume, 255, 255, 255);
+            video_yuv_color(FB_UNPACK_RED(*bar), FB_UNPACK_GREEN(*bar),
+                            FB_UNPACK_BLUE(*bar),
+                            &planes[0][y * LCD_WIDTH + x],
+                            &planes[1][c], &planes[2][c]);
+        }
 }
 
 /* where a picture of that size goes on the screen, all of it, as large as
@@ -1703,9 +1562,6 @@ static int video_sw_play(const char *filepath,
     at_ms = video_pts_ms(demux, &timing);
     rb->pcmbuf_fade(false, true);
     rb->sound_set(SOUND_VOLUME, rb->global_status->volume);
-    rb->lcd_set_foreground(LCD_BLACK);
-    rb->lcd_clear_display();
-    rb->lcd_update();
 
     /* some pictures first, so the sound doesn't start ahead of them */
     p->paused = p->filling = true;
@@ -1719,7 +1575,6 @@ static int video_sw_play(const char *filepath,
     p->paused = false;
     p->start_tick = (*rb->current_tick) -
         (long)((uint64_t)at_ms * HZ / 1000u);
-    p->overlay_until = (*rb->current_tick) + VIDEO_OSD_SHOW_TICKS;
     if (demux->audio_format == MAKEFOURCC('m', 'p', '4', 'a') &&
         demux->audio_codecdata_len > 0 && audio_workspace != NULL &&
         video_audio_init(filepath, demux, audio_workspace,
@@ -1739,6 +1594,8 @@ static int video_sw_play(const char *filepath,
             have_audio = p->audio_master = false;
         }
     }
+    video_osd_blank();
+    p->overlay_until = (*rb->current_tick) + VIDEO_OSD_SHOW_TICKS;
     p->stats.start_us = USEC_TIMER;
     p->stats.least = p->size;
     test_ticks = sw_test_seconds() * HZ;
@@ -1772,9 +1629,11 @@ static int video_sw_play(const char *filepath,
                     VIDEO_INPUT_SEEK_FORWARD;
         }
         if (action == VIDEO_INPUT_SEEK_BACK ||
-            action == VIDEO_INPUT_SEEK_FORWARD)
+            action == VIDEO_INPUT_SEEK_FORWARD ||
+            action == VIDEO_INPUT_RESTART)
         {
-            int64_t target = (int64_t)sw_clock_ms(p) +
+            int64_t target = action == VIDEO_INPUT_RESTART ? 0 :
+                (int64_t)sw_clock_ms(p) +
                 (action == VIDEO_INPUT_SEEK_BACK ? -10000 : 10000);
             uint32_t from = sample, to;
 
@@ -1922,6 +1781,7 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
     bool overlay_drawn = false;
     bool audio_master = false;
     enum video_input_action action = VIDEO_INPUT_NONE;
+    enum video_input_action early = VIDEO_INPUT_NONE;
     int result = -1;
     bool software;
 
@@ -1929,9 +1789,10 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
         buffer_size == 0)
         return -1;
 
-    rb->splash(0, "Loading video...");
     rb->cpu_boost(true);
     cpu_boosted = true;
+    video_osd_open(filepath);
+    video_osd_loading();
     rb->memset(&demux, 0, sizeof(demux));
     if (mp4v_demux_open(filepath, &demux,
                         probe_video_sample, 1,
@@ -1995,7 +1856,6 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
         rb->splash(HZ * 2, "Not enough video memory");
         goto cleanup;
     }
-    rb->splash(0, "Loading movie index...");
     if (mp4v_demux_open(filepath, &demux,
                         video_samples, demux.num_samples,
                         video_chunks, demux.num_stco,
@@ -2022,7 +1882,6 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
 
     /* Preparation, decode, and LCD presentation need the 108 MHz bus clock.
      * Keep one boost reference from table parsing through active playback. */
-    rb->splash(0, "Starting video...");
     decoder = rb->hw_h264->open(
         decoder_buffer, decoder_size,
         (demux.width + 15) & ~15, (demux.height + 15) & ~15);
@@ -2070,6 +1929,14 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
             rb->sleep(1);
             wait++;
         }
+        /* a skip or a restart as soon as that is for the loop below */
+        if (action == VIDEO_INPUT_SEEK_BACK ||
+            action == VIDEO_INPUT_SEEK_FORWARD ||
+            action == VIDEO_INPUT_RESTART)
+        {
+            early = action;
+            action = VIDEO_INPUT_NONE;
+        }
         if (video_audio_failed())
         {
             video_audio_stop();
@@ -2078,9 +1945,8 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
         }
     }
 
-    rb->lcd_set_foreground(LCD_BLACK);
-    rb->lcd_clear_display();
-    rb->lcd_update();
+    video_osd_blank();
+    overlay_until = (*rb->current_tick) + VIDEO_OSD_SHOW_TICKS;
     rb->backlight_on();
     rb->backlight_set_timeout(0);
     while (sample < demux.num_samples && action == VIDEO_INPUT_NONE)
@@ -2103,6 +1969,11 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
                 action = video_show_menu(
                     &paused, &start_tick, &pause_started, have_audio,
                     &cpu_boosted, &overlay_until, &redraw_requested);
+            if (early != VIDEO_INPUT_NONE && action == VIDEO_INPUT_NONE)
+            {
+                action = early;
+                early = VIDEO_INPUT_NONE;
+            }
             if (redraw_requested && have_frame)
             {
                 video_redraw_frame(decoder, scale_buffer, paused,
@@ -2110,9 +1981,10 @@ int video_h264_play(const char *filepath, void *buffer, size_t buffer_size)
                 overlay_drawn = true;
             }
             if (action == VIDEO_INPUT_SEEK_BACK ||
-                action == VIDEO_INPUT_SEEK_FORWARD)
+                action == VIDEO_INPUT_SEEK_FORWARD ||
+                action == VIDEO_INPUT_RESTART)
             {
-                int64_t target =
+                int64_t target = action == VIDEO_INPUT_RESTART ? 0 :
                     (int64_t)(audio_master ? video_pcm_get_clock_ms() :
                               pts_ms) +
                     (action == VIDEO_INPUT_SEEK_BACK ? -10000 : 10000);
@@ -2233,6 +2105,7 @@ cleanup:
     if (video_fd >= 0)
         rb->close(video_fd);
     rb->hw_video_display->off();
+    video_osd_close();
     if (decoder != NULL)
         rb->hw_h264->close(decoder);
     rb->pcmbuf_fade(false, false);
