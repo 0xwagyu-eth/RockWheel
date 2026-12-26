@@ -43,6 +43,9 @@
 #include "panic.h"
 #include "settings.h"
 #include "gui/ui_theme.h"
+#include "gui/setting_tiles.h"
+#include "version.h"
+#include "language.h"
 #include "settings_list.h"
 #include "night_mode.h"
 #include "option_select.h"
@@ -58,6 +61,9 @@
 #include "string-extra.h"
 #include "root_menu.h"
 #include "listening_history.h"
+#ifdef HAVE_TAGCACHE
+#include "tagcache.h"
+#endif
 #if CONFIG_TUNER
 #include "radio.h"
 #endif
@@ -153,6 +159,10 @@ extern const struct menu_item_ex main_menu_, settings_stereo, settings_playback,
    over Now Playing. */
 static bool menu_shows_values(const struct menu_item_ex *menu)
 {
+#ifdef UI_THEME_HAS_SLATE
+    if (menu_settings_pane())
+        return true;
+#endif
     return menu_wide() || menu == &main_menu_ || menu == &ipod_keyclick_menu
 #ifdef HAVE_CONTROL_CENTER
            || control_center_menu(menu)
@@ -379,6 +389,10 @@ static bool menu_has_hints(const struct menu_item_ex *menu)
     return false;
 }
 
+#define VALUE_MARGIN ui_metric(UI_METRIC_VALUE_MARGIN)
+#define VALUE_MARGIN_CHEVRON ui_metric(UI_METRIC_VALUE_MARGIN_CHEVRON)
+#define VALUE_GAP ui_metric(UI_METRIC_VALUE_GAP)
+
 static bool setting_changes_in_place(const struct settings_list *setting)
 {
     return setting && (HASFLAG(setting, F_BOOL_SETTING)
@@ -564,6 +578,10 @@ static const char *pane_name(const struct menu_item_ex *menu,
 }
 #endif /* UI_MAIN_MENU_PANE */
 
+#ifdef UI_THEME_HAS_SLATE
+/* the rows' text is for the pane beside them, which shows every value */
+static bool pane_whole_rows;
+#endif
 static const char* get_menu_item_name(int selected_item,
                                       void * data,
                                       char *buffer,
@@ -601,8 +619,31 @@ static const char* get_menu_item_name(int selected_item,
     }
 
     if ((menu->flags&MENU_DYNAMIC_DESC) && (type != MT_SETTING_W_TEXT))
-        return menu->menu_get_name_and_icon->list_get_name(selected_item,
+    {
+        const char *row = menu->menu_get_name_and_icon->list_get_name(selected_item,
             menu->menu_get_name_and_icon->list_get_name_data, buffer, buffer_len);
+#ifdef UI_THEME_HAS_SLATE
+        /* beside the pane a value that takes the name's room is only there */
+        const char *text = P2STR((const unsigned char *)row);
+        const char *tab = text ? strrchr(text, '\t') : NULL;
+        if (tab && text == buffer && !pane_whole_rows && menu_settings_pane()
+            && (unsigned char)tab[1] >= ' ')
+        {
+            const int font = screens[SCREEN_MAIN].getuifont();
+            const size_t len = tab - text;
+            int name_w, value_w;
+            buffer[len] = '\0';
+            font_getstringsize(buffer, &name_w, NULL, font);
+            font_getstringsize(buffer + len + 1, &value_w, NULL, font);
+            if (name_w + value_w <= ui_metric(UI_METRIC_PANE_LEFT)
+                   - ui_metric(UI_METRIC_TEXT_INSET)
+                   - ui_metric(UI_METRIC_VALUE_MARGIN_CHEVRON) - VALUE_GAP)
+                buffer[len] = '\t';
+            return buffer;
+        }
+#endif
+        return row;
+    }
 
     type = (menu->flags&MENU_TYPE_MASK);
     if ((type == MT_SETTING) || (type == MT_SETTING_W_TEXT))
@@ -619,8 +660,27 @@ static const char* get_menu_item_name(int selected_item,
             snprintf(buffer, buffer_len, "%s\t%c%s", setting_name,
                      MENU_SWITCH(on), setting_value(v, value, sizeof(value)));
         else
+        {
+#ifdef UI_THEME_HAS_SLATE
+            /* beside the pane, which has the value too, only of one changed
+               in place that fits after its name */
+            if (menu_settings_pane())
+            {
+                const char *text = P2STR((const unsigned char *)
+                                setting_value(v, value, sizeof(value)));
+                int name_w, value_w;
+                const int font = screens[SCREEN_MAIN].getuifont();
+                font_getstringsize(setting_name, &name_w, NULL, font);
+                font_getstringsize(text, &value_w, NULL, font);
+                if (!setting_changes_in_place(v)
+                    || name_w + value_w > ui_metric(UI_METRIC_PANE_LEFT)
+                       - ui_metric(UI_METRIC_TEXT_INSET) - VALUE_MARGIN - VALUE_GAP)
+                    return setting_name;
+            }
+#endif
             snprintf(buffer, buffer_len, "%s\t%s", setting_name,
                      setting_value(v, value, sizeof(value)));
+        }
         return buffer;
     }
     return P2STR(menu->callback_and_desc->desc);
@@ -671,9 +731,6 @@ static bool menu_is_group(int item, void *data)
 #define VALUE_COLOUR LIST_VALUE_COLOUR
 #define GROUP_COLOUR LIST_GROUP_COLOUR
 #define GROUP_BAR_COLOUR LIST_GROUP_BAR_COLOUR
-#define VALUE_MARGIN ui_metric(UI_METRIC_VALUE_MARGIN)
-#define VALUE_MARGIN_CHEVRON ui_metric(UI_METRIC_VALUE_MARGIN_CHEVRON)
-#define VALUE_GAP ui_metric(UI_METRIC_VALUE_GAP)
 #define LIGHT_LEAST 40 /* the least room a lighter text after a name needs */
 #define GROUP_FOOT_GAP 3 /* group band to next row, two-line lists */
 
@@ -1851,6 +1908,196 @@ bool menu_in_now_playing(void)
     return onplay_is_wps_menu(tree_root) && now_playing_away == 0;
 }
 
+#ifdef UI_THEME_HAS_SLATE
+static struct menu_pane pane;
+
+const struct menu_pane *menu_pane(void)
+{
+    return &pane;
+}
+
+bool menu_settings_pane(void)
+{
+    return ui_metric(UI_METRIC_SETTINGS_PANE) && !menu_theme_wide()
+           && menu_in_settings();
+}
+
+/* the pane as it is to be now, and the theme drawn again with it where it is
+   another, as for a panel (set_selected_panel()) */
+static void set_pane(const struct menu_pane *now)
+{
+    if (pane.kind == now->kind && pane.tile == now->tile
+        && pane.symbol == now->symbol && !strcmp(pane.name, now->name)
+        && !strcmp(pane.value, now->value))
+        return;
+    pane = *now;
+    viewportmanager_redraw_unshown();
+}
+
+/* the phrase of an item's row, -1 for none or a text */
+static int item_phrase(const struct menu_item_ex *item)
+{
+    const int type = item->flags & MENU_TYPE_MASK;
+    if (type == MT_SETTING || type == MT_SETTING_W_TEXT)
+    {
+        const struct settings_list *setting = find_setting(item->variable);
+        return setting ? setting->lang_id : -1;
+    }
+    return item->flags & MENU_HAS_DESC ?
+           P2ID(item->callback_and_desc->desc) : -1;
+}
+
+/* Shuffle's and Repeat's signs by their values, another setting's its own */
+static enum setting_tile value_tile(const void *variable, int phrase, int value)
+{
+    if (variable == &global_settings.playlist_shuffle)
+        return value ? TILE_SHUFFLE : TILE_SHUFFLE_OFF;
+    if (variable == &global_settings.repeat_mode)
+        return value == REPEAT_OFF ? TILE_REPEAT_OFF
+               : value == REPEAT_ONE ? TILE_REPEAT_ONE : TILE_REPEAT;
+    return setting_tile(phrase);
+}
+
+/* of a row of the main menu */
+static void home_pane(const struct menu_item_ex *item, struct menu_pane *now)
+{
+    static const struct {
+        signed char screen;
+        unsigned char symbol, tile;
+    } rows[] = {
+        { GO_TO_MAINMENU, MENU_SYMBOL_SETTINGS, 0 },
+        { GO_TO_EXTRAS, MENU_SYMBOL_PLUGINS, 0 },
+        { GO_TO_BROWSEPLUGINS, MENU_SYMBOL_PLUGINS, 0 },
+        { GO_TO_FILEBROWSER, MENU_SYMBOL_FILES, 0 },
+        { GO_TO_PLAYLISTS_SCREEN, MENU_SYMBOL_PLAYLISTS, 0 },
+        { GO_TO_SYSTEM_SCREEN, MENU_SYMBOL_SYSTEM, 0 },
+        { GO_TO_SHORTCUTMENU, MENU_SYMBOL_SHORTCUTS, 0 },
+        { GO_TO_RECENTBMARKS, MENU_SYMBOL_BOOKMARKS, 0 },
+#if CONFIG_TUNER
+        { GO_TO_FM, MENU_SYMBOL_RADIO, 0 },
+#endif
+#ifdef HAVE_RECORDING
+        { GO_TO_RECSCREEN, MENU_SYMBOL_RECORDING, 0 },
+#endif
+#ifdef HAVE_TAGCACHE
+        { GO_TO_DBBROWSER, MENU_SYMBOL_MUSIC, 0 },
+        { GO_TO_PODCASTS, MENU_SYMBOL_PODCASTS, 0 },
+        { GO_TO_AUDIOBOOKS, MENU_SYMBOL_AUDIOBOOKS, 0 },
+        { GO_TO_SHUFFLE_SONGS, 0, TILE_SHUFFLE },
+#endif
+    };
+    const int screen = (item->flags & MENU_TYPE_MASK) == MT_RETURN_VALUE ?
+                       item->value : GO_TO_ROOT;
+    now->kind = MENU_PANE_TILE;
+    now->tile = setting_tile(item_phrase(item));
+    if (screen == GO_TO_WPS)
+        now->kind = audio_status() ? MENU_PANE_COVER : MENU_PANE_SYMBOL;
+    now->symbol = screen == GO_TO_WPS ? MENU_SYMBOL_MUSIC : 0;
+    for (unsigned i = 0; i < ARRAYLEN(rows); i++)
+    {
+        if (rows[i].screen != screen)
+            continue;
+        now->symbol = rows[i].symbol;
+        now->tile = rows[i].tile;
+        if (now->symbol)
+            now->kind = MENU_PANE_SYMBOL;
+    }
+#ifdef HAVE_TAGCACHE
+    /* Music's row counts its albums, or its songs while those aren't known */
+    if (screen == GO_TO_DBBROWSER || screen == GO_TO_ALBUMS)
+    {
+        const int albums = tagcache_get_tag_count(tag_album);
+        if (albums > 0)
+            snprintf(now->value, sizeof(now->value),
+                     plural_str(albums, LANG_ARTIST_ALBUMS_ONE,
+                                LANG_ARTIST_ALBUMS_FEW,
+                                LANG_ARTIST_ALBUMS_MANY), albums);
+    }
+    else if (screen == GO_TO_SONGS)
+    {
+        const int songs = tagcache_get_song_count();
+        if (songs > 0)
+            snprintf(now->value, sizeof(now->value),
+                     plural_str(songs, LANG_SONG_COUNT_ONE,
+                                LANG_SONG_COUNT_FEW, LANG_SONG_COUNT_MANY),
+                     songs);
+    }
+#endif
+}
+
+/* The pane of a menu's row, NULL for a list of strings */
+static void menu_row_pane(const struct menu_item_ex *menu, int row,
+                          const struct menu_item_ex *item)
+{
+    struct menu_pane now;
+    memset(&now, 0, sizeof(now));
+    char buffer[MAX_PATH];
+    pane_whole_rows = true;
+    const char *name = get_menu_item_name(row, (void *)menu, buffer,
+                                          sizeof(buffer));
+    pane_whole_rows = false;
+    name = P2STR((const unsigned char *)name);
+    strlcpy(now.name, name, MIN(strcspn(name, "\t") + 1, sizeof(now.name)));
+    if (menu == &root_menu_)
+        home_pane(item, &now);
+    else
+    {
+        now.kind = MENU_PANE_TILE;
+        const int phrase = item ? item_phrase(item) : -1;
+        if (phrase == LANG_TIME_MENU || phrase == LANG_SET_TIME)
+            now.kind = MENU_PANE_CALENDAR;
+        else if (phrase == LANG_ABOUT)
+        {
+            now.kind = MENU_PANE_ABOUT;
+            strlcpy(now.value, rbversion, sizeof(now.value));
+        }
+        const int type = item ? (int)(item->flags & MENU_TYPE_MASK) : -1;
+        const struct settings_list *setting =
+            type == MT_SETTING || type == MT_SETTING_W_TEXT ?
+            find_setting(item->variable) : NULL;
+        if (setting)
+        {
+            char value[64];
+            now.tile = value_tile(setting->setting, phrase,
+                                  setting->setting == &global_settings.playlist_shuffle
+                                  || setting->setting == &global_settings.repeat_mode ?
+                                  option_value_as_int(setting) : 0);
+            strlcpy(now.value, P2STR((const unsigned char *)
+                        setting_value(setting, value, sizeof(value))),
+                    sizeof(now.value));
+        }
+        else
+            now.tile = setting_tile(phrase);
+        /* a row without a sign of its own has its menu's */
+        if (now.tile == TILE_NONE)
+            now.tile = setting_tile_named(now.name);
+        if (now.tile == TILE_NONE)
+            now.tile = setting_tile(item_phrase(menu));
+        /* a folder's value, as the EQ's, is in its row's text */
+        const char *tab = strrchr(name, '\t');
+        if (!setting && tab && (unsigned char)tab[1] >= ' ' && !now.value[0])
+            strlcpy(now.value, tab + 1, sizeof(now.value));
+    }
+    set_pane(&now);
+}
+
+void menu_pane_option(const struct settings_list *setting, const char *title,
+                      int value, const char *text)
+{
+    /* the tile of the row that opened the list, where the setting has none */
+    struct menu_pane now = pane;
+    now.kind = MENU_PANE_TILE;
+    now.symbol = 0;
+    const enum setting_tile tile = value_tile(setting->setting,
+                                              setting->lang_id, value);
+    if (tile != TILE_NONE)
+        now.tile = tile;
+    strlcpy(now.name, title, sizeof(now.name));
+    strlcpy(now.value, text ? text : "", sizeof(now.value));
+    set_pane(&now);
+}
+#endif /* UI_THEME_HAS_SLATE */
+
 /* Redraws the theme for it over a part of the list, which is drawn next, so
    the two reach the screen together. Shown at once, the album art's strip
    over the list's right end would hide the selection's end while the list
@@ -1907,8 +2154,19 @@ static void panel_before_draw(struct gui_synclist *lists)
         return;
     const struct menu_item_ex *menu = lists->data;
     drawing = true;
-    set_selected_panel(item_panel(menu,
-        get_menu_selection(gui_synclist_get_sel_pos(lists), menu)));
+    const int item = get_menu_selection(gui_synclist_get_sel_pos(lists), menu);
+#ifdef UI_THEME_HAS_SLATE
+    if (ui_theme_slate())
+    {
+        const bool strings = (menu->flags & MENU_TYPE_MASK) == MT_RETURN_ID;
+        if (menu == &root_menu_ || menu_settings_pane())
+            menu_row_pane(menu, gui_synclist_get_sel_pos(lists),
+                          strings ? NULL : menu->submenus[item]);
+        drawing = false;
+        return;
+    }
+#endif
+    set_selected_panel(item_panel(menu, item));
     drawing = false;
 }
 

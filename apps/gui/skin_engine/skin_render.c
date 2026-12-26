@@ -1277,11 +1277,18 @@ void skin_render(struct gui_wps *gwps, unsigned refresh_mode)
         }
 #endif
 
+        /* text over a picture (%Vs(over)): whole at every update, as the
+           picture under it is drawn again then, and nothing cleared */
+        const bool over = skin_viewport->over;
+        if (over && vp_refresh_mode)
+            vp_refresh_mode = SKIN_REFRESH_ALL;
+
         display->set_viewport_ex(&skin_viewport->vp, VP_FLAG_VP_SET_CLEAN);
 
         if ((vp_refresh_mode&SKIN_REFRESH_ALL) == SKIN_REFRESH_ALL)
         {
-            display->clear_viewport();
+            if (!over)
+                display->clear_viewport();
             if (now_playing && skin_viewport->label != VP_DEFAULT_LABEL)
             {
                 const char *vplabel = SKINOFFSETTOPTR(skin_buffer, skin_viewport->label);

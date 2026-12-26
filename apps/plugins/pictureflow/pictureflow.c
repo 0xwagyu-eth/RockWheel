@@ -6107,7 +6107,11 @@ static struct frame_buffer_t *panel_fb; /* NULL for the screen's */
 static bool stock_card_theme(void)
 {
 #ifdef UI_CLASSIC_7G
-    if (rb->global_settings->ui_theme == UI_THEME_CLASSIC)
+    if (rb->global_settings->ui_theme == UI_THEME_CLASSIC
+#ifdef UI_THEME_HAS_SLATE
+        || rb->global_settings->ui_theme == UI_THEME_SLATE
+#endif
+       )
         return true;
 #endif
 #ifdef UI_THEME_HAS_CLASSIC_5G
@@ -8007,6 +8011,9 @@ static bool init(void)
     if (rb->global_settings->ui_theme == UI_THEME_CLASSIC_5G
 #ifdef UI_CLASSIC_7G
         || rb->global_settings->ui_theme == UI_THEME_CLASSIC
+#endif
+#ifdef UI_THEME_HAS_SLATE
+        || rb->global_settings->ui_theme == UI_THEME_SLATE
 #endif
        )
         pf_light = RGB_UNPACK_GREEN(rb->ui_colour(UI_COLOUR_GROUND)) >= 128;

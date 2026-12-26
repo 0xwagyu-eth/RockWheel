@@ -120,6 +120,12 @@ enum skin_token_type {
     SKIN_TOKEN_MENU_WIDE,
     SKIN_TOKEN_MENU_HOME,
     SKIN_TOKEN_TITLE_BAR_ALONE,
+    /* the pane beside a menu, of the row selected */
+    SKIN_TOKEN_PANE_KIND,
+    SKIN_TOKEN_PANE_TILE,
+    SKIN_TOKEN_PANE_NAME,
+    SKIN_TOKEN_PANE_VALUE,
+    SKIN_TOKEN_PANE_SYMBOL,
     SKIN_TOKEN_VOLUME_PERCENT,
     SKIN_TOKEN_NIGHT_MODE,
     /* the track's kind, its release date, what is left of it and its speed */

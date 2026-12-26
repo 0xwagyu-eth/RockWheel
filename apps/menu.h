@@ -178,6 +178,38 @@ bool menu_theme_wide(void);
 /* the screen (GO_TO_...) a row of the menu shown leads to, -1 if it is of
    another kind */
 int menu_row_screen(const struct gui_synclist *list, int row);
+#ifdef UI_THEME_HAS_SLATE
+/* The pane beside a menu that names the row selected, as GlossySlate's (the
+   skins' %Lk, %Lg, %Ln, %Lv and %Ly): the main menu's rows and, beside the
+   lists of Settings that aren't as wide as the screen, theirs and those of
+   the values opened from them (UI_METRIC_SETTINGS_PANE) */
+enum menu_pane_kind {
+    MENU_PANE_TILE = 1, /* the row's sign on a tile */
+    MENU_PANE_CALENDAR,
+    MENU_PANE_ABOUT,    /* the theme's logo, the version under it */
+    MENU_PANE_SYMBOL,   /* a large symbol of the main menu */
+    MENU_PANE_COVER,    /* the cover of the song playing */
+};
+/* the main menu's symbols, in the order of the skins' picture of them */
+enum menu_pane_symbol {
+    MENU_SYMBOL_PODCASTS = 1, MENU_SYMBOL_MUSIC, MENU_SYMBOL_AUDIOBOOKS,
+    MENU_SYMBOL_PLAYLISTS, MENU_SYMBOL_SETTINGS, MENU_SYMBOL_BOOKMARKS,
+    MENU_SYMBOL_SYSTEM, MENU_SYMBOL_RECORDING, MENU_SYMBOL_FILES,
+    MENU_SYMBOL_PLUGINS, MENU_SYMBOL_SHORTCUTS, MENU_SYMBOL_RADIO,
+};
+struct menu_pane {
+    char name[64], value[64];
+    unsigned char kind, tile, symbol; /* enum setting_tile (setting_tiles.h) */
+};
+const struct menu_pane *menu_pane(void);
+/* whether lists made now have the pane beside them: Settings', not wide */
+bool menu_settings_pane(void);
+/* for a list of a setting's values (option_select.c): the setting, and the
+   value selected there; the theme is drawn with it unshown, before the list */
+struct settings_list;
+void menu_pane_option(const struct settings_list *setting, const char *title,
+                      int value, const char *text);
+#endif
 /* the main menu is the list shown, not one opened over it (%LH) */
 bool menu_home(void);
 /* and to say so: returns what it was, to put back. The lists' place is the

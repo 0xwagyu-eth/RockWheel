@@ -499,6 +499,12 @@ static int show_legal(void)
         "under the same licence or, as you choose, the GNU General Public License, "
         "version 2 or later. Classic (5G)'s shuffle sign is iClassic Square's, under "
         "its licence alone.\n\n"
+#ifdef UI_THEME_HAS_SLATE
+        "Glossy Slate is made from GlossySlate by H0NG-MUSH1, which builds on "
+        "adwaitapod by D0-0K, and is under the GNU General Public License, version "
+        "3 or later, as is this build with it. Its fonts are made from Liberation "
+        "Sans 2, under the SIL Open Font License 1.1.\n\n"
+#endif
         "Fonts: Inter, and RockWheel Sans, made from PT Sans by ParaType with "
         "glyphs from Source Sans 3 and Inter. Their other alphabets come from Noto "
         "Sans, Vazirmatn, IBM Plex Sans Thai and Pretendard. All of these are under "
@@ -550,7 +556,13 @@ static int show_legal(void)
     text[length] = '\0';
 
     const char *title_and_text[2] = { str(LANG_LEGAL_NOTICES), text };
+    /* across the screen from beside Settings' pane too */
+    const bool was_wide = menu_wide();
+    if (!was_wide)
+        menu_set_wide(true);
     plugin_load(VIEWERS_DIR "/view_text.rock", title_and_text);
+    if (!was_wide)
+        menu_set_wide(false);
     core_unpin(handle);
     core_free(handle);
     return 0;

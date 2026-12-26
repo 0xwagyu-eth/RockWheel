@@ -82,6 +82,7 @@
 #include "option_select.h"
 #include "wps.h"
 #include "title_time.h"
+#include "gui/setting_tiles.h"
 #include "menu_slideshow.h"
 
 #if (CONFIG_STORAGE & STORAGE_ATA)
@@ -1984,6 +1985,44 @@ const char *get_token_value(struct gui_wps *gwps,
             return menu_home() ? "h" : NULL;
         case SKIN_TOKEN_TITLE_BAR_ALONE:
             return sb_skin_title_bar_drawing() ? "b" : NULL;
+#ifdef UI_THEME_HAS_SLATE
+        case SKIN_TOKEN_PANE_KIND:
+            if (intval)
+                *intval = menu_pane()->kind;
+            return menu_pane()->kind ? "k" : NULL;
+        case SKIN_TOKEN_PANE_TILE:
+#if CONFIG_RTC
+            if (menu_pane()->kind == MENU_PANE_CALENDAR)
+            {
+                const struct tm *const now = get_time();
+                if (!valid_time(now))
+                    return NULL;
+                if (token->value.i == 1)
+                {
+                    /* in capitals, a language's own letters as they are */
+                    strlcpy(buf, str(LANG_MONTH_JANUARY + now->tm_mon), buf_size);
+                    for (char *c = buf; *c; c++)
+                    {
+                        if (*c >= 'a' && *c <= 'z')
+                            *c -= 'a' - 'A';
+                    }
+                    return buf;
+                }
+                itoa_buf(buf, buf_size, now->tm_mday);
+                return buf;
+            }
+#endif
+            return setting_tile_text(menu_pane()->tile);
+        case SKIN_TOKEN_PANE_NAME:
+            return menu_pane()->name;
+        case SKIN_TOKEN_PANE_VALUE:
+            return menu_pane()->value;
+        case SKIN_TOKEN_PANE_SYMBOL:
+            if (intval)
+                *intval = menu_pane()->symbol;
+            itoa_buf(buf, buf_size, menu_pane()->symbol);
+            return menu_pane()->symbol ? buf : NULL;
+#endif
         case SKIN_TOKEN_VOLUME_PERCENT:
         {
             /* nothing with Volume Number off: the bar alone, as on a stock

@@ -875,6 +875,43 @@ static void gradient_dithered(struct screen *display, int x, int y, int width,
 }
 #endif
 
+#ifdef UI_THEME_HAS_SLATE
+/* A gloss (UI_METRIC_SELECTION_GLOSS), GlossySlate's: from the start colour to
+   UI_COLOUR_SELECTOR_TOP_LINE at 45 % of the item's rows, over the break to
+   UI_COLOUR_SELECTOR_FOOT_LINE at 55 %, on to the end colour; its first row
+   38 % of the way to white and its last its edge */
+#define GLOSS_EDGE LCD_RGBPACK(0x17, 0x4a, 0x9e)
+static void selection_gloss(struct screen *display, int x, int y, int width,
+                            int height, const struct line_desc *line,
+                            int total, int skip)
+{
+    const unsigned top = ui_colour(UI_COLOUR_SELECTOR_TOP_LINE);
+    const unsigned foot = ui_colour(UI_COLOUR_SELECTOR_FOOT_LINE);
+    const int a = MAX(total * 45 / 100, 1), b = MAX(total * 55 / 100, a + 1);
+    const unsigned fg = display->get_foreground();
+    display->set_drawmode(DRMODE_SOLID);
+    for (int i = 0; i < height; i++)
+    {
+        const int r = skip + i;
+        unsigned colour;
+        if (r >= total - 1 && total > 2)
+            colour = GLOSS_EDGE;
+        else if (r < a)
+            colour = mix_color(line->line_color, top, r * 100 / a);
+        else if (r < b)
+            colour = mix_color(top, foot, (r - a) * 100 / (b - a));
+        else
+            colour = mix_color(foot, line->line_end_color,
+                               (r - b) * 100 / MAX(total - 1 - b, 1));
+        if (r == 0)
+            colour = mix_color(colour, LCD_WHITE, 38);
+        display->set_foreground(colour);
+        display->hline(x, x + width - 1, y + i);
+    }
+    display->set_foreground(fg);
+}
+#endif
+
 /* A gradient selection bar's rows from y, height of them, those of an item
    src_height high from its row skip, as lcd_gradient_fillrect_part() has
    them, dithered in a theme that has it (gradient_dithered()). With
@@ -892,6 +929,14 @@ static void selection_gradient(struct screen *display, int x, int y,
 {
     const signed char *bevel = global_settings.list_selector_bevel
         ? ui_theme_look(global_settings.dark_theme)->bevel : NULL;
+#ifdef UI_THEME_HAS_SLATE
+    if (ui_metric(UI_METRIC_SELECTION_GLOSS)
+        && display->screen_type == SCREEN_MAIN)
+    {
+        selection_gloss(display, x, y, width, height, line, src_height, skip);
+        return;
+    }
+#endif
     if (bevel && !bevel[0] && !bevel[1] && !bevel[2])
     {
         bevel = NULL;
@@ -1349,7 +1394,28 @@ struct glyph {
 };
 enum { GLYPH_CHEVRON, GLYPH_SPEAKER, GLYPH_PLAYLIST, GLYPH_FOLDER, GLYPH_SMART,
        GLYPH_SMALL_NOTE, GLYPH_DOT, GLYPH_HALF_DOT, GLYPH_COUNT };
+#ifdef UI_THEME_HAS_SLATE
+/* GlossySlate's chevron (its apps/gui/bitmap/list.c) */
+static const unsigned char slate_chevron_alpha[] = {
+    0x43, 0xfe, 0xff, 0x04, 0xe4, 0xff, 0x4e, 0x30, 0xfe, 0xff, 0x05, 0xe3,
+    0xff, 0x5f, 0x30, 0xff, 0x5f, 0x30, 0xff, 0x05, 0xe3, 0x4e, 0x30, 0xfe,
+    0x04, 0xe4, 0xff, 0x43, 0xfe, 0xff,
+};
+#endif
 static const struct glyph glyphs[UI_THEME_COUNT][GLYPH_COUNT] = {
+#ifdef UI_THEME_HAS_SLATE
+    /* Classic's but the chevron */
+    [UI_THEME_SLATE] = {
+        [GLYPH_CHEVRON]    = { slate_chevron_alpha, 6, 10, 0 },
+        [GLYPH_SPEAKER]    = { speaker_alpha, 15, 12, 0 },
+        [GLYPH_PLAYLIST]   = { playlist_alpha, 13, 11, 0 },
+        [GLYPH_FOLDER]     = { folder_alpha, 13, 10, 0 },
+        [GLYPH_SMART]      = { smart_gear_alpha, 11, 11, 0 },
+        [GLYPH_SMALL_NOTE] = { small_note_alpha, 16, 19, 0 },
+        [GLYPH_DOT]        = { dot_alpha, 7, 7, 0 },
+        [GLYPH_HALF_DOT]   = { half_dot_alpha, 7, 7, 0 },
+    },
+#endif
     [UI_THEME_CLASSIC] = {
         [GLYPH_CHEVRON]    = { classic7g_chevron_alpha, CLASSIC7G_CHEVRON_W,
                                CLASSIC7G_CHEVRON_H, 0 },
@@ -2456,10 +2522,69 @@ void line_draw_note_rows(const unsigned char *alpha, int stride, int w, int h,
 #endif
 }
 
+#define COVER_SIZE_MAX 64 /* on the screen, of a theme with a size of its own */
+int line_cover_size(void)
+{
+    const int size = ui_metric(UI_METRIC_ROW_COVER_SIZE);
+    return size > 0 ? MIN(size, COVER_SIZE_MAX) : LINE_COVER_SIZE;
+}
+
+#if LCD_DEPTH >= 16
+/* the pixels of LINE_COVER_SIZE a side drawn size a side, its first h rows,
+   each a mix of the four nearest */
+static void draw_cover_larger(struct screen *display, int x, int y, int size,
+                              int h, const fb_data *pixels)
+{
+    static fb_data row[COVER_SIZE_MAX];
+    const int stride = STRIDE(display->screen_type, LINE_COVER_SIZE,
+                              LINE_COVER_SIZE);
+    /* in 1/256 px: the middle of the first pixel on the middle of the first */
+    const int step = (LINE_COVER_SIZE * 256) / size;
+    const int last = (LINE_COVER_SIZE - 1) * 256;
+    for (int j = 0; j < h; j++)
+    {
+        const int sy = MAX(0, MIN(last, j * step + step / 2 - 128));
+        const fb_data *a = pixels + (sy >> 8) * stride;
+        const fb_data *b = sy < last ? a + stride : a;
+        const int fy = sy & 255;
+        for (int i = 0; i < size; i++)
+        {
+            const int sx = MAX(0, MIN(last, i * step + step / 2 - 128));
+            const int at = sx >> 8, next = sx < last ? at + 1 : at;
+            const int fx = sx & 255;
+            const unsigned p[4] = { FB_UNPACK_SCALAR_LCD(a[at]),
+                                    FB_UNPACK_SCALAR_LCD(a[next]),
+                                    FB_UNPACK_SCALAR_LCD(b[at]),
+                                    FB_UNPACK_SCALAR_LCD(b[next]) };
+            const int w[4] = { (256 - fx) * (256 - fy), fx * (256 - fy),
+                               (256 - fx) * fy, fx * fy };
+            unsigned red = 0x8000, green = 0x8000, blue = 0x8000;
+            for (int k = 0; k < 4; k++)
+            {
+                red += RGB_UNPACK_RED(p[k]) * w[k];
+                green += RGB_UNPACK_GREEN(p[k]) * w[k];
+                blue += RGB_UNPACK_BLUE(p[k]) * w[k];
+            }
+            row[i] = FB_RGBPACK(red >> 16, green >> 16, blue >> 16);
+        }
+        display->bitmap_part(row, 0, 0, STRIDE(display->screen_type, size, 1),
+                             x, y + j, size, 1);
+    }
+}
+#endif
+
 void line_draw_cover(struct screen *display, int x, int y, int h,
                      const fb_data *pixels)
 {
-    h = MIN(h, LINE_COVER_SIZE);
+    const int size = line_cover_size();
+    h = MIN(h, size);
+#if LCD_DEPTH >= 16
+    if (pixels && size != LINE_COVER_SIZE)
+    {
+        draw_cover_larger(display, x, y, size, h, pixels);
+        return;
+    }
+#endif
     if (pixels)
     {
         display->bitmap_part(pixels, 0, 0,
@@ -2472,12 +2597,12 @@ void line_draw_cover(struct screen *display, int x, int y, int h,
     const unsigned fg = display->get_foreground();
     display->set_foreground(ui_colour(UI_COLOUR_COVER_TILE));
     display->set_drawmode(DRMODE_SOLID);
-    display->fillrect(x, y, LINE_COVER_SIZE, h);
+    display->fillrect(x, y, size, h);
 #if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
     if (display->screen_type == SCREEN_MAIN)
     {
         const struct glyph *const g = glyph(GLYPH_SMALL_NOTE);
-        line_draw_note(g->alpha, g->w, MIN(g->h, h), x + (LINE_COVER_SIZE - g->w) / 2,
+        line_draw_note(g->alpha, g->w, MIN(g->h, h), x + (size - g->w) / 2,
                        y + MAX(h - g->h, 0) / 2);
     }
 #endif
@@ -2487,11 +2612,12 @@ void line_draw_cover(struct screen *display, int x, int y, int h,
 
 void line_draw_folder_tile(struct screen *display, int x, int y, int h)
 {
-    h = MIN(h, LINE_COVER_SIZE);
+    const int size = line_cover_size();
+    h = MIN(h, size);
     const unsigned fg = display->get_foreground();
     display->set_foreground(ui_colour(UI_COLOUR_COVER_TILE));
     display->set_drawmode(DRMODE_SOLID);
-    display->fillrect(x, y, LINE_COVER_SIZE, h);
+    display->fillrect(x, y, size, h);
 #if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
     if (display->screen_type == SCREEN_MAIN)
     {
@@ -2499,7 +2625,7 @@ void line_draw_folder_tile(struct screen *display, int x, int y, int h)
         lcd_set_drawmode(DRMODE_FG);
         lcd_set_foreground(LIST_VALUE_COLOUR);
         lcd_alpha_bitmap_part(g->alpha, 0, g->frame * g->h, g->w,
-                              x + (LINE_COVER_SIZE - g->w) / 2,
+                              x + (size - g->w) / 2,
                               y + MAX(h - g->h, 0) / 2, g->w, MIN(g->h, h));
     }
 #endif

@@ -1811,7 +1811,7 @@ static void page1_7g(int sel)
 static bool look_7g(void)
 {
 #ifdef CC_7G
-    return global_settings.ui_theme == UI_THEME_CLASSIC;
+    return ui_theme_classic7g();
 #else
     return false;
 #endif

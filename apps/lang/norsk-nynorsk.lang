@@ -28979,3 +28979,17 @@
     *: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_THEME_SLATE
+  desc: a value of Theme under Settings > Appearance: the name of a look, H0NG-MUSH1's theme's, a proper name kept as it is
+  user: core
+  <source>
+    *: "Glossy Slate"
+  </source>
+  <dest>
+    *: "Glossy Slate"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>

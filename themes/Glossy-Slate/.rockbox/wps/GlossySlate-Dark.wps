@@ -1,0 +1,205 @@
+# GlossySlate-Dark: Now Playing.
+# After H0NG-MUSH1's GlossySlate 1.2, GPL v3 or later.
+# Made by themes/tools/make_slate_theme.py; not edited here.
+%wd
+%X(Now Playing.bmp)
+%Fl(2,14-GlossySlate-Bold11.fnt)
+%Fl(3,16-GlossySlate-Bold13.fnt)
+%Fl(5,16-GlossySlate-Bold12.fnt)
+%Fl(7,16-GlossySlate-Regular13.fnt)
+%Fl(9,20-GlossySlate-Bold17.fnt)
+%Fl(8,71-Nimbus-Clock.fnt)
+# the views, cycled with the centre button:
+# normal | scrubber | album art | lyrics | rating | speed; no album art here
+%?mw<%?C<%Vd(cover)|%Vd(nocover)>%?kk<%Vd(song)%?St(now playing format)<%Vd(pills)%Vd(pilltext)|>%?St(now playing rating)<%?St(now playing format)<%Vd(starslow)|%Vd(stars)>|>|%Vd(show)|%Vd(book)%?St(now playing format)<%Vd(pills)%Vd(pilltext)|>>%?mv(2.0)<%Vd(volume)|%Vd(pb)%Vd(times)%?kn<%Vd(chapter)|%Vd(modes)>>|%?C<%Vd(cover)|%Vd(nocover)>%?kk<%Vd(song)%?St(now playing format)<%Vd(pills)%Vd(pilltext)|>%?St(now playing rating)<%?St(now playing format)<%Vd(starslow)|%Vd(stars)>|>|%Vd(show)|%Vd(book)%?St(now playing format)<%Vd(pills)%Vd(pilltext)|>>%Vd(scrub)%Vd(times)%?kk<%Vd(modes)|%Vd(hints)|%Vd(hints)>|%?C<%Vd(cover)|%Vd(nocover)>%?kk<%Vd(song)%?St(now playing format)<%Vd(pills)%Vd(pilltext)|>%?St(now playing rating)<%?St(now playing format)<%Vd(starslow)|%Vd(stars)>|>|%Vd(show)|%Vd(book)%?St(now playing format)<%Vd(pills)%Vd(pilltext)|>>%Vd(pb)%Vd(times)%?kn<%Vd(chapter)|%Vd(modes)>|%Vd(lyricspage)%Vd(lyrics)|%?C<%Vd(cover)|%Vd(nocover)>%?kk<%Vd(song)%?St(now playing format)<%Vd(pills)%Vd(pilltext)|>%?St(now playing rating)<%?St(now playing format)<%Vd(starslow)|%Vd(stars)>|>|%Vd(show)|%Vd(book)%?St(now playing format)<%Vd(pills)%Vd(pilltext)|>>%Vd(rating)|%?C<%Vd(cover)|%Vd(nocover)>%?kk<%Vd(song)%?St(now playing format)<%Vd(pills)%Vd(pilltext)|>%?St(now playing rating)<%?St(now playing format)<%Vd(starslow)|%Vd(stars)>|>|%Vd(show)|%Vd(book)%?St(now playing format)<%Vd(pills)%Vd(pilltext)|>>%Vd(speed)>
+%Vd(wb288)%?St(battery percentage)<%Vd(wl251)%?mh<%?nN<%?mp<%Vd(wh237)%Vd(wm220)%Vd(wt220)|%Vd(wp238)%Vd(wh224)%Vd(wm207)%Vd(wt207)>|%?mp<%Vd(wh237)%Vd(wt237)|%Vd(wp238)%Vd(wh224)%Vd(wt224)>>|%?nN<%?mp<%Vd(wm234)%Vd(wt234)|%Vd(wp238)%Vd(wm221)%Vd(wt221)>|%?mp<%Vd(wt251)|%Vd(wp238)%Vd(wt238)>>>|%?mh<%?nN<%?mp<%Vd(wh274)%Vd(wm257)%Vd(wt257)|%Vd(wp275)%Vd(wh261)%Vd(wm244)%Vd(wt244)>|%?mp<%Vd(wh274)%Vd(wt274)|%Vd(wp275)%Vd(wh261)%Vd(wt261)>>|%?nN<%?mp<%Vd(wm271)%Vd(wt271)|%Vd(wp275)%Vd(wm258)%Vd(wt258)>|%?mp<%Vd(wt288)|%Vd(wp275)%Vd(wt275)>>>>
+%xl(Batt,Battery.bmp,0,0,12)
+%xl(Charge,Charge.bmp,0,0,12)
+%xl(Charged,Charged.bmp,0,0)
+%xl(Play,Playing.bmp,0,0,4)
+%xl(Lock,Hold.bmp,0,0)
+%xl(Moon,Status Night.bmp,0,0)
+%Vl(wb288,288,4,26,13,-)
+%?bp<%?bc<%xd(Charge,%bl)|%xd(Charged)>|%xd(Batt,%bl)>
+%Vl(wl251,251,4,34,14,2)%Vf(EEF3F5)
+%aR%?bl<|%bl%%>
+%Vl(wh237,237,4,10,12,-)%xd(Lock)
+%Vl(wm220,220,3,13,14,-)%xd(Moon)
+%Vl(wt220,8,3,208,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%mw, =, 4)<%s%?it<%it|%fn>|%s%Sx(Now Playing)>>
+%Vl(wp238,238,5,9,11,-)
+%?mp<|%xd(Play,1)|%xd(Play,2)|%xd(Play,3)|%xd(Play,4)|%xd(Play,1)|%xd(Play,2)|%xd(Play,1)|%xd(Play,2)>
+%Vl(wh224,224,4,10,12,-)%xd(Lock)
+%Vl(wm207,207,3,13,14,-)%xd(Moon)
+%Vl(wt207,8,3,195,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%mw, =, 4)<%s%?it<%it|%fn>|%s%Sx(Now Playing)>>
+%Vl(wt237,8,3,225,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%mw, =, 4)<%s%?it<%it|%fn>|%s%Sx(Now Playing)>>
+%Vl(wt224,8,3,212,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%mw, =, 4)<%s%?it<%it|%fn>|%s%Sx(Now Playing)>>
+%Vl(wm234,234,3,13,14,-)%xd(Moon)
+%Vl(wt234,8,3,222,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%mw, =, 4)<%s%?it<%it|%fn>|%s%Sx(Now Playing)>>
+%Vl(wm221,221,3,13,14,-)%xd(Moon)
+%Vl(wt221,8,3,209,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%mw, =, 4)<%s%?it<%it|%fn>|%s%Sx(Now Playing)>>
+%Vl(wt251,8,3,239,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%mw, =, 4)<%s%?it<%it|%fn>|%s%Sx(Now Playing)>>
+%Vl(wt238,8,3,226,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%mw, =, 4)<%s%?it<%it|%fn>|%s%Sx(Now Playing)>>
+%Vl(wh274,274,4,10,12,-)%xd(Lock)
+%Vl(wm257,257,3,13,14,-)%xd(Moon)
+%Vl(wt257,8,3,245,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%mw, =, 4)<%s%?it<%it|%fn>|%s%Sx(Now Playing)>>
+%Vl(wp275,275,5,9,11,-)
+%?mp<|%xd(Play,1)|%xd(Play,2)|%xd(Play,3)|%xd(Play,4)|%xd(Play,1)|%xd(Play,2)|%xd(Play,1)|%xd(Play,2)>
+%Vl(wh261,261,4,10,12,-)%xd(Lock)
+%Vl(wm244,244,3,13,14,-)%xd(Moon)
+%Vl(wt244,8,3,232,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%mw, =, 4)<%s%?it<%it|%fn>|%s%Sx(Now Playing)>>
+%Vl(wt274,8,3,262,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%mw, =, 4)<%s%?it<%it|%fn>|%s%Sx(Now Playing)>>
+%Vl(wt261,8,3,249,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%mw, =, 4)<%s%?it<%it|%fn>|%s%Sx(Now Playing)>>
+%Vl(wm271,271,3,13,14,-)%xd(Moon)
+%Vl(wt271,8,3,259,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%mw, =, 4)<%s%?it<%it|%fn>|%s%Sx(Now Playing)>>
+%Vl(wm258,258,3,13,14,-)%xd(Moon)
+%Vl(wt258,8,3,246,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%mw, =, 4)<%s%?it<%it|%fn>|%s%Sx(Now Playing)>>
+%Vl(wt288,8,3,276,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%mw, =, 4)<%s%?it<%it|%fn>|%s%Sx(Now Playing)>>
+%Vl(wt275,8,3,263,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%mw, =, 4)<%s%?it<%it|%fn>|%s%Sx(Now Playing)>>
+# the cover turned, 13 px under the title bar, its reflection to the bar
+%Cl(1,4,116,116,c,c)
+%Cr(41,87)
+%Vl(cover,13,35,118,161,-)
+%Cd
+%xl(NoCover,No Cover.bmp,1,0)
+%Vl(nocover,13,35,118,161,-)
+%xd(NoCover)
+%Vl(song,144,36,164,14,2)%Vf(8F98A7)
+%al%pp %Sx(of) %pe%ar%?kp<%kp|>
+%Vl(song,144,56,164,20,9)%Vf(F1F4F8)
+%s%?it<%it|%fn>%iE
+%Vl(song,144,79,164,16,3)%Vf(C3CAD5)
+%s%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>
+%Vl(song,144,98,164,16,7)%Vf(8F98A7)
+%s%?id<%id|%Sx(Unknown Album)>
+%Vl(show,144,36,164,14,2)%Vf(8F98A7)
+%al%pp %Sx(of) %pe%ar%?ks<%ks|>
+%Vl(show,144,56,164,20,9)%Vf(F1F4F8)
+%s%?it<%it|%fn>%iE
+%Vl(show,144,79,164,16,3)%Vf(C3CAD5)
+%s%?id<%id|%Sx(Unknown Album)>
+%Vl(show,144,98,164,16,7)%Vf(8F98A7)
+%s%kd
+%Vl(show,144,120,164,14,2)%Vf(CDD3DC)
+%kl
+%Vl(book,144,36,164,14,2)%Vf(8F98A7)
+%al%pp %Sx(of) %pe%ar%?ks<%ks|>
+%Vl(book,144,56,164,20,9)%Vf(F1F4F8)
+%s%?it<%it|%fn>%iE
+%Vl(book,144,79,164,16,3)%Vf(C3CAD5)
+%s%?ia<%ia|%?iA<%iA|%Sx(Unknown Author)>>
+%Vl(book,144,98,164,16,7)%Vf(8F98A7)
+%s%?kc<%kc|%id>
+%xl(PillC,Pill Codec.bmp,0,0)
+%xl(PillR,Pill Rate.bmp,48,0)
+%Vl(pills,144,120,104,14,-)
+%xd(PillC)%xd(PillR)
+%Vl(pilltext,144,120,44,14,2)%Vf(CDD3DC)
+%Vs(over)%ac%fc
+%Vl(pilltext,192,120,56,14,2)%Vf(CDD3DC)
+%Vs(over)%ac%fk kHz
+%xl(R,Ratings.bmp,0,0,11)
+%xl(q,Ratings RTL.bmp,83,0,11)
+%Vl(stars,143,121,149,13,-)
+%?Sr<%?rr<%xd(qa)|%xd(qb)|%xd(qc)|%xd(qd)|%xd(qe)|%xd(qf)|%xd(qg)|%xd(qh)|%xd(qi)|%xd(qj)|%xd(qk)>|%?rr<%xd(Ra)|%xd(Rb)|%xd(Rc)|%xd(Rd)|%xd(Re)|%xd(Rf)|%xd(Rg)|%xd(Rh)|%xd(Ri)|%xd(Rj)|%xd(Rk)>>
+%Vl(starslow,143,141,149,13,-)
+%?Sr<%?rr<%xd(qa)|%xd(qb)|%xd(qc)|%xd(qd)|%xd(qe)|%xd(qf)|%xd(qg)|%xd(qh)|%xd(qi)|%xd(qj)|%xd(qk)>|%?rr<%xd(Ra)|%xd(Rb)|%xd(Rc)|%xd(Rd)|%xd(Re)|%xd(Rf)|%xd(Rg)|%xd(Rh)|%xd(Ri)|%xd(Rj)|%xd(Rk)>>
+# never shown, it only gives %fB the font of the bitrate
+%Vl(bitrate,0,0,1,1,2)
+# the bar and its times, the modes in the middle between them
+%xl(track,Bar Track.bmp,0,0)
+%xl(cap,Bar Cap.bmp,0,0)
+%Vl(pb,14,200,292,10,-)
+%pb(0,0,292,10,Bar Fill.bmp,backdrop,track)
+%Vl(times,14,214,100,16,5)%Vf(C3CAD5)
+%al%pc
+%Vl(times,206,214,100,16,5)%Vf(C3CAD5)
+%ar−%pr
+%xl(Shuf,Shuffle.bmp,0,0,2)
+%xl(Rep,Repeat.bmp,22,0,5)
+%Vl(modes,142,217,36,10,-)
+%?ps<%xd(Shuf,1)|%xd(Shuf,2)>%xd(Rep,%mm)
+# the chapter of a file that has them, in the modes' place
+%Vl(chapter,92,215,136,14,2)%Vf(8F98A7)
+%t(16)%ac%?kk<%kn%?kc< · %kc|>|%kn%?kc< · %kc|>|%kn %Sx(of) %kt>;%t(8)%s%ac%?kk<%kn%?kc< · %kc|>|%kn%?kc< · %kc|>|%kn %Sx(of) %kt>
+# the scrubber: a knob on the bar, which the wheel moves
+%xl(K,Scrub Knob.bmp,0,0)
+%xl(strack,Scrub Track.bmp,0,0)
+%Vl(scrub,6,197,308,16,-)
+%pb(8,0,292,16,Scrub Fill.bmp,backdrop,strack,slider,K,slidercentre)
+%xl(Z,Scrub Hints.bmp,0,0,2)
+%Vl(hints,124,216,26,13,-)
+%xd(Za)
+%Vl(hints,170,216,26,13,-)
+%xd(Zb)
+# the volume in the bar's place while it changes; at a limit under the most a
+# lock in the right speaker's
+%xl(vtrack,Volume Track.bmp,0,0)
+%xl(VLow,Volume Low.bmp,0,0)
+%xl(V,Volume High.bmp,0,0)
+%xl(lk,Volume Lock.bmp,0,0)
+%Vl(volume,14,198,12,12,-)
+%xd(VLow)
+%Vl(volume,290,197,21,21,-)
+%nL(V,lk)
+%Vl(volume,34,200,252,10,-)
+%pv(0,0,252,10,Volume Fill.bmp,backdrop,vtrack)
+%Vl(volume,34,214,252,16,5)%Vf(C3CAD5)
+%ac%?nv<%pv dB>
+# rating: the wheel sets the stars in the bar's place
+%xl(T,Stars.bmp,52,0,11)
+%xC(T)
+%xl(t,Stars RTL.bmp,52,0,11)
+%xC(t)
+%Vl(rating,54,199,212,27,-)
+%?Sr<%?rr<%xd(ta)|%xd(tb)|%xd(tc)|%xd(td)|%xd(te)|%xd(tf)|%xd(tg)|%xd(th)|%xd(ti)|%xd(tj)|%xd(tk)>|%?rr<%xd(Ta)|%xd(Tb)|%xd(Tc)|%xd(Td)|%xd(Te)|%xd(Tf)|%xd(Tg)|%xd(Th)|%xd(Ti)|%xd(Tj)|%xd(Tk)>>
+# the lyrics' page, plain, without Now Playing's shades
+%Vl(lyricspage,0,22,320,218,-)
+%dr(0,0,320,218,121418)
+# lyrics view: the WPS code draws the lyrics into this viewport
+%Vl(lyrics,8,25,304,215,5)%Vf(F1F4F8)
+# the lyrics view's header, which the WPS code draws over the lyrics' first lines and scrolls with
+# them: its rows, the cover, the album, the artist and the stars; and the thumb beside them, which
+# fades once the wheel moves them. Never shown here
+%Vl(lyricshead,8,25,304,72,-)
+%Vl(lyricscover,8,33,55,55,-)
+%Vl(lyricsalbum,78,30,230,18,9)%Vf(F1F4F8)
+%Vl(lyricsartist,78,47,230,18,3)%Vf(F1F4F8)
+%Vl(lyricsstars,78,65,66,13,-)
+%Vl(lyricsbar,312,25,7,215,-)
+%dr(0,0,7,215,121418)
+# the idle clock, which the WPS code draws over all of the screen a minute after the light goes
+# out while music plays on battery: the time, the play sign, and the battery, its charge and
+# the room left drawn at its level. Never shown here
+%Vl(idleclock,0,53,320,71,8)%Vf(FFFFFF)%Vb(121418)
+%xl(idleplay,Idle Play.bmp,88,151)
+%xl(idlebattery,Idle Battery.bmp,160,150)
+%xl(idlecharge,Idle Charge.bmp,164,154)
+%xl(idleroom,Idle Room.bmp,164,154)
+# Pitch, or a podcast's or a book's speed, as the volume
+%xl(slower,Pitch Slower.bmp,0,0)
+%xl(faster,Pitch Faster.bmp,0,0)
+%xl(normal,Pitch Normal.bmp,0,11)
+%Vl(speed,34,200,252,16,-)
+%kb(0,0,252,10,Volume Fill.bmp,backdrop,vtrack,mark,normal)
+%Vl(speed,12,199,17,12,-)
+%xd(slower)
+%Vl(speed,291,197,19,16,-)
+%xd(faster)
+%Vl(speed,34,217,252,16,5)%Vf(C3CAD5)
+%ac%kv

@@ -303,6 +303,9 @@ void line_draw_subline(struct screen *display, int font, int x, int y,
 #else
 #define LINE_COVER_SIZE 36
 #endif
+/* the side it has on the screen: the theme's (UI_METRIC_ROW_COVER_SIZE), the
+   pixels drawn that much larger, or LINE_COVER_SIZE */
+int line_cover_size(void);
 /* A rectangle in colour on the viewport's ground, its corners rounded to
    radius r, their pixels mixed with the ground */
 void line_fill_rounded(struct screen *display, int x, int y, int w, int h,

@@ -4136,7 +4136,7 @@ static int page_screen(int *at)
     int page = *at;
     bool own = false;
 #ifdef SM_PAGE_7G
-    own = global_settings.ui_theme == UI_THEME_CLASSIC;
+    own = ui_theme_classic7g();
 #endif
     struct viewport vp;
     viewportmanager_theme_enable(SCREEN_MAIN, !own, &vp);

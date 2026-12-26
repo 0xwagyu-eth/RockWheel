@@ -362,11 +362,12 @@ static const char graphic_numeric[] = "graphic,numeric";
    cfg_was[]). */
 #if defined(UI_THEME_HAS_CLASSIC_5G)
 #ifdef UI_THEME_HAS_ZUNE
-#define UI_THEME_NAMES "classic,classic 5g,modern,neo,dieter,zune,snow leopard,nothing"
+#define UI_THEME_NAMES "classic,classic 5g,modern,neo,dieter,zune,snow leopard,nothing,glossy slate"
 #define UI_THEME_PHRASES ID2P(LANG_THEME_CLASSIC), ID2P(LANG_THEME_CLASSIC_5G), \
                          ID2P(LANG_THEME_MODERN), ID2P(LANG_THEME_NEO), \
                          ID2P(LANG_THEME_DIETER), ID2P(LANG_THEME_ZUNE), \
-                         ID2P(LANG_THEME_SNOW_LEOPARD), ID2P(LANG_THEME_NOTHING)
+                         ID2P(LANG_THEME_SNOW_LEOPARD), ID2P(LANG_THEME_NOTHING), \
+                         ID2P(LANG_THEME_SLATE)
 #else
 #define UI_THEME_NAMES "classic,classic 5g,modern,neo,dieter"
 #define UI_THEME_PHRASES ID2P(LANG_THEME_CLASSIC), ID2P(LANG_THEME_CLASSIC_5G), \

@@ -753,7 +753,7 @@ static void draw(int card)
 
 static bool about_7g(void)
 {
-    return global_settings.ui_theme == UI_THEME_CLASSIC;
+    return ui_theme_classic7g();
 }
 
 /* Inter Bold 17, as near as Inter is to stock's names and figures (their

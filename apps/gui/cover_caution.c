@@ -137,7 +137,7 @@ static const struct look looks[UI_THEME_COUNT] = {
 static const struct look *look(void)
 {
     const int t = ui_theme_like_modern() ? UI_THEME_MODERN
-                  : ui_theme_snow_leopard() ? UI_THEME_CLASSIC
+                  : ui_theme_snow_leopard() || ui_theme_slate() ? UI_THEME_CLASSIC
                   : global_settings.ui_theme;
     return &looks[t >= 0 && t < UI_THEME_COUNT ? t : UI_THEME_CLASSIC];
 }

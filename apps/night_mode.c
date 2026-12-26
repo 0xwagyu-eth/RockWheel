@@ -501,6 +501,13 @@ void ui_theme_changed(int theme)
 {
     (void)theme;
 #ifdef HAVE_LCD_COLOR
+#ifdef UI_THEME_HAS_SLATE
+    /* Glossy Slate has the song's format on its pills in Now Playing, and
+       the level under the volume's bar: on as it is chosen, and off again by
+       their own switches */
+    if (settings_loaded && theme == UI_THEME_SLATE)
+        global_settings.np_format = global_settings.volume_number = true;
+#endif
     if (settings_loaded)
         ui_theme_switch();
 #else

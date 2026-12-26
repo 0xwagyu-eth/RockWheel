@@ -205,7 +205,7 @@ static void slider_draw_5g(struct viewport *vp)
 #ifdef SLIDER_7G
 static bool slider_7g(void)
 {
-    return global_settings.ui_theme == UI_THEME_CLASSIC;
+    return ui_theme_classic7g();
 }
 
 /* Classic's, as stock 2.0.5's, in the whole screen without the skin: the

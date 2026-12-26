@@ -2577,6 +2577,10 @@ static FORCE_INLINE fb_data cover_at(const fb_data *col, const fb_data *next,
 
 /* each row's background in the area, as beside the cover */
 static fb_data cover_bg[LCD_HEIGHT];
+/* or, for a cover on a ground that isn't the same along a row, as Glossy
+   Slate's pane, the backdrop, laid out as the frame is, already drawn under
+   the cover: each pixel's own; NULL for the rows' */
+static const fb_data *cover_ground;
 /* the reflection's strength of 256 at its top, for the cover being drawn */
 static int reflection_alpha;
 /* A reflection that fades as a stock iPod classic's (%Cr's third number):
@@ -2800,7 +2804,7 @@ static void draw_cover_band(const struct viewport *area, int n, int stride,
         {
             for (struct cover_column *k = cover_band; k < end; k++)
             {
-                *k->fb = under_pixel(k, stride, smooth, sh, bg);
+                *k->fb = under_pixel(k, stride, smooth, sh, cover_ground ? *k->fb : bg);
                 k->fb += step;
             }
             continue;
@@ -2812,9 +2816,10 @@ static void draw_cover_band(const struct viewport *area, int n, int stride,
             if (r >= k->whole_first && r <= k->whole_last)
                 *k->fb = whole_pixel(k, stride, smooth, sh);
             else if (r >= k->under_first)
-                *k->fb = under_pixel(k, stride, smooth, sh, bg);
+                *k->fb = under_pixel(k, stride, smooth, sh, cover_ground ? *k->fb : bg);
             else
-                *k->fb = cover_column_pixel(k, stride, smooth, sh, r, bg);
+                *k->fb = cover_column_pixel(k, stride, smooth, sh, r,
+                                            cover_ground ? *k->fb : bg);
             k->fb += step;
         }
     }
@@ -3031,6 +3036,59 @@ static void cover_area(const struct viewport *vp, const struct skin_albumart *aa
     area->y = MAX(vp->y + y - ART_SPILL, ui_metric(UI_METRIC_STATUS_ROWS));
     area->width = MIN(vp->x + x + w + ART_SPILL, LCD_WIDTH) - area->x;
     area->height = MIN(vp->y + y + h + aa->reflect_rows, LCD_HEIGHT) - area->y;
+#ifdef UI_THEME_HAS_SLATE
+    /* Glossy Slate's viewports have the room for the cover turned, and are
+       cleared with it: nothing outside them */
+    if (ui_theme_slate())
+    {
+        const int right = MIN(area->x + area->width, vp->x + vp->width);
+        const int foot = MIN(area->y + area->height, vp->y + vp->height);
+        area->x = MAX(area->x, vp->x);
+        area->y = MAX(area->y, vp->y);
+        area->width = right - area->x;
+        area->height = foot - area->y;
+    }
+#endif
+}
+#endif
+
+#if defined(UI_THEME_HAS_SLATE) && LCD_DEPTH == 16
+/* A cover turned with its corners rounded, as GlossySlate's: the cover's own
+   corners mixed with the ground beside them while it is drawn, its reflection
+   from them too, and put back after it, pixel by pixel as they were */
+#define TURNED_RADIUS 8
+static fb_data turned_corners[4 * TURNED_RADIUS * TURNED_RADIUS];
+static void turned_corners_round(fb_data *src, int stride, int w, int h,
+                                 int x, int y, int shown_w, bool round)
+{
+    fb_data *kept = turned_corners;
+    for (int i = 0; i < 4 * TURNED_RADIUS; i++)
+    {
+        const int edge = i & (TURNED_RADIUS - 1);
+        const bool right = i & TURNED_RADIUS, foot = i & (2 * TURNED_RADIUS);
+        const int row = foot ? h - 1 - edge : edge;
+        const int sy = MAX(0, MIN(y + row, LCD_HEIGHT - 1));
+        for (int column = 0; column < TURNED_RADIUS; column++, kept++)
+        {
+            fb_data *p = src + row * stride + (right ? w - 1 - column : column);
+            if (!round)
+            {
+                *p = *kept;
+                continue;
+            }
+            *kept = *p;
+            const int sx = MAX(0, MIN(x + (right ? shown_w - 1 - column : column),
+                                      LCD_WIDTH - 1));
+            const unsigned ground = FB_UNPACK_SCALAR_LCD(
+                cover_ground[sy * LCD_FBWIDTH + sx]);
+            const int in = line_corner_cover(TURNED_RADIUS, column, edge);
+            const unsigned c = FB_UNPACK_SCALAR_LCD(*p);
+#define MIXED(part) ((part(c) * in + part(ground) * (16 - in) + 8) / 16)
+            *p = FB_RGBPACK(MIXED(RGB_UNPACK_RED), MIXED(RGB_UNPACK_GREEN),
+                            MIXED(RGB_UNPACK_BLUE));
+#undef MIXED
+        }
+    }
 }
 #endif
 
@@ -3093,11 +3151,27 @@ static void draw_cover(struct gui_wps *gwps, struct skin_albumart *aa,
             display->set_foreground(cover_bg[r]);
             display->hline(0, area.width - 1, r);
         }
+        cover_ground = NULL;
+#if defined(UI_THEME_HAS_SLATE) && LCD_STRIDEFORMAT != VERTICAL_STRIDE
+        if (ui_theme_slate())
+            cover_ground = lcd_get_backdrop();
+        for (int r = 0; cover_ground && r < area.height; r++)
+            memcpy(area.buffer->get_address_fn(area.x, area.y + r),
+                   cover_ground + (area.y + r) * LCD_FBWIDTH + area.x,
+                   area.width * sizeof(fb_data));
+#endif
 
         int n = 0;
         if (angled)
         {
             const int left = ax - angle->left;
+#ifdef UI_THEME_HAS_SLATE
+            const bool rounded = cover_ground && sw >= 4 * TURNED_RADIUS
+                                 && sh >= 4 * TURNED_RADIUS;
+            if (rounded)
+                turned_corners_round((fb_data *)src, stride, sw, sh, area.x + left,
+                                     area.y + ay, pw, true);
+#endif
             for (int c = 0; c < pw; c++)
             {
                 int sx;
@@ -3113,6 +3187,11 @@ static void draw_cover(struct gui_wps *gwps, struct skin_albumart *aa,
                 }
             }
             draw_cover_band(&area, n, stride, true, sh);
+#ifdef UI_THEME_HAS_SLATE
+            if (rounded)
+                turned_corners_round((fb_data *)src, stride, sw, sh, area.x + left,
+                                     area.y + ay, pw, false);
+#endif
         }
         else
         {
@@ -4215,14 +4294,19 @@ void write_line(struct screen *display, struct align_pos *format_align,
     else
     {
         linedes->scroll = false;
-        /* clear the line first */
-        display->set_drawmode(DRMODE_SOLID|DRMODE_INVERSEVID);
-        display->fillrect(0, line*string_height, viewport_width, string_height);
-        display->set_drawmode(DRMODE_SOLID);
+        /* over a picture (%Vs(over)) nothing is cleared, and nothing scrolls */
+        const bool over = (linedes->style & _STYLE_DECO_MASK) == STYLE_NONE;
+        if (!over)
+        {
+            /* clear the line first */
+            display->set_drawmode(DRMODE_SOLID|DRMODE_INVERSEVID);
+            display->fillrect(0, line*string_height, viewport_width, string_height);
+            display->set_drawmode(DRMODE_SOLID);
 
-        /* Nasty hack: we output an empty scrolling string,
-        which will reset the scroller for that line */
-        display->puts_scroll(0, line, (unsigned char *)"");
+            /* Nasty hack: we output an empty scrolling string,
+            which will reset the scroller for that line */
+            display->puts_scroll(0, line, (unsigned char *)"");
+        }
         line *= string_height;
         center_xpos = (viewport_width - center_width
                        - (center_width ? center_room : 0)) / 2;

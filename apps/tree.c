@@ -1080,7 +1080,8 @@ static void tree_set_width(void)
 #ifdef UI_MAIN_MENU_PANE
         wide = true;
 #else
-        wide = tc.dirlevel > 0;
+        /* or, with Settings' pane, the lists' width (UI_METRIC_SETTINGS_PANE) */
+        wide = tc.dirlevel > 0 || ui_metric(UI_METRIC_SETTINGS_PANE);
         /* Music's menu has the main menu's Music row's panel, as stock 2.0.5
            has its slideshow there: a theme's %LS with that option, as every
            theme's with the pane has; with fewer it shows its last, as for no
