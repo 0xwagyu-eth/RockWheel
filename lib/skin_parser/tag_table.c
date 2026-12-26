@@ -218,6 +218,18 @@ static const struct tag_info legal_tags[] =
     TAG(SKIN_TOKEN_MENU_WIDE,             "LW", "", SKIN_REFRESH_DYNAMIC),
     /* the main menu is the list shown: Zune's has its place and no heading */
     TAG(SKIN_TOKEN_MENU_HOME,             "LH", "", SKIN_REFRESH_DYNAMIC),
+    /* The pane of the row selected in the main menu, or in Settings' lists
+       where the theme has it beside them (UI_METRIC_SETTINGS_PANE): what it
+       shows, %?Lk<tile|calendar|about|symbol|cover>; its tile's sign, a
+       character of the tiles' font, or on the calendar the day, and with
+       %Lg(1) the month's name, both over a picture (%Vs(over)) and so drawn
+       only with it; its name; its value; and which of the main menu's large
+       symbols (menu.h, enum menu_pane_symbol) */
+    TAG(SKIN_TOKEN_PANE_KIND,             "Lk", "", SKIN_REFRESH_DYNAMIC),
+    TAG(SKIN_TOKEN_PANE_TILE,             "Lg", "|I", SKIN_REFRESH_STATIC),
+    TAG(SKIN_TOKEN_PANE_NAME,             "Ln", "", SKIN_REFRESH_DYNAMIC),
+    TAG(SKIN_TOKEN_PANE_VALUE,            "Lv", "", SKIN_REFRESH_DYNAMIC),
+    TAG(SKIN_TOKEN_PANE_SYMBOL,           "Ly", "", SKIN_REFRESH_DYNAMIC),
     /* the volume by the share of the volume bar, as "Volume: 62%", or with
        the limit, if one is set, as "Volume: 62/80%"; %nv(1) the level alone,
        "62%" or "62/80%"; %nv(2) beside the name, "Volume 62%"; Night Mode on */

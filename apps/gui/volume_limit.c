@@ -547,7 +547,7 @@ static void draw(void)
 #ifdef VOLUME_LIMIT_7G
 static bool own_7g(void)
 {
-    return global_settings.ui_theme == UI_THEME_CLASSIC;
+    return ui_theme_classic7g();
 }
 
 /* Classic (7G)'s, as stock 2.0.5's, in the whole screen without the skin:

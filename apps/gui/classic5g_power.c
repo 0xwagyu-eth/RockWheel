@@ -772,7 +772,7 @@ void classic5g_title_bar(const char *s, int font)
 {
     const int state = classic5g_title_bar_state();
 #ifdef UI_CLASSIC_7G
-    if (global_settings.ui_theme == UI_THEME_CLASSIC)
+    if (ui_theme_classic7g())
     {
         title_bar_7g(s, font, state);
         return;

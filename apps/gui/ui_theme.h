@@ -87,6 +87,13 @@
 #if defined(HAVE_LCD_COLOR) && (LCD_DEPTH == 16) \
     && (LCD_WIDTH == 320) && (LCD_HEIGHT == 240)
 #define UI_THEME_HAS_ZUNE
+/* Glossy Slate: H0NG-MUSH1's Rockbox theme of that name, with its fonts and
+   its pictures (themes/tools/make_slate_theme.py), for the same screens. A
+   grey title bar, glossy blue on the selected row, a slate pane beside the
+   main menu, and one beside Settings with the row's sign on a dark tile
+   (gui/setting_tiles.c). Where a screen has a layout of Classic's it has
+   that one (ui_theme_classic7g()) */
+#define UI_THEME_HAS_SLATE
 #endif
 
 /* in the order of the Theme row's values: global_settings.ui_theme, which
@@ -101,6 +108,9 @@ enum {
     UI_THEME_DIETER,
 #ifdef UI_THEME_HAS_ZUNE
     UI_THEME_ZUNE,
+#endif
+#ifdef UI_THEME_HAS_SLATE
+    UI_THEME_SLATE,
 #endif
     UI_THEME_COUNT
 };
@@ -551,6 +561,18 @@ enum ui_metric {
        colour and the other rows' in UI_COLOUR_QUIET, menus' rows in lower
        case (gui_synclist.lower_case), and no chevrons. 0 for a band */
     UI_METRIC_SELECTION_EDGE,
+    /* 1: a gradient selection glossy, as Glossy Slate's (line.c
+       selection_gloss()): from the start's colour to SELECTOR_TOP_LINE's
+       45 % down, at once SELECTOR_FOOT_LINE's a tenth further, and on to the
+       end's; its first row lit and its last a darker line */
+    UI_METRIC_SELECTION_GLOSS,
+    /* the side covers have in their rows, taken from LINE_COVER_SIZE's as
+       they are drawn, and the least height of a row of two lines; 0 for
+       LINE_COVER_SIZE (line_cover_size()) */
+    UI_METRIC_ROW_COVER_SIZE,
+    /* 1: Settings' lists beside the pane, which has the selected row's name,
+       sign and value (gui/setting_tiles.h); 0 across the screen */
+    UI_METRIC_SETTINGS_PANE,
     UI_METRIC_COUNT
 };
 
@@ -812,6 +834,11 @@ unsigned ui_theme_signal_swatch(int colour, int quarter);
 void ui_theme_signal_changed(void);
 /* the theme is Zune: false on a screen that hasn't it (UI_THEME_HAS_ZUNE) */
 bool ui_theme_zune(void);
+/* the theme is Glossy Slate: false on a screen that hasn't it */
+bool ui_theme_slate(void);
+/* Classic or Glossy Slate, which has Classic's screens where GlossySlate has
+   none of its own: Volume Limit, Brightness, the radio, Cover Flow */
+bool ui_theme_classic7g(void);
 /* one of Zune's accents beside its name in the list of them */
 unsigned ui_theme_zune_swatch(int colour, int quarter);
 /* its accent changed: the screen is to be drawn again whole */

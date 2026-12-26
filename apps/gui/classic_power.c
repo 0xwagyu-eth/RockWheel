@@ -843,7 +843,7 @@ static int disc_mx = CC_DISC_CX, disc_my = CC_DISC_CY;
 bool classic7g_power(void)
 {
 #ifdef UI_CLASSIC_7G
-    return global_settings.ui_theme == UI_THEME_CLASSIC;
+    return ui_theme_classic7g();
 #else
     return false;
 #endif

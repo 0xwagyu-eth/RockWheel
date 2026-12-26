@@ -1,0 +1,172 @@
+# GlossySlate-Dark: the title bar, the lists' places and the pane beside them.
+# After H0NG-MUSH1's GlossySlate 1.2, GPL v3 or later.
+# Made by themes/tools/make_slate_theme.py; not edited here.
+%wd
+%Fl(2,14-GlossySlate-Bold11.fnt)
+%Fl(3,16-GlossySlate-Bold13.fnt)
+%Fl(5,16-GlossySlate-Bold12.fnt)
+%Fl(7,16-GlossySlate-Regular13.fnt)
+%Fl(9,20-GlossySlate-Bold17.fnt)
+%Fl(6,46-GlossySlate-Day46.fnt)
+%Fl(8,113-GlossySlate-Tiles.fnt)
+%X(Backdrop.bmp)
+%XW(Wide Backdrop.bmp)
+%?LW<%VI(wide)%Vd(wb288)%?St(battery percentage)<%Vd(wl251)%?mh<%?nN<%?mp<%Vd(wh237)%Vd(wm220)%Vd(wt220)|%Vd(wp238)%Vd(wh224)%Vd(wm207)%Vd(wt207)>|%?mp<%Vd(wh237)%Vd(wt237)|%Vd(wp238)%Vd(wh224)%Vd(wt224)>>|%?nN<%?mp<%Vd(wm234)%Vd(wt234)|%Vd(wp238)%Vd(wm221)%Vd(wt221)>|%?mp<%Vd(wt251)|%Vd(wp238)%Vd(wt238)>>>|%?mh<%?nN<%?mp<%Vd(wh274)%Vd(wm257)%Vd(wt257)|%Vd(wp275)%Vd(wh261)%Vd(wm244)%Vd(wt244)>|%?mp<%Vd(wh274)%Vd(wt274)|%Vd(wp275)%Vd(wh261)%Vd(wt261)>>|%?nN<%?mp<%Vd(wm271)%Vd(wt271)|%Vd(wp275)%Vd(wm258)%Vd(wt258)>|%?mp<%Vd(wt288)|%Vd(wp275)%Vd(wt275)>>>>|%VI(half)%Vd(hb128)%?St(battery percentage)<%Vd(hl91)%?mh<%?nN<%?mp<%Vd(hh77)%Vd(hm60)%Vd(ht60)|%Vd(hp78)%Vd(hh64)%Vd(hm47)%Vd(ht47)>|%?mp<%Vd(hh77)%Vd(ht77)|%Vd(hp78)%Vd(hh64)%Vd(ht64)>>|%?nN<%?mp<%Vd(hm74)%Vd(ht74)|%Vd(hp78)%Vd(hm61)%Vd(ht61)>|%?mp<%Vd(ht91)|%Vd(hp78)%Vd(ht78)>>>|%?mh<%?nN<%?mp<%Vd(hh114)%Vd(hm97)%Vd(ht97)|%Vd(hp115)%Vd(hh101)%Vd(hm84)%Vd(ht84)>|%?mp<%Vd(hh114)%Vd(ht114)|%Vd(hp115)%Vd(hh101)%Vd(ht101)>>|%?nN<%?mp<%Vd(hm111)%Vd(ht111)|%Vd(hp115)%Vd(hm98)%Vd(ht98)>|%?mp<%Vd(ht128)|%Vd(hp115)%Vd(ht115)>>>>>
+# the pane: of Settings' rows and their values a sign on a tile, the row's
+# name over it and its value under it; the date; the version; of the main menu's
+# rows a large symbol; or the song playing
+%?LW<|%?Lk<%Vd(tile)%Vd(sign)%Vd(name)%Vd(value)|%Vd(calendar)%Vd(day)%Vd(name)%Vd(date)|%Vd(logo)%Vd(version)|%Vd(symbol)%Vd(name)%Vd(value)|%?C<%Vd(cover)|%Vd(nocover)>%Vd(song)>>
+%Vi(wide,0,22,320,218,1)%Vf(F1F4F8)%Vb(121418)
+%Vi(half,0,22,160,218,1)%Vf(F1F4F8)%Vb(121418)
+%xl(Batt,Battery.bmp,0,0,12)
+%xl(Charge,Charge.bmp,0,0,12)
+%xl(Charged,Charged.bmp,0,0)
+%xl(Play,Playing.bmp,0,0,4)
+%xl(Lock,Hold.bmp,0,0)
+%xl(Moon,Status Night.bmp,0,0)
+%Vl(wb288,288,4,26,13,-)
+%?bp<%?bc<%xd(Charge,%bl)|%xd(Charged)>|%xd(Batt,%bl)>
+%Vl(wl251,251,4,34,14,2)%Vf(EEF3F5)
+%aR%?bl<|%bl%%>
+%Vl(wh237,237,4,10,12,-)%xd(Lock)
+%Vl(wm220,220,3,13,14,-)%xd(Moon)
+%Vl(wt220,8,3,208,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(wp238,238,5,9,11,-)
+%?mp<|%xd(Play,1)|%xd(Play,2)|%xd(Play,3)|%xd(Play,4)|%xd(Play,1)|%xd(Play,2)|%xd(Play,1)|%xd(Play,2)>
+%Vl(wh224,224,4,10,12,-)%xd(Lock)
+%Vl(wm207,207,3,13,14,-)%xd(Moon)
+%Vl(wt207,8,3,195,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(wt237,8,3,225,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(wt224,8,3,212,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(wm234,234,3,13,14,-)%xd(Moon)
+%Vl(wt234,8,3,222,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(wm221,221,3,13,14,-)%xd(Moon)
+%Vl(wt221,8,3,209,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(wt251,8,3,239,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(wt238,8,3,226,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(wh274,274,4,10,12,-)%xd(Lock)
+%Vl(wm257,257,3,13,14,-)%xd(Moon)
+%Vl(wt257,8,3,245,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(wp275,275,5,9,11,-)
+%?mp<|%xd(Play,1)|%xd(Play,2)|%xd(Play,3)|%xd(Play,4)|%xd(Play,1)|%xd(Play,2)|%xd(Play,1)|%xd(Play,2)>
+%Vl(wh261,261,4,10,12,-)%xd(Lock)
+%Vl(wm244,244,3,13,14,-)%xd(Moon)
+%Vl(wt244,8,3,232,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(wt274,8,3,262,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(wt261,8,3,249,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(wm271,271,3,13,14,-)%xd(Moon)
+%Vl(wt271,8,3,259,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(wm258,258,3,13,14,-)%xd(Moon)
+%Vl(wt258,8,3,246,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(wt288,8,3,276,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(wt275,8,3,263,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(hb128,128,4,26,13,-)
+%?bp<%?bc<%xd(Charge,%bl)|%xd(Charged)>|%xd(Batt,%bl)>
+%Vl(hl91,91,4,34,14,2)%Vf(EEF3F5)
+%aR%?bl<|%bl%%>
+%Vl(hh77,77,4,10,12,-)%xd(Lock)
+%Vl(hm60,60,3,13,14,-)%xd(Moon)
+%Vl(ht60,8,3,48,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(hp78,78,5,9,11,-)
+%?mp<|%xd(Play,1)|%xd(Play,2)|%xd(Play,3)|%xd(Play,4)|%xd(Play,1)|%xd(Play,2)|%xd(Play,1)|%xd(Play,2)>
+%Vl(hh64,64,4,10,12,-)%xd(Lock)
+%Vl(hm47,47,3,13,14,-)%xd(Moon)
+%Vl(ht47,8,3,35,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(ht77,8,3,65,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(ht64,8,3,52,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(hm74,74,3,13,14,-)%xd(Moon)
+%Vl(ht74,8,3,62,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(hm61,61,3,13,14,-)%xd(Moon)
+%Vl(ht61,8,3,49,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(ht91,8,3,79,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(ht78,8,3,66,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(hh114,114,4,10,12,-)%xd(Lock)
+%Vl(hm97,97,3,13,14,-)%xd(Moon)
+%Vl(ht97,8,3,85,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(hp115,115,5,9,11,-)
+%?mp<|%xd(Play,1)|%xd(Play,2)|%xd(Play,3)|%xd(Play,4)|%xd(Play,1)|%xd(Play,2)|%xd(Play,1)|%xd(Play,2)>
+%Vl(hh101,101,4,10,12,-)%xd(Lock)
+%Vl(hm84,84,3,13,14,-)%xd(Moon)
+%Vl(ht84,8,3,72,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(ht114,8,3,102,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(ht101,8,3,89,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(hm111,111,3,13,14,-)%xd(Moon)
+%Vl(ht111,8,3,99,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(hm98,98,3,13,14,-)%xd(Moon)
+%Vl(ht98,8,3,86,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(ht128,8,3,116,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(ht115,8,3,103,16,3)%Vf(EEF3F5)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%xl(Tile,Tile.bmp,0,0)
+%Vl(tile,201,79,78,113,-)
+%xd(Tile)
+%Vl(sign,201,79,78,113,8)%Vf(DFE6F3)%Vs(over)
+%al%Lg
+%Vl(name,165,17,150,20,9)%Vf(FFFFFF)
+%s%ac%Ln
+%Vl(value,165,202,150,16,3)%Vf(FFFFFF)
+%s%ac%Lv
+%xl(Calendar,Calendar.bmp,0,0)
+%Vl(calendar,182,68,116,108,-)
+%xd(Calendar)
+%Vl(day,190,77,100,16,3)%Vf(FFFFFF)%Vs(over)
+%ac%Lg(1)
+%Vl(day,190,107,100,46,6)%Vf(0E1016)%Vs(over)
+%ac%Lg
+%Vl(date,165,207,150,20,9)%Vf(FFFFFF)
+%s%ac%?cc<%ce %cb %cY|>
+%xl(Logo,Logo.bmp,0,0)
+%Vl(logo,196,51,88,88,-)
+%xd(Logo)
+%Vl(version,165,151,150,20,9)%Vf(FFFFFF)
+%s%acRockWheel
+%Vl(version,165,173,150,16,3)%Vf(FFFFFF)
+%s%ac%Lv
+%xl(Symbol,Symbols.bmp,0,0,12)
+%Vl(symbol,196,75,88,88,-)
+%xd(Symbol,%Ly)
+# the cover turned, its reflection under it
+%Cl(1,3,100,100,c,c)
+%Cr(39,154)
+%Vl(cover,189,33,102,142,-)
+%Cd
+%xl(NoCover,No Cover Small.bmp,1,0)
+%Vl(nocover,189,33,102,142,-)
+%xd(NoCover)
+%Vl(song,168,185,144,16,3)%Vf(FFFFFF)
+%s%ac%?it<%it|%fn>
+%Vl(song,168,203,144,14,2)%Vf(DCE6F2)
+%t(5)%s%ac%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>;%t(5)%s%ac%?id<%id|%Sx(Unknown Album)>
+# About's logo, which the firmware draws on its cards (apps/gui/about_screen.c)
+%xl(aboutlogo,About Logo.bmp,0,0)

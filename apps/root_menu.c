@@ -1157,11 +1157,14 @@ static int radio(void* param)
 }
 #endif
 
+extern struct menu_item_ex main_menu_; /* menus/main_menu.c, const there */
 static int miscscrn(void * param)
 {
     const struct menu_item_ex *menu = (const struct menu_item_ex*)param;
-    /* room for the settings' values, and for what's opened from them */
-    menu_set_wide(true);
+    /* room for the settings' values, and for what's opened from them; or
+       Settings beside the pane that shows them (UI_METRIC_SETTINGS_PANE) */
+    menu_set_wide(menu != &main_menu_ || !ui_metric(UI_METRIC_SETTINGS_PANE)
+                  || menu_theme_wide());
     int result = do_menu(menu, NULL, NULL, false);
     menu_set_wide(false);
     switch (result)

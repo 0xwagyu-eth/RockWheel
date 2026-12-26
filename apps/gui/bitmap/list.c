@@ -1539,9 +1539,9 @@ void list_draw(struct screen *display, struct gui_synclist *list)
                                                             &cover_pixels)
                                  : LIST_COVER_NONE;
         const int cover_x = VP_IS_RTL(list_text_vp) ?
-            list_text_vp->width - row_start - LINE_COVER_SIZE : row_start;
+            list_text_vp->width - row_start - line_cover_size() : row_start;
         if (cover != LIST_COVER_NONE)
-            line_indent = row_start + LINE_COVER_SIZE + COVER_GAP;
+            line_indent = row_start + line_cover_size() + COVER_GAP;
         /* in a list of covers, every row's bar the whole row's, as in a row
            of two lines */
         linedes.bar_whole = covers;
@@ -1817,11 +1817,12 @@ void list_draw(struct screen *display, struct gui_synclist *list)
             /* the row's whole height, over the bar's first columns; of a row
                lower than the cover (Modern's and Neo's 35 on the Video), the
                cover's top rows */
-            const int cover_h = MIN(LINE_COVER_SIZE, row_h);
+            const int cover_size = line_cover_size();
+            const int cover_h = MIN(cover_size, row_h);
             const int cover_y = list_info.y + (row_h - cover_h) / 2;
             if (cover == LIST_COVER_UNSUPPORTED)
                 cover_caution_tile(display, list_info.x + cover_x, cover_y,
-                                   LINE_COVER_SIZE, cover_h, false);
+                                   cover_size, cover_h, false);
             else if (cover == LIST_COVER_FOLDER)
                 line_draw_folder_tile(display, list_info.x + cover_x, cover_y,
                                       cover_h);
@@ -1838,7 +1839,7 @@ void list_draw(struct screen *display, struct gui_synclist *list)
                 if (is_selected)
                     display->set_background(linedes.line_color);
                 line_round_corners(display, list_info.x + cover_x, cover_y,
-                                   LINE_COVER_SIZE, cover_h, radius);
+                                   cover_size, cover_h, radius);
                 display->set_background(ground);
             }
 #endif

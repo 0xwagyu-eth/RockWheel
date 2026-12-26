@@ -728,7 +728,7 @@ static int parse_viewporttextstyle(struct skin_element *element,
     unsigned colour;
 
     static const char * const vp_options[] = { "invert", "color", "colour",
-                                 "clear", "gradient", NULL};
+                                 "clear", "gradient", "over", NULL};
 
     int vp_op = string_option(mode, vp_options, false);
 
@@ -762,6 +762,11 @@ static int parse_viewporttextstyle(struct skin_element *element,
     else if (vp_op == 3) /*clear*/
     {
         line->style = STYLE_DEFAULT;
+    }
+    else if (vp_op == 5) /*over: what's there kept, as a picture under it*/
+    {
+        line->style = STYLE_NONE;
+        curr_vp->over = true;
     }
     else
         return 1;
@@ -2584,6 +2589,9 @@ static int convert_viewport(struct wps_data *data, struct skin_element* element)
     skin_vp->hidden_flags = 0;
     skin_vp->label = PTRTOSKINOFFSET(skin_buffer, NULL);
     skin_vp->is_infovp = false;
+#if (LCD_DEPTH > 1) || (defined(HAVE_REMOTE_LCD) && (LCD_REMOTE_DEPTH > 1))
+    skin_vp->over = false;
+#endif
     skin_vp->parsed_fontid = 1;
     element->data = PTRTOSKINOFFSET(skin_buffer, skin_vp);
     curr_vp = skin_vp;
@@ -2861,6 +2869,7 @@ static int skin_element_callback(struct skin_element* element, void* data)
                 /* %nv(1): the level alone, without the volume's name;
                    %nv(2): beside it */
                 case SKIN_TOKEN_VOLUME_PERCENT:
+                case SKIN_TOKEN_PANE_TILE: /* %Lg(1): the calendar's month */
                     token->value.i = element->params_count > 0 ?
                                      get_param(element, 0)->data.number : 0;
                     break;

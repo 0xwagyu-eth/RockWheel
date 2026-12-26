@@ -251,6 +251,7 @@ struct skin_viewport {
 #if (LCD_DEPTH > 1) || (defined(HAVE_REMOTE_LCD) && (LCD_REMOTE_DEPTH > 1))
     bool output_to_backdrop_buffer;
     bool fgbg_changed;
+    bool over;            /* its text over what is there, a picture (%Vs(over)) */
 #ifdef HAVE_LCD_COLOR
     struct gradient_config start_gradient;
 #endif

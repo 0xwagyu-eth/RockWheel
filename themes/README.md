@@ -142,6 +142,14 @@ pixel taller than the capitals, the others at the font's em.
   other colours, so it is under Modern's licence. For the 320x240 screen alone.
   `make_zune_theme.py` writes its skins and pictures, light and dark (see
   `Zune/README.md`).
+- **Glossy Slate**: H0NG-MUSH1's GlossySlate 1.2
+  (https://github.com/H0NG-MUSH1/GlossySlate), made again for RockWheel's skins in
+  this copy of it, not by RockWheel's author. Its skins and pictures are under
+  the GNU General Public License, version 3 or later, not the licence the other
+  themes share; its fonts under the SIL Open Font License 1.1. For the 320x240
+  screen alone. `make_slate_theme.py`, `make_slate_fonts.py` and
+  `make_slate_usb.py` write them from GlossySlate's folder (see
+  `Glossy-Slate/README.md`).
 - **iClassic Square** by Humberto Santana, derived from iLike by Alan Brito, itself
   ported from the 176x132 version by Hayden Pearce.
   https://themes.rockbox.org/index.php?themeid=1311&target=ipodvideo

@@ -607,6 +607,40 @@ static const char *value_list_hint(int item, void *data)
     return value_hints(setting)(selection_to_val(setting, item));
 }
 
+#ifdef UI_THEME_HAS_SLATE
+/* Beside the pane (menu_settings_pane()) a value's row, with a check mark on
+   the one the setting has: the list's own, as one list of values is open at a
+   time; and before the list is drawn, the pane of the value selected */
+static int pane_checked;
+static const char *pane_value_name(int item, void *data, char *buffer,
+                                   size_t buffer_len)
+{
+    char value[64];
+    const char *text = P2STR((const unsigned char *)
+        value_setting_get_name_cb(item, data, value, sizeof(value)));
+    snprintf(buffer, buffer_len, item == pane_checked ? "%s\t%c" : "%s", text,
+             MENU_CHECK);
+    return buffer;
+}
+
+static void pane_value_draw(struct gui_synclist *lists)
+{
+    static bool drawing;
+    if (drawing)
+        return;
+    drawing = true;
+    const struct settings_list *setting = lists->data;
+    const int item = gui_synclist_get_sel_pos(lists);
+    char value[64];
+    menu_pane_option(setting, P2STR((const unsigned char *)lists->title),
+                     selection_to_val(setting, item),
+                     P2STR((const unsigned char *)
+                         value_setting_get_name_cb(item, lists->data, value,
+                                                   sizeof(value))));
+    drawing = false;
+}
+#endif
+
 bool option_screen(const struct settings_list *setting,
                    struct viewport parent[NB_SCREENS],
                    bool use_temp_var, const unsigned char* option_title)
@@ -688,6 +722,18 @@ bool option_screen(const struct settings_list *setting,
     /* a range whose changes are made while turning, like a slider */
     const bool live = function && !cb_on_select_only
         && (HASFLAG(setting, F_INT_SETTING) || HASFLAG(setting, F_T_SOUND));
+#ifdef UI_THEME_HAS_SLATE
+    if (menu_settings_pane())
+    {
+        pane_checked = selected;
+        if (lists.callback_draw_item != colour_row_draw)
+        {
+            lists.callback_get_item_name = pane_value_name;
+            lists.callback_draw_item = menu_draw_value_line;
+        }
+        gui_synclist_set_before_draw(&lists, pane_value_draw);
+    }
+#endif
 
     gui_synclist_draw(&lists);
     /* talk the item */
@@ -705,6 +751,14 @@ bool option_screen(const struct settings_list *setting,
             /* setting changed */
             selected = gui_synclist_get_sel_pos(&lists);
             *variable = selection_to_val(setting, selected);
+#ifdef UI_THEME_HAS_SLATE
+            if (live && pane_checked != selected)
+            {
+                pane_checked = selected;
+                if (menu_settings_pane())
+                    gui_synclist_draw(&lists);
+            }
+#endif
             if (var_type == F_T_BOOL && !use_temp_var)
                 *(bool*)setting->setting = (*variable==1);
         }

@@ -59,6 +59,7 @@
 #include "line.h"
 #include "classic_power.h"
 #include "classic5g_power.h"
+#include "slate_usb.h"
 #else
 #include "bitmaps/usblogo.h"
 #endif
@@ -794,17 +795,61 @@ static void dieter_usb_draw(struct screen *screen)
     screen->set_drawmode(DRMODE_SOLID);
 }
 
+#ifdef UI_THEME_HAS_SLATE
+/* Glossy Slate's (slate_usb.c): its letters, the name cut short of the
+   battery, or of Battery Percentage's level */
+static char slate_usb_name[64];
+
+static void slate_usb_prepare(void)
+{
+    const int bar = slate_usb_bar_font();
+    const int room = 2 * (usb_pct_left(bar, 288, 4) - 6) - LCD_WIDTH;
+    int width;
+    strmemccpy(slate_usb_name, ipod_usb_name, sizeof(slate_usb_name));
+    font_getstringsize(slate_usb_name, &width, NULL, bar);
+    if (width > room)
+        skin_fit_with_ellipsis(slate_usb_name, strlen(slate_usb_name),
+                               sizeof(slate_usb_name), bar, room);
+    ipod_usb_cache_letters(slate_usb_name, bar);
+    usb_pct_cache(bar);
+    ipod_usb_cache_letters(str(LANG_USB_DO_NOT_DISCONNECT), bar);
+    ipod_usb_cache_letters(str(LANG_USB_CONNECTED), slate_usb_head_font());
+    ipod_usb_cache_letters(str(LANG_USB_OK_TO_DISCONNECT_TITLE), slate_usb_head_font());
+    ipod_usb_cache_letters(str(LANG_USB_EJECT_FIRST), slate_usb_foot_font());
+}
+
+static void slate_usb_screen(struct screen *screen)
+{
+    ipod_usb_battery = ipod_battery_frame();
+    slate_usb_draw(slate_usb_name, ipod_usb_ejected,
+                   str(ipod_usb_ejected ? LANG_USB_OK_TO_DISCONNECT_TITLE
+                                        : LANG_USB_CONNECTED),
+                   ipod_usb_ejected ? NULL : str(LANG_USB_DO_NOT_DISCONNECT),
+                   ipod_usb_ejected ? NULL : str(LANG_USB_EJECT_FIRST));
+    usb_pct_draw(screen, slate_usb_bar_font(), 288 - 4, 3,
+                 LCD_RGBPACK(0xee, 0xf3, 0xf5));
+    screen->set_drawmode(DRMODE_SOLID);
+    screen->setfont(FONT_UI);
+}
+#else
+static inline void slate_usb_prepare(void) {}
+static inline void slate_usb_screen(struct screen *screen) { (void)screen; }
+#endif
+
 /* a theme's own look of the screen, where it has one: Classic's is below */
 static bool theme_usb_look(void)
 {
     return usb_theme() == UI_THEME_NEO
         || usb_theme() == UI_THEME_MODERN
-        || usb_theme() == UI_THEME_DIETER;
+        || usb_theme() == UI_THEME_DIETER
+        || ui_theme_slate();
 }
 
 static void theme_usb_draw(struct screen *screen)
 {
-    if (usb_theme() == UI_THEME_MODERN)
+    if (ui_theme_slate())
+        slate_usb_screen(screen);
+    else if (usb_theme() == UI_THEME_MODERN)
         modern_usb_draw(screen);
     else if (usb_theme() == UI_THEME_DIETER)
         dieter_usb_draw(screen);
@@ -967,7 +1012,9 @@ static void ipod_usb_prepare(void)
         }
     }
 #endif
-    if (usb_theme() == UI_THEME_NEO)
+    if (ui_theme_slate())
+        slate_usb_prepare();
+    else if (usb_theme() == UI_THEME_NEO)
         neo_usb_prepare();
     else if (usb_theme() == UI_THEME_MODERN)
         modern_usb_prepare();
