@@ -1,12 +1,23 @@
 mp4_demux.c
+mkv_demux.c
+#ifdef HAVE_HW_VIDEO_AHEAD
+video_reader.c
+#else
+video_frame.c
+#endif
 video_audio.c
 video_pcm.c
-video_osd.c
 video_playback.c
+video_ui.c
+#ifdef IPOD_6G
+video_osd.c
 sw_h264.c
 sw_h264_dsp.c
-sw_h264_arm.S
 sw_rgb.c
+#ifndef SIMULATOR
+sw_h264_arm.S
 sw_rgb_arm.S
 chip_test.c
+#endif
+#endif
 h264_player.c

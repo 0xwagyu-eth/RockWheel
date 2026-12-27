@@ -39,6 +39,13 @@ bool video_pcm_init(uint32_t sample_rate, void *buffer, size_t buffer_size);
  * Returns number of stereo samples actually written (may be less if full). */
 int video_pcm_write(const int16_t *pcm, int stereo_samples);
 
+/* Producer reached EOF. Drain queued samples, then finish the mixer stream.
+ * Init/flush clear EOF so seeking can restart playback. */
+void video_pcm_end(void);
+
+/* Let the sound and its clock run. Init and flush hold them. */
+void video_pcm_release(void);
+
 /* Get audio master clock in milliseconds.
  * Returns base_ms + (samples_played * 1000 / sample_rate). */
 uint32_t video_pcm_get_clock_ms(void);

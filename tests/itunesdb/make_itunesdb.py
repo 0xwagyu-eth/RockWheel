@@ -29,6 +29,15 @@ iPod's paths under it and a file "expect" of what reading it gives:
     absent <id>     no track read has this id
     covers <n>      the tracks whose covers ArtworkDB has, in the index made
     shows <n>       the podcast shows counted
+    videos <n>      the videos listed (video_library_load())
+    video-cover <n> <format> <offset> <x> <y> <w> <h> <0|1>
+                    the cover of the nth video listed, from 1: its frame, the
+                    picture in it, and whether that reads as one; none for
+                    the videos without, and for all where the iPod the tests
+                    are built as takes no such format (check_video_covers())
+    large <path>\t<x> <y> <w> <h>
+                    the picture in the larger frame of this song's cover
+                    (itunesdb_find_large_art()), 0 0 0 0 for one not taken
     name <text>     the iPod's name (itunesdb_device_name())
     playlist <file>\t<song>\t...  a playlist written, its songs in order
     unwritten <file>  no playlist written as this file
@@ -56,7 +65,8 @@ parent's header, with its own header within it, or it isn't read and its walk
 ends there (mh_walk.h); a string is read within its record
 (mhod_string_size()); the tracks are all read when they end where their
 section does. The file "count" says how many cases there are. Run with
-python3 -I -B; writes only under the folder it's given.
+python3 -I -B; writes only under the folder it's given. With --photo before
+it, the cases of the iPod photo's own frames, for the test built as one.
 """
 
 import os
@@ -224,6 +234,18 @@ TRACKS = [
 ]
 
 
+# videos: a movie, an episode of a show and a music video, two of them named
+# as a song may be
+VIDEOS = [
+    (111, 'A Film', 'A Director', 'Films',
+     ':iPod_Control:Music:F04:AAAE.m4v', dict(media=2)),
+    (112, 'Pilot', 'A Series', 'A Series, Season 1',
+     ':iPod_Control:Music:F04:AAAF.mp4', dict(media=0x40)),
+    (113, 'A Clip', 'Test Band', 'Test Album',
+     ':iPod_Control:Music:F04:AAAG.mp4', dict(media=0x20)),
+]
+
+
 # a podcast's subtitle and description, its notes in Now Playing: the
 # description, or else the subtitle
 NOTES = {104: ('A subtitle', 'The notes of the episode')}
@@ -350,14 +372,197 @@ def artworkdb(images, images_last=False):
     return bytes(h) + body
 
 
-def artwork(old=False, images_last=False):
-    """two covers, each in both sizes, one after the other in the files"""
+def artwork(old=False, images_last=False, formats=FORMATS, more=()):
+    """two covers, each in both sizes, one after the other in the files, and
+    more images after them"""
     images = []
     for n, (image_id, tid) in enumerate(((201, 101), (202, 103))):
         frames = [mhni(fmt, n * w * h * 2, w, h, 1)
-                  for fmt, (w, h) in FORMATS.items()]
+                  for fmt, (w, h) in formats.items()]
         images.append(mhii(image_id, 0x1000 + tid if old else 0, frames))
-    return artworkdb(images, images_last)
+    return artworkdb(images + list(more), images_last)
+
+
+# The covers of videos: the formats an iPod's list takes them from, the first
+# first, each with its frame's sides and those the picture is fitted into, and
+# others beside them. The classic's are as Finder writes them; what it writes
+# for a video on the iPod Video isn't known: these are its songs'.
+SONG_FORMATS = {'classic': {1055: (128, 128), 1061: (56, 55)},
+                'video': FORMATS}
+VIDEO_FORMATS = {
+    'classic': (((1068, (128, 128), (128, 128)), (1061, (56, 55), (55, 55))),
+                ((1055, (128, 128)), (1060, (320, 320)))),
+    'video': (((1029, (200, 200), (200, 200)), (1028, (100, 100), (100, 100))),
+              ((1024, (320, 240)),)),
+}
+PADDING = 0xffff
+
+
+class VideoFrames:
+    """the frames of videos' covers, after those of the songs' formats"""
+    def __init__(self, songs):
+        self.files = {fmt: bytearray(2 * w * h * 2)
+                      for fmt, (w, h) in songs.items()}
+
+    def add(self, fmt, sides, shape=None, room=None, fill='picture', **wrong):
+        """a frame with the picture of this shape fitted into its room, or
+        cut to fill it, or as large as the room in the frame's middle; its
+        record, wrong in the fields given, and what is expected of it"""
+        w, h = room or sides
+        x = y = 0
+        if shape:
+            most = max(shape)
+            w, h = w * shape[0] // most, h * shape[1] // most
+            x, y = (room[0] - w) // 2, (room[1] - h) // 2
+        elif room:
+            x, y = (sides[0] - w) // 2, (sides[1] - h) // 2
+        noise = 1
+        rows = []
+        for r in range(sides[1]):
+            row = [PADDING] * sides[0]
+            for c in range(x, x + w) if y <= r < y + h else ():
+                noise = noise * 1103515245 + 12345 & 0x7fffffff
+                row[c] = {'picture': 0x3000 + (r >> 3), 'black': 0,
+                          'noise': noise >> 8 & 0xffff}[fill]
+            rows.append(struct.pack('<%dH' % sides[0], *row))
+        data = self.files.setdefault(fmt, bytearray())
+        at = len(data)
+        data += b''.join(rows)
+        fields = dict(offset=at, width=x + w, height=y + h, vpad=y, hpad=x,
+                      size=sides[0] * sides[1] * 2)
+        fields.update(wrong)
+        return (mhni(fmt, file_no=1, **fields),
+                '%d %d %d %d %d %d %d' % (fmt, at, x, y, w, h,
+                                          fill == 'picture'))
+
+    def in_folder(self, folder):
+        return {'iPod_Control/%s/F%d_1.ithmb' % (folder, fmt): bytes(data)
+                for fmt, data in self.files.items()}
+
+
+def video_cover_case(target, songs=TRACKS, beside=True):
+    """Videos with a cover of each shape, taken from the format the target has
+    first or from the next, and with one damaged, none, or in formats it
+    doesn't take: (iTunesDB, their images of ArtworkDB, their frames, expect).
+    Of a show's season the first cover alone is listed. beside: in the files
+    of the songs' frames."""
+    ((first, second), others) = VIDEO_FORMATS[target]
+    frames = VideoFrames(SONG_FORMATS[target] if beside else {})
+    tracks, images, expect = [], [], []
+
+    def cut():
+        return [frames.add(fmt, sides)[0] for fmt, sides in others]
+
+    def fit(which, shape, **how):
+        fmt, sides, room = which
+        return frames.add(fmt, sides, shape, room, **how)
+
+    def video(title, taken=None, records=(), media=2, shows=True):
+        n = len(tracks) + 1
+        tid = 200 + n
+        extra = dict(media=media)
+        if records:
+            extra['art_id'] = 300 + n
+            images.append(mhii(300 + n, 0x1000 + tid, records))
+        tracks.append((tid, '%02d %s' % (n, title),
+                       'A Series' if media == 0x40 else 'Test Band',
+                       'Test Album', ':iPod_Control:Music:F05:V%03d.m4v' % n,
+                       extra))
+        if taken and shows:
+            expect.append('video-cover %d %s' % (n, taken))
+
+    def both(title, shape, **how):
+        a, b = fit(first, shape), fit(second, shape)
+        video(title, a[1], cut() + [b[0], a[0]], **how)
+
+    # the list's order: the movies by their titles, the episodes, the clips
+    both('tall', (2, 3))
+    both('wide', (16, 9))
+    both('square', (1, 1))
+    small = fit(second, (3, 4))
+    video('with the second format alone', small[1], [small[0]] + cut())
+    video('with others alone', None, cut())
+    video('without')
+    # the first format's record damaged, and the second's taken
+    for title, wrong in (('past the end', dict(offset=1 << 24)),
+                         ('at an odd offset', dict(offset=1)),
+                         ('of another size', dict(size=128)),
+                         ('with padding past the picture',
+                          dict(hpad=first[1][0])),
+                         ('wider than its frame',
+                          dict(width=first[1][0] + 1))):
+        small = fit(second, (4, 3))
+        video(title, small[1],
+              cut() + [fit(first, (4, 3), **wrong)[0], small[0]])
+    video('with both damaged', None,
+          cut() + [fit(which, (4, 3), height=0)[0]
+                   for which in (first, second)])
+    # frames whose pixels aren't there yet, or aren't a picture's
+    for title, fill in (('black', 'black'), ('noise', 'noise')):
+        bad = fit(first, (2, 3), fill=fill)
+        video(title, bad[1], [bad[0]])
+    video('first episode', None, media=0x40)
+    both('second episode', (4, 3), media=0x40)
+    both('third episode', (4, 3), media=0x40, shows=False)
+    both('clip', (16, 9), media=0x20)
+    return (itunesdb(tracks=songs + tracks), images, frames,
+            ['tracks %d' % (len(songs) + len(tracks)),
+             'videos %d' % len(tracks)] + expect)
+
+
+def large_cover_case():
+    """Songs with a cover of each shape in the Video's 1024 frame too, padded
+    beside it or above and below, by one more after it where the rest is odd:
+    (iTunesDB, their images, their frames, expect)."""
+    frames = VideoFrames(FORMATS)
+    tracks, images, expect = [], [], []
+    for n, (shape, picture) in enumerate((
+            ((1, 1), (240, 240)), ((2, 3), (160, 240)),
+            ((320, 134), (320, 134)), ((16, 9), (320, 180)),
+            ((320, 213), (320, 213)), ((4, 3), (320, 240)),
+            ((320, 239), (320, 239)), ((239, 240), (239, 240)))):
+        path = ':iPod_Control:Music:F06:C%03d.mp3' % n
+        tracks.append((400 + n, 'Shape %d' % n, 'Test Band', 'Album %d' % n,
+                       path, dict(art_id=500 + n)))
+        large = frames.add(1024, (320, 240), room=picture)
+        images.append(mhii(500 + n, 0x1000 + 400 + n, [
+            large[0]] + [frames.add(fmt, sides, shape, sides)[0]
+                         for fmt, sides in FORMATS.items()]))
+        expect.append('large %s\t%s' % (
+            path.replace(':', '/'), ' '.join(large[1].split()[2:6])))
+    # as Finder writes the fields of the two wide ones
+    assert expect[2].endswith('\t0 53 320 134'), expect[2]
+    assert expect[3].endswith('\t0 30 320 180'), expect[3]
+    return (itunesdb(tracks=TRACKS + tracks), images, frames,
+            ['tracks 12', 'complete 1', 'covers 11'] + expect)
+
+
+def photo_cover_case():
+    """The same of the iPod photo's 1013 frame, 220x176 stored a quarter
+    turned: only a square cover is taken from it. What Finder writes for one
+    padded above and below, beside it as stored, isn't known: both ways the
+    fields can have it are here."""
+    formats = {1016: (140, 140), 1017: (56, 56)}
+    frames = VideoFrames({})
+    tracks, images, expect = [], [], []
+    for n, (shape, stored, fields) in enumerate((
+            ((1, 1), (176, 176), {}), ((2, 3), (176, 118), {}),
+            ((16, 9), (124, 220), {}),
+            ((16, 9), (124, 220), dict(width=220, height=150, vpad=26,
+                                       hpad=0)),
+            ((2, 1), (110, 220), {}), ((5, 4), (176, 220), {}))):
+        path = ':iPod_Control:Music:F06:C%03d.mp3' % n
+        tracks.append((400 + n, 'Shape %d' % n, 'Test Band', 'Album %d' % n,
+                       path, dict(art_id=500 + n)))
+        large = frames.add(1013, (176, 220), room=stored, **fields)
+        images.append(mhii(500 + n, 0x1000 + 400 + n, [
+            large[0]] + [frames.add(fmt, sides, shape, sides)[0]
+                         for fmt, sides in formats.items()]))
+        expect.append('large %s\t%s' % (
+            path.replace(':', '/'),
+            '0 22 176 176' if shape == (1, 1) else '0 0 0 0'))
+    return (itunesdb(tracks=tracks), images, frames,
+            ['tracks 6', 'complete 1', 'covers 6'] + expect)
 
 
 # What the last import left: the tracks it had (itunesdb.dat) and the
@@ -517,7 +722,7 @@ class Case:
         os.makedirs(os.path.join(self.dir, 'Playlists'))
 
     def write(self, db, art=None, expect=('survive',), ithmb=True,
-              rockbox=None):
+              rockbox=None, files=None):
         with open(os.path.join(self.dir, 'iPod_Control', 'iTunes', 'iTunesDB'), 'wb') as f:
             f.write(db)
         # files of the last import, by name
@@ -532,6 +737,12 @@ class Case:
                     with open(os.path.join(self.dir, 'iPod_Control', 'Artwork',
                                            'F%d_1.ithmb' % fmt), 'wb') as f:
                         f.truncate(2 * w * h * 2)
+        # others of the iPod, by their paths
+        for name, data in (files or {}).items():
+            path = os.path.join(self.dir, name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, 'wb') as f:
+                f.write(data)
         with open(os.path.join(self.dir, 'expect'), 'w', encoding='utf-8') as f:
             for line in expect:
                 f.write(line + '\n')
@@ -998,7 +1209,22 @@ def pins(db, art):
            ['tracks 4', 'paths 4', 'covers 2'])
 
 
+def photo_main(root):
+    """The cases read as the iPod photo's"""
+    os.makedirs(root)
+    db, images, frames, expect = photo_cover_case()
+    Case(root, 'large-covers').write(db, artworkdb(images), expect,
+                                     ithmb=False,
+                                     files=frames.in_folder('Artwork'))
+    with open(os.path.join(root, 'count'), 'w') as f:
+        f.write('1\n')
+    print('1 case in %s' % root)
+
+
 def main():
+    if sys.argv[1] == '--photo':
+        photo_main(sys.argv[2])
+        return
     root = sys.argv[1]
     os.makedirs(root)
     made = 0
@@ -1083,6 +1309,35 @@ def main():
     case('paths-past-pool',
          itunesdb(tracks=long_path(TRACKS, 40, (101, 102, 103, 104))), art,
          ['tracks 4', 'complete 1', 'paths 4'])
+    # Videos, listed apart: all, and those read where a song's or a video's
+    # path is lost and iTunesDB so not read whole. The first again with no
+    # memory for the list and no room on the disk (check_videos()).
+    case('videos', itunesdb(tracks=TRACKS + VIDEOS), art,
+         ['tracks 7', 'complete 1', 'paths 7', 'videos 3'])
+    for name, lost, videos in (('song', 101, 3), ('video', 112, 2)):
+        case('videos-lost-' + name,
+             itunesdb(tracks=long_path(TRACKS + VIDEOS, 300, (lost,))),
+             art, ['tracks 7', 'complete 0', 'paths 6', 'videos %d' % videos])
+    # Their covers beside the songs', whose index has none of them, also with
+    # iTunesDB not read whole; and those in the folder set aside by Rebuild
+    # Synced Covers, the computer having written the songs' again.
+    for target in VIDEO_FORMATS:
+        for name, songs, found in (
+                ('', TRACKS, ['complete 1', 'covers 3']),
+                ('-lost', long_path(TRACKS, 300, (101,)),
+                 ['complete 0', 'covers 2'])):
+            db_videos, images, frames, expect = video_cover_case(target, songs)
+            case('video-covers-' + target + name, db_videos,
+                 artwork(formats=SONG_FORMATS[target], more=images),
+                 expect + found,
+                 files=frames.in_folder('Artwork'))
+    db_videos, images, frames, expect = video_cover_case('video', beside=False)
+    case('video-covers-aside', db_videos, art, expect + ['covers 3'],
+         files=dict(frames.in_folder('Artwork.set-aside'), **{
+             'iPod_Control/Artwork.set-aside/ArtworkDB': artworkdb(images)}))
+    db_large, images, frames, expect = large_cover_case()
+    case('large-covers', db_large, artwork(more=images), expect,
+         files=frames.in_folder('Artwork'))
     grown = [(1000 + i, 'Song %d' % i, 'Test Band', 'Test Album',
               ':iPod_Control:Music:F%02d:%s%04d.mp3'
               % (i % 50, 'L' * (150 if i >= 66 else 0), i), {})

@@ -84,10 +84,6 @@
 #include "tagcache.h"
 #endif
 
-#ifdef USB_ENABLE_AUDIO
-#include "usbstack/usb_audio.h"
-#endif
-
 #define FF_REWIND_MAX_PERCENT 3 /* cap ff/rewind step size at max % of file */
                                 /* 3% of 30min file == 54s step size */
 #define MIN_FF_REWIND_STEP 500
@@ -167,7 +163,7 @@ void wps_do_action(enum wps_do_action_type action, bool updatewps)
             long newpos = elapsed - (global_settings.pause_rewind * 1000);
 
             audio_pre_ff_rewind();
-            audio_ff_rewind(newpos > 0 ? newpos : 0);
+            audio_decode_again(newpos > 0 ? newpos : 0);
         }
         if (action == WPS_PLAYPAUSE)
         {
@@ -1768,7 +1764,7 @@ static inline int action_wpsab_single(long button)
 long gui_wps_show(void)
 {
 /* NOTE: if USBAudio ever gets its own DSP channel, this block can go away! */
-#if defined(USB_ENABLE_AUDIO) || defined(HAVE_HOST_USB_AUDIO)
+#ifdef HAVE_HOST_USB_AUDIO
     if (usb_audio_get_active())
     {
         splash(HZ*2, ID2P(LANG_USB_DAC_ACTIVE));
@@ -1920,7 +1916,8 @@ long gui_wps_show(void)
             {
                 hotkey = true;
                 int act = HK_CTX_GET(0, global_settings.context_wps);
-                if (act == HOTKEY_OFF)
+                if (act == HOTKEY_OFF
+                    || (act == HOTKEY_COVER_FLOW && !onplay_offers_cover_flow()))
                     break;
                 if (get_hotkey(act)->flags & HOTKEY_FLAG_NOSBS)
                 {

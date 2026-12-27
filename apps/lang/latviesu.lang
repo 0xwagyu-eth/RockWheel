@@ -3856,9 +3856,13 @@
   user: core
   <source>
     *: "Sleep Timer"
+    ipod4g: "Sleep Timer"
+    ipodcolor: "Sleep Timer"
   </source>
   <dest>
     *: "Miega taimeris"
+    ipod4g: "Miega taimeris"
+    ipodcolor: "Miega taimeris"
   </dest>
   <voice>
     *: "Miega taimeris"
@@ -25086,7 +25090,7 @@
 </phrase>
 <phrase>
   id: LANG_USB_ROW
-  desc: in Settings > Connections, its first row, with its value at the right: whether a computer the iPod is connected to gets its disk to sync, or the iPod only charges. Short, as its value goes beside it
+  desc: in Settings > Connections, its first row, with its value at the right: whether a computer the iPod is connected to gets its disk to sync, plays its sound through the iPod, or only charges it. Short, as its value goes beside it
   user: core
   <source>
     *: "USB"
@@ -25128,7 +25132,7 @@
 </phrase>
 <phrase>
   id: LANG_USB_ASK
-  desc: a value of USB (LANG_USB_ROW): at each connection to a computer the iPod asks whether to sync or only charge. Short, beside USB on the row
+  desc: a value of USB (LANG_USB_ROW): at each connection to a computer the iPod asks whether to sync, only charge or play the computer's sound. Short, beside USB on the row
   user: core
   <source>
     *: "Ask Every Time"
@@ -25145,10 +25149,10 @@
   desc: the hint in the band under Settings > Connections while USB (LANG_USB_ROW) is selected, two lines at most: the values other than Sync it has. No percent sign: tools/updatelang reads one as a format and puts English in place of the translation
   user: core
   <source>
-    *: "Charge Only, or ask each time it connects to a computer."
+    *: "Charge Only, ask each time it connects, or play a computer's sound."
   </source>
   <dest>
-    *: "Tikai uzlāde vai jautājums katru reizi, kad pievieno datoram."
+    *: "Tikai uzlāde, jautājums katru reizi, kad pievieno, vai datora skaņas atskaņošana."
   </dest>
   <voice>
     *: ""
@@ -25198,13 +25202,13 @@
 </phrase>
 <phrase>
   id: LANG_USB_ASK_TITLE
-  desc: the title of the list shown as the iPod connects to a computer with USB set to Ask Every Time, its rows Sync and Charge Only: whether the computer gets the disk to sync. One line in the title bar
+  desc: the title of the list shown as the iPod connects to a computer with USB set to Ask Every Time, its rows Sync, Charge Only and USB DAC: the connection itself, which suits all three, not a question about syncing. One line in the title bar
   user: core
   <source>
-    *: "Sync with this computer?"
+    *: "Connect to Computer"
   </source>
   <dest>
-    *: "Sinhronizēt ar šo datoru?"
+    *: "Datora savienojums"
   </dest>
   <voice>
     *: ""
@@ -29160,5 +29164,372 @@
   </dest>
   <voice>
     *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_USB_DAC_MODE
+  desc: a value of USB (LANG_USB_ROW): the iPod is a computer's sound card, which plays its sound in the iPod's headphones, and has no disk. Also the third answer in the question at connection (LANG_USB_ASK_TITLE), and the title of the screen shown while it is one. The technical name of such a device (DAC, digital-to-analog converter), as the language's audio shops write it. Short, beside USB on the row
+  user: core
+  <source>
+    *: "USB DAC"
+  </source>
+  <dest>
+    *: "USB DAC"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HINT_USB_DAC
+  desc: the hint under USB's list while USB DAC (LANG_USB_DAC_MODE) is selected, two lines at most: the computer's sound plays through the iPod, which charges meanwhile and has no disk to sync. No percent sign: tools/updatelang reads one as a format and puts English in place of the translation
+  user: core
+  <source>
+    *: "The computer plays its sound through the iPod, which charges and won't sync."
+  </source>
+  <dest>
+    *: "Dators atskaņo savu skaņu caur iPod, kas uzlādējas, bet netiek sinhronizēts."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SLEEP_TIMER_CHAPTER
+  desc: the last value of Sleep Timer's list while a podcast or an audiobook plays, and beside Sleep Timer on its row: it stops and the iPod sleeps where the chapter ends, or the file if it has no chapters
+  user: core
+  <source>
+    *: "End of Chapter"
+    ipod4g: "Chapter End"
+  </source>
+  <dest>
+    *: "Nodaļas beigas"
+    ipod4g: "Nodaļa"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_VIDEOS
+  desc: in the main menu, the videos Finder syncs, as on a stock iPod; the name of the list it opens too
+  user: core
+  <source>
+    *: none
+    videos_menu: "Videos"
+  </source>
+  <dest>
+    *: none
+    videos_menu: "Video"
+  </dest>
+  <voice>
+    *: none
+    videos_menu: "Video"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_MOVIES
+  desc: in Videos, the movies Finder syncs, as on a stock iPod
+  user: core
+  <source>
+    *: none
+    videos_menu: "Movies"
+  </source>
+  <dest>
+    *: none
+    videos_menu: "Filmas"
+  </dest>
+  <voice>
+    *: none
+    videos_menu: "Filmas"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_TV_SHOWS
+  desc: in Videos, the TV shows Finder syncs, as on a stock iPod
+  user: core
+  <source>
+    *: none
+    videos_menu: "TV Shows"
+  </source>
+  <dest>
+    *: none
+    videos_menu: "TV pārraides"
+  </dest>
+  <voice>
+    *: none
+    videos_menu: "TV pārraides"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_MUSIC_VIDEOS
+  desc: in Videos, the music videos Finder syncs, as on a stock iPod
+  user: core
+  <source>
+    *: none
+    videos_menu: "Music Videos"
+  </source>
+  <dest>
+    *: none
+    videos_menu: "Mūzikas video"
+  </dest>
+  <voice>
+    *: none
+    videos_menu: "Mūzikas video"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_VIDEO_PODCASTS
+  desc: in Videos, the podcasts with a picture that Finder syncs, as on a stock iPod
+  user: core
+  <source>
+    *: none
+    videos_menu: "Video Podcasts"
+  </source>
+  <dest>
+    *: none
+    videos_menu: "Video aplādes"
+  </dest>
+  <voice>
+    *: none
+    videos_menu: "Video aplādes"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SEASON
+  desc: in Videos, a season of a TV show with more than one, a row and then the title over its episodes; %d is its number
+  user: core
+  <source>
+    *: none
+    videos_menu: "Season %d"
+  </source>
+  <dest>
+    *: none
+    videos_menu: "%d. sezona"
+  </dest>
+  <voice>
+    *: none
+    videos_menu: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_NO_VIDEOS
+  desc: in Videos, when Finder has synced none
+  user: core
+  <source>
+    *: none
+    videos_menu: "No Videos"
+  </source>
+  <dest>
+    *: none
+    videos_menu: "Nav video"
+  </dest>
+  <voice>
+    *: none
+    videos_menu: "Nav video"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_VIDEO_UNPLAYABLE
+  desc: a message shown for a few seconds when a video is chosen that this iPod can't play, as one of another format or a damaged one; the video stays in its list; nothing technical in it, as short as it can be: it is drawn in two or three lines of the screen's width
+  user: core
+  <source>
+    *: none
+    videos_menu: "This video can't be played"
+  </source>
+  <dest>
+    *: none
+    videos_menu: "Šo video nevar atskaņot"
+  </dest>
+  <voice>
+    *: none
+    videos_menu: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_VIDEO_COUNT_ONE
+  desc: beside the main menu when Videos is selected, %d is the number of videos: for 1 (21, 31 ... in one-few-many languages)
+  user: core
+  <source>
+    *: none
+    videos_menu: "%d Video"
+  </source>
+  <dest>
+    *: none
+    videos_menu: "%d video"
+  </dest>
+  <voice>
+    *: none
+    videos_menu: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_VIDEO_COUNT_FEW
+  desc: beside the main menu when Videos is selected, %d is the number of videos: 2 to 4 (22 to 24 ... ), in one-few-many languages alone
+  user: core
+  <source>
+    *: none
+    videos_menu: "%d Videos"
+  </source>
+  <dest>
+    *: none
+    videos_menu: "%d video"
+  </dest>
+  <voice>
+    *: none
+    videos_menu: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_VIDEO_COUNT_MANY
+  desc: beside the main menu when Videos is selected, %d is the number of videos: the rest
+  user: core
+  <source>
+    *: none
+    videos_menu: "%d Videos"
+  </source>
+  <dest>
+    *: none
+    videos_menu: "%d video"
+  </dest>
+  <voice>
+    *: none
+    videos_menu: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_TV_EPISODES_ONE
+  desc: in Videos, under a TV show's name and under its seasons: how many of its episodes are there, in lowercase as a count in running text, with the usual word for a TV show's episode; %d is the episodes: for 1 (21, 31 ... in one-few-many languages)
+  user: core
+  <source>
+    *: none
+    videos_menu: "%d episode"
+  </source>
+  <dest>
+    *: none
+    videos_menu: "epizodes: %d"
+  </dest>
+  <voice>
+    *: none
+    videos_menu: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_TV_EPISODES_FEW
+  desc: in Videos, under a TV show's name and under its seasons: how many of its episodes are there, in lowercase as a count in running text, with the usual word for a TV show's episode; %d is the episodes: 2 to 4 (22 to 24 ... ), in one-few-many languages alone
+  user: core
+  <source>
+    *: none
+    videos_menu: "%d episodes"
+  </source>
+  <dest>
+    *: none
+    videos_menu: "epizodes: %d"
+  </dest>
+  <voice>
+    *: none
+    videos_menu: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_TV_EPISODES_MANY
+  desc: in Videos, under a TV show's name and under its seasons: how many of its episodes are there, in lowercase as a count in running text, with the usual word for a TV show's episode; %d is the episodes: the rest
+  user: core
+  <source>
+    *: none
+    videos_menu: "%d episodes"
+  </source>
+  <dest>
+    *: none
+    videos_menu: "epizodes: %d"
+  </dest>
+  <voice>
+    *: none
+    videos_menu: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_ARTIST_VIDEOS_ONE
+  desc: in Videos > Music Videos, under an artist's name with covers in the rows: how many videos are theirs, in lowercase as a count in running text; %d is the videos: for 1 (21, 31 ... in one-few-many languages)
+  user: core
+  <source>
+    *: none
+    videos_menu: "%d video"
+  </source>
+  <dest>
+    *: none
+    videos_menu: "%d video"
+  </dest>
+  <voice>
+    *: none
+    videos_menu: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_ARTIST_VIDEOS_FEW
+  desc: in Videos > Music Videos, under an artist's name with covers in the rows: how many videos are theirs, in lowercase as a count in running text; %d is the videos: 2 to 4 (22 to 24 ... ), in one-few-many languages alone
+  user: core
+  <source>
+    *: none
+    videos_menu: "%d videos"
+  </source>
+  <dest>
+    *: none
+    videos_menu: "%d video"
+  </dest>
+  <voice>
+    *: none
+    videos_menu: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_ARTIST_VIDEOS_MANY
+  desc: in Videos > Music Videos, under an artist's name with covers in the rows: how many videos are theirs, in lowercase as a count in running text; %d is the videos: the rest
+  user: core
+  <source>
+    *: none
+    videos_menu: "%d videos"
+  </source>
+  <dest>
+    *: none
+    videos_menu: "%d video"
+  </dest>
+  <voice>
+    *: none
+    videos_menu: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_CONTINUE_WATCHING
+  desc: the title over the list that LANG_VIDEOS_CONTINUE opens: the videos begun and not watched to the end, as TV apps have it
+  user: core
+  <source>
+    *: none
+    videos_menu: "Continue Watching"
+  </source>
+  <dest>
+    *: none
+    videos_menu: "Turpināt skatīties"
+  </dest>
+  <voice>
+    *: none
+    videos_menu: "Turpināt skatīties"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_VIDEOS_CONTINUE
+  desc: the first row of Videos, over Movies: opens the videos begun and not watched to the end (LANG_CONTINUE_WATCHING). Short: the row is half the screen wide, room for about "Video Podcasts"
+  user: core
+  <source>
+    *: none
+    videos_menu: "Continue"
+  </source>
+  <dest>
+    *: none
+    videos_menu: "Turpināt"
+  </dest>
+  <voice>
+    *: none
+    videos_menu: "Turpināt"
   </voice>
 </phrase>

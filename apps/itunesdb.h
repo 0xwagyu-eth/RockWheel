@@ -222,9 +222,15 @@ uint64_t itunesdb_path_hash_name(uint64_t dir_hash, const char *name);
 int itunesdb_import_tracks(bool synced, bool (*room)(void),
                            volatile int *done, volatile int *total);
 /* Whether the last import was a sync's that found no memory for the index of
-   Finder's covers though given all there was: the index is left due, for an
-   import without the sync's tables for its scan to make. */
+   Finder's covers, or for all of the list of videos, though given all there
+   was: left due, for an import without the sync's tables for its scan to
+   make. */
 bool itunesdb_covers_short(void);
+#ifdef HAVE_VIDEOS_MENU
+/* Core memory for the list of videos, got as the import's own tables are,
+   within itunesdb_import_tracks() */
+int itunesdb_import_alloc(size_t size);
+#endif
 /* Of the last itunesdb_import_tracks(): NULL when it read a sync's iTunesDB
    whole, and it lists by path the songs the last import that went through
    had, each with the tags it had as far as the tracks' digests see them
@@ -499,6 +505,19 @@ int itunesdb_load_large_art(const struct itunesdb_large_art *art,
    time, for a car's cover; the bytes, or -1. */
 int itunesdb_load_large_art_rows(const struct itunesdb_large_art *art,
                                  int y, int rows, void *pixels);
+#ifdef IPOD_VIDEO
+/* The iPod Video's 1024 has a cover wider than high up to 320 pixels wide, and
+   Finder pads it to the square 200 px frame with white. */
+#define ITUNESDB_ART_SHAPE
+/* Shrinks the picture load() gave into pixels to ITUNESDB_LARGE_SIDE wide at
+   most, in place, its new size in art. It yields. */
+void itunesdb_shrink_large_art(struct itunesdb_large_art *art, void *pixels);
+/* The size of the picture in Finder's square frame at art, without its
+   padding, at that width: of its larger frame, whose record is read from the
+   disk; art's own size for one without, or a cover made here. */
+void itunesdb_art_shape(const char *path, const struct itunesdb_art *art,
+                        int *w, int *h);
+#endif
 
 /* The covers of songs Finder made none for, made on Updating Library in
    Finder's forms: the 200 px frame, its slide and the large picture. They are
@@ -808,6 +827,13 @@ int itunesdb_load_art_rows(const struct itunesdb_art *art, int y, int rows,
 
 /* The same from a cover already in memory, such as one in the buffer. */
 int itunesdb_scale_art(const struct bitmap *src, struct bitmap *bm, int max_size);
+#ifdef ITUNESDB_ART_SHAPE
+/* Both, of the picture alone, pw by ph as itunesdb_art_shape() gives it. */
+int itunesdb_load_art_picture(const struct itunesdb_art *art, int pw, int ph,
+                              struct bitmap *bm, int max_size);
+int itunesdb_scale_art_picture(const struct bitmap *src, int pw, int ph,
+                               struct bitmap *bm, int max_size);
+#endif
 
 /* Both, for a cover shown small, as in an album's header: shrunk to half its
    size or less, each pixel the mean of those of the frame it covers, rather
@@ -827,6 +853,17 @@ int itunesdb_scale_small_art(const struct bitmap *src, struct bitmap *bm,
    returns the size of the pixels, or -1 when it isn't made (yet). */
 int itunesdb_load_slide(const struct itunesdb_art *art, void *buf,
                         int *width, int *height);
+#ifdef HAVE_VIDEOS_MENU
+/* Reads the picture of a video's cover from Finder's frame into room, of
+   ITUNESDB_VIDEO_ROOM bytes: its first pixel, its rows f->pitch apart; NULL if
+   it can't be read or isn't a picture. The room is the largest frame's of any
+   iPod's (video_formats[]), read by whole sectors. */
+struct video_frame;
+#define ITUNESDB_VIDEO_ROOM (200 * 200 * 2 + 2 * 4096)
+const void *itunesdb_video_picture(const struct video_frame *f,
+                                   unsigned char *room);
+#endif
+
 /* Closes the slides file, which itunesdb_load_slide() keeps open: as Cover
    Flow ends, and before the disk goes to USB. */
 void itunesdb_slides_done(void);

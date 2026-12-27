@@ -332,6 +332,9 @@ const char *usb_value_hint(int value)
         [USB_MODE_MASS_STORAGE] = LANG_HINT_USB_SYNC,
         [USB_MODE_CHARGE] = LANG_HINT_USB_CHARGE_ONLY,
         [USB_MODE_ASK] = LANG_HINT_USB_ASK,
+#ifdef HAVE_USB_DAC
+        [USB_MODE_DAC] = LANG_HINT_USB_DAC,
+#endif
     };
     return (unsigned)value < ARRAYLEN(hints) ? str(hints[value]) : NULL;
 }
@@ -2141,6 +2144,10 @@ static enum menu_panel item_panel(const struct menu_item_ex *menu, int selected)
             return MENU_PANEL_MUSIC;
         case GO_TO_SHUFFLE_SONGS:
             return MENU_PANEL_SHUFFLE;
+#ifdef HAVE_VIDEOS_MENU
+        case GO_TO_VIDEOS:
+            return MENU_PANEL_VIDEOS;
+#endif
         default:
             return MENU_PANEL_NONE;
     }

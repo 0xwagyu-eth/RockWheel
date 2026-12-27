@@ -20,34 +20,51 @@
 
 #include "plugin.h"
 #include "video_playback.h"
+
+#if defined(IPOD_6G) && !defined(SIMULATOR)
 #include "chip_test.h"
+#define CHIP_TEST
+#endif
+
+/* An MP4 without video, such as AAC music: played as audio. It takes the
+ * queue's place. */
+static enum plugin_status play_audio(const char *path)
+{
+    if (!rb->warn_on_pl_erase())
+        return PLUGIN_OK;
+    if (rb->playlist_create(NULL, NULL) < 0 ||
+        rb->playlist_insert_track(NULL, path, PLAYLIST_INSERT_LAST,
+                                  false, true) < 0)
+        return PLUGIN_ERROR;
+    rb->playlist_start(0, 0, 0);
+    return PLUGIN_GOTO_WPS;
+}
 
 static enum plugin_status play_file(const char *path)
 {
     size_t buffer_size = 0;
     void *buffer;
-    int result;
+    enum video_result result;
 
+    /* stopped as by the user, which keeps the music's place: taking its memory
+     * only cuts it off */
+    rb->audio_stop();
     buffer = rb->plugin_get_audio_buffer(&buffer_size);
     if (buffer == NULL || buffer_size == 0)
-    {
-        rb->splashf(HZ * 2, ID2P(LANG_ERROR_FORMATSTR),
-                    "Not enough video memory");
         return PLUGIN_ERROR;
-    }
-
-#if defined(HAVE_HW_H264) && defined(IPOD_6G)
+#ifdef CHIP_TEST
     if (rb->strcasestr(path, "chip test"))
-        result = chip_test_run(path, buffer, buffer_size) == 1 ? 2 : 0;
-    else
+    {
+        const bool usb = chip_test_run(path, buffer, buffer_size) == 1;
+        rb->plugin_release_audio_buffer();
+        return usb ? PLUGIN_USB_CONNECTED : PLUGIN_OK;
+    }
 #endif
-        result = video_h264_play(path, buffer, buffer_size);
-    rb->button_clear_queue();
-    rb->plugin_release_audio_buffer();
-
-    if (result == 2)
+    result = video_h264_play(path, buffer, buffer_size);
+    rb->button_clear_pressed();
+    if (result == VIDEO_FOR_USB)
         return PLUGIN_USB_CONNECTED;
-    return result < 0 ? PLUGIN_ERROR : PLUGIN_OK;
+    return result == VIDEO_NO_VIDEO ? play_audio(path) : PLUGIN_OK;
 }
 
 /* ---- the videos' folder, when opened without a file: Extras > Videos ---- */
@@ -67,7 +84,8 @@ static bool is_video(const char *name)
     const char *ext = rb->strrchr(name, '.');
     return ext && (!rb->strcasecmp(ext, ".mp4") ||
                    !rb->strcasecmp(ext, ".m4v") ||
-                   !rb->strcasecmp(ext, ".mov"));
+                   !rb->strcasecmp(ext, ".mov") ||
+                   !rb->strcasecmp(ext, ".mkv"));
 }
 
 static int compare_names(const void *a, const void *b)
@@ -181,8 +199,9 @@ static enum plugin_status browse_videos(void)
                 path[length] = '\0';
             continue;
         }
-        if (play_file(path) == PLUGIN_USB_CONNECTED)
-            return PLUGIN_USB_CONNECTED;
+        const enum plugin_status status = play_file(path);
+        if (status == PLUGIN_USB_CONNECTED || status == PLUGIN_GOTO_WPS)
+            return status;
         path[length] = '\0';
     }
 }

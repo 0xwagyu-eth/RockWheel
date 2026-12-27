@@ -75,10 +75,17 @@
 #   make -C tests check-hang     the hang catcher's detectors, phases and holds
 #   make -C tests check-fw       file_write.c with each operation failing or
 #                                cut
+#   make -C tests check-description
+#                                the Video's description: the rule for its
+#                                file, the file's change at boot, each
+#                                operation failing or cut, and what USB
+#                                gives; and what it gives on the iPod photo
 #   make -C tests check-settings config.cfg's and .resume.cfg's saves and the
 #                                boot's recovery of them, each operation
 #                                failing or cut, an earlier firmware's .new
 #                                among them
+#   make -C tests check-places   where the videos begun were left, for the player
+#                                and the lists, each operation failing or cut
 #   make -C tests check-orders   the Songs orders' sort from a hint, and its
 #                                proof
 #   make -C tests check-bar      a bar's slider's place and the skins'
@@ -148,6 +155,12 @@ CFLAGS := -std=gnu11 -g -O1 $(SANITIZE) $(SIM_INC) $(SIM_DEF) \
 	-Wno-pointer-sign -Wno-unknown-warning-option
 LDFLAGS := $(SANITIZE)
 
+# the same as the iPod photo, for what is its own: built under $(PHOTO_OBJ)
+PHOTO_OBJ := $(BUILD)/obj-photo
+PHOTO_CFLAGS := $(patsubst -DIPOD_VIDEO,-DIPOD_COLOR,$(patsubst \
+	-DTARGET_ID=15,-DTARGET_ID=13,$(patsubst -DMEMORYSIZE=64,-DMEMORYSIZE=32,\
+	$(subst ipodvideo,ipodcolor,$(filter-out %/ipod/video,$(CFLAGS))))))
+
 # the firmware's sources the tests link, as they are
 FIRMWARE_SRC := firmware/common/unicode.c firmware/common/pathfuncs.c \
 	firmware/common/crc32.c firmware/common/strmemccpy.c \
@@ -168,7 +181,7 @@ LIB_OBJ := $(OBJ)/lib/check.o $(OBJ)/lib/stubs.o $(OBJ)/lib/simfs.o \
 	check-hang check-fw check-settings check-orders check-bar check-iap \
 	check-iap2 check-usblog check-usbfallback check-compilations check-genres \
 	check-genres-tags check-comments check-tag-walks check-codec-walks \
-	check-diskuse clean
+	check-diskuse check-places clean
 all: $(BUILD)/test_keys $(BUILD)/test_itunesdb $(BUILD)/test_covers \
 	$(BUILD)/test_rebuild \
 	$(BUILD)/test_cover_noise \
@@ -179,7 +192,7 @@ all: $(BUILD)/test_keys $(BUILD)/test_itunesdb $(BUILD)/test_covers \
 	$(BUILD)/test_iap2_copy \
 	$(BUILD)/test_usb_acclog $(BUILD)/test_usb_fallback $(BUILD)/test_genres \
 	$(BUILD)/test_tag_walks $(BUILD)/test_iap_audio \
-	$(BUILD)/test_disk_use
+	$(BUILD)/test_disk_use $(BUILD)/test_places
 
 all: $(BUILD)/test_libcheck
 
@@ -193,12 +206,18 @@ check: check-keys check-itunesdb check-covers check-rebuild check-noise \
 	check-iap \
 	check-iap2 check-usblog check-usbfallback check-genres check-genres-tags \
 	check-history-sort \
-	check-comments check-tag-walks check-codec-walks check-diskuse
+	check-comments check-tag-walks check-codec-walks check-diskuse \
+	check-places
 
 $(OBJ)/%.o: $(ROOT)/%.c
 	@mkdir -p $(dir $@)
 	@echo CC $(subst $(ROOT)/,,$<)
 	@$(HOST_CC) $(CFLAGS) -MMD -c $< -o $@
+
+$(PHOTO_OBJ)/%.o: $(ROOT)/%.c
+	@mkdir -p $(dir $@)
+	@echo CC $(subst $(ROOT)/,,$<) as the photo
+	@$(HOST_CC) $(PHOTO_CFLAGS) -MMD -c $< -o $@
 
 $(OBJ)/lib/%.o: $(TESTS)/lib/%.c
 	@mkdir -p $(dir $@)
@@ -239,7 +258,8 @@ $(OBJ)/rebuild/%.o: $(TESTS)/rebuild/%.c
 # itunesdb_album_key()
 $(BUILD)/test_keys: $(OBJ)/keys/test_keys.o $(OBJ)/apps/album_years.o \
 		$(OBJ)/apps/itunesdb.o $(OBJ)/apps/covers_table.o \
-		$(OBJ)/apps/cover_noise.o $(FIRMWARE_OBJ) \
+		$(OBJ)/apps/cover_noise.o $(OBJ)/lib/videos.o \
+		$(OBJ)/apps/video_places.o $(FIRMWARE_OBJ) \
 		$(LIB_OBJ)
 	@echo LD $(notdir $@)
 	@$(HOST_CC) $(LDFLAGS) -o $@ $^
@@ -251,7 +271,16 @@ check-keys: $(BUILD)/test_keys
 # its parser's static functions
 $(BUILD)/test_itunesdb: $(OBJ)/itunesdb/test_itunesdb.o \
 		$(OBJ)/apps/covers_table.o $(OBJ)/apps/cover_noise.o \
-		$(FIRMWARE_OBJ) $(LIB_OBJ)
+		$(OBJ)/apps/video_places.o $(FIRMWARE_OBJ) $(LIB_OBJ)
+	@echo LD $(notdir $@)
+	@$(HOST_CC) $(LDFLAGS) -o $@ $^
+
+# and the iPod photo's own frames of the covers
+PHOTO_LIB_OBJ := $(addprefix $(PHOTO_OBJ)/,$(FIRMWARE_SRC:.c=.o) \
+	tests/lib/check.o tests/lib/stubs.o tests/lib/simfs.o apps/file_write.o)
+$(BUILD)/test_itunesdb_photo: $(PHOTO_OBJ)/tests/itunesdb/test_itunesdb.o \
+		$(PHOTO_OBJ)/apps/covers_table.o $(PHOTO_OBJ)/apps/cover_noise.o \
+		$(PHOTO_OBJ)/apps/video_places.o $(PHOTO_LIB_OBJ)
 	@echo LD $(notdir $@)
 	@$(HOST_CC) $(LDFLAGS) -o $@ $^
 
@@ -260,7 +289,8 @@ $(BUILD)/test_itunesdb: $(OBJ)/itunesdb/test_itunesdb.o \
 $(BUILD)/test_rebuild: $(OBJ)/rebuild/test_rebuild.o \
 		$(OBJ)/apps/synced_covers.o $(OBJ)/firmware/common/ipod_description.o \
 		$(OBJ)/apps/covers_table.o $(OBJ)/apps/cover_noise.o \
-		$(FIRMWARE_OBJ) $(LIB_OBJ)
+		$(OBJ)/lib/videos.o $(OBJ)/apps/video_places.o $(FIRMWARE_OBJ) \
+		$(LIB_OBJ)
 	@echo LD $(notdir $@)
 	@$(HOST_CC) $(LDFLAGS) -o $@ $^
 
@@ -364,10 +394,13 @@ check-orders: $(BUILD)/test_orders
 
 # made again for each run: an import leaves its files in the case's folder
 ITUNESDB_CASES := $(BUILD)/itunesdb-cases
-check-itunesdb: $(BUILD)/test_itunesdb
-	@rm -rf $(ITUNESDB_CASES)
+check-itunesdb: $(BUILD)/test_itunesdb $(BUILD)/test_itunesdb_photo
+	@rm -rf $(ITUNESDB_CASES) $(ITUNESDB_CASES)-photo
 	@$(PYTHON) -I -B $(TESTS)/itunesdb/make_itunesdb.py $(ITUNESDB_CASES)
 	@$(BUILD)/test_itunesdb $(ITUNESDB_CASES)
+	@$(PYTHON) -I -B $(TESTS)/itunesdb/make_itunesdb.py --photo \
+		$(ITUNESDB_CASES)-photo
+	@$(BUILD)/test_itunesdb_photo $(ITUNESDB_CASES)-photo
 
 # made again for each run, as the itunesdb cases are
 REBUILD_CASES := $(BUILD)/rebuild-cases
@@ -896,6 +929,78 @@ check-fw: $(BUILD)/test_fw
 	@rm -rf $(FW_RUN)
 	@$(BUILD)/test_fw $(FW_RUN)
 
+# video_places.c over the same failing simfs.c
+$(OBJ)/places/%.o: $(TESTS)/places/%.c
+	@mkdir -p $(dir $@)
+	@echo CC $(subst $(ROOT)/,,$<)
+	@$(HOST_CC) $(CFLAGS) -Wall -MMD -c $< -o $@
+
+$(BUILD)/test_places: $(OBJ)/places/test_places.o $(OBJ)/fw/simfs.o \
+		$(OBJ)/apps/video_places.o $(OBJ)/apps/file_write.o \
+		$(OBJ)/lib/stubs.o $(OBJ)/lib/check.o $(FIRMWARE_OBJ)
+	@echo LD $(notdir $@)
+	@$(HOST_CC) $(LDFLAGS) -o $@ $^
+
+PLACES_RUN := $(BUILD)/places
+check-places: $(BUILD)/test_places
+	@rm -rf $(PLACES_RUN)
+	@$(BUILD)/test_places $(PLACES_RUN)
+
+# The Video's description: ipod_description.c and synced_covers.c over the same
+# failing simfs.c, and usb_storage.c's part that gives it, which reads its
+# SysCfg from the test instead of the flash
+$(BUILD)/description/identity_src.c: $(ROOT)/firmware/usbstack/usb_storage.c \
+		$(ROOT)/utils/ipodvpd/extract_identity.py
+	@mkdir -p $(dir $@)
+	@$(PYTHON) -I -B $(ROOT)/utils/ipodvpd/extract_identity.py $< $@.tmp
+	@sed 's/((const unsigned char \*)0x20004000)/test_syscfg/' $@.tmp > $@
+	@rm $@.tmp
+
+$(OBJ)/description/test_description.o: $(TESTS)/description/test_description.c \
+		$(BUILD)/description/identity_src.c
+	@mkdir -p $(dir $@)
+	@echo CC $(subst $(ROOT)/,,$<)
+	@$(HOST_CC) $(CFLAGS) -Wall -I$(ROOT)/firmware/usbstack \
+		-DIDENTITY_SRC=\"$(BUILD)/description/identity_src.c\" \
+		-MMD -c $< -o $@
+
+$(BUILD)/test_description: $(OBJ)/description/test_description.o \
+		$(OBJ)/fw/simfs.o $(OBJ)/apps/synced_covers.o \
+		$(OBJ)/firmware/common/ipod_description.o \
+		$(OBJ)/apps/file_write.o $(OBJ)/lib/stubs.o $(OBJ)/lib/check.o \
+		$(FIRMWARE_OBJ)
+	@echo LD $(notdir $@)
+	@$(HOST_CC) $(LDFLAGS) -o $@ $^
+
+# and the iPod photo's, given from the same part, with its SysCfg's place
+$(BUILD)/description/photo_src.c: $(ROOT)/firmware/usbstack/usb_storage.c \
+		$(ROOT)/utils/ipodvpd/extract_identity.py
+	@mkdir -p $(dir $@)
+	@$(PYTHON) -I -B $(ROOT)/utils/ipodvpd/extract_identity.py $< $@.tmp
+	@sed 's/((const unsigned char \*)0x20002000)/test_syscfg/' $@.tmp > $@
+	@rm $@.tmp
+
+$(PHOTO_OBJ)/description/test_photo.o: $(TESTS)/description/test_photo.c \
+		$(BUILD)/description/photo_src.c
+	@mkdir -p $(dir $@)
+	@echo CC $(subst $(ROOT)/,,$<) as the photo
+	@$(HOST_CC) $(PHOTO_CFLAGS) -Wall -I$(ROOT)/firmware/usbstack \
+		-DIDENTITY_SRC=\"$(BUILD)/description/photo_src.c\" \
+		-MMD -c $< -o $@
+
+$(BUILD)/test_photo_description: $(PHOTO_OBJ)/description/test_photo.o \
+		$(PHOTO_LIB_OBJ)
+	@echo LD $(notdir $@)
+	@$(HOST_CC) $(LDFLAGS) -o $@ $^
+
+DESCRIPTION_RUN := $(BUILD)/description/run
+.PHONY: check-description
+check: check-description
+check-description: $(BUILD)/test_description $(BUILD)/test_photo_description
+	@rm -rf $(DESCRIPTION_RUN) $(DESCRIPTION_RUN)-photo
+	@$(BUILD)/test_description $(DESCRIPTION_RUN)
+	@$(BUILD)/test_photo_description $(DESCRIPTION_RUN)-photo
+
 # config.cfg's and .resume.cfg's saves and the boot's recovery, as
 # settings/make_src.py takes them out of apps/settings.c, with file_write.c
 # over the same failing simfs.c as check-fw's
@@ -1328,6 +1433,6 @@ check-usbfallback: $(BUILD)/test_usb_fallback
 clean:
 	rm -rf $(BUILD)
 
--include $(shell find $(OBJ) -name '*.d' 2>/dev/null)
+-include $(shell find $(OBJ) $(PHOTO_OBJ) -name '*.d' 2>/dev/null)
 
 $(OBJ)/apps/album_years.o: CFLAGS += -I$(TESTS)/lines

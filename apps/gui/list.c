@@ -263,6 +263,7 @@ void gui_synclist_init(struct gui_synclist * gui_list,
     gui_list->callback_is_group = NULL;
     gui_list->callback_is_playing = NULL;
     gui_list->callback_is_explicit = NULL;
+    gui_list->callback_is_begun = NULL;
     gui_list->callback_get_mark = NULL;
     gui_list->callback_get_lead = NULL;
     gui_list->lead_digits = 0;
@@ -513,19 +514,11 @@ static void gui_list_put_selection_on_screen(struct gui_synclist * gui_list,
 #endif
 }
 
-static void edge_beep(struct gui_synclist * gui_list, bool wrap)
+/* With wraparound only: at an end the click stops, and nothing else sounds */
+static void wrap_beep(struct gui_synclist * gui_list)
 {
     if (gui_list->keyclick)
     {
-        enum system_sound sound = SOUND_LIST_EDGE_BEEP_WRAP;
-        if (!wrap) /* a bounce */
-        {
-            static long last_bounce_tick = 0;
-            if(TIME_BEFORE(current_tick, last_bounce_tick+HZ/4))
-                return;
-            last_bounce_tick = current_tick;
-            sound = SOUND_LIST_EDGE_BEEP_NOWRAP;
-        }
         /* Next thing the list code will do is go speak the item, doing
            a talk_shutup() first. Shutup now so the beep is clearer, and
            make sure the subsequent shutup is skipped because otherwise
@@ -533,7 +526,7 @@ static void edge_beep(struct gui_synclist * gui_list, bool wrap)
         if (gui_list->callback_speak_item) {
             talk_shutup();
             talk_force_enqueue_next();
-            system_sound_play(sound);
+            system_sound_play(SOUND_LIST_EDGE_BEEP_WRAP);
 
             /* On at least x5: if, instead of the above shutup, I insert a
                sleep just after the beep_play() call, to delay the subsequent
@@ -548,7 +541,7 @@ static void edge_beep(struct gui_synclist * gui_list, bool wrap)
             talk_force_shutup();
         }
         else
-            system_sound_play(sound);
+            system_sound_play(SOUND_LIST_EDGE_BEEP_WRAP);
     }
 }
 
@@ -726,13 +719,15 @@ static void gui_list_select_at_offset(struct gui_synclist * gui_list,
     {
         new_selection = allow_wrap ? 0 : remain;
         wrapped = allow_wrap;
-        edge_beep(gui_list, allow_wrap);
+        if (allow_wrap)
+            wrap_beep(gui_list);
     }
     else if (new_selection < 0)
     {
         new_selection = allow_wrap ? remain : 0;
         wrapped = allow_wrap;
-        edge_beep(gui_list, allow_wrap);
+        if (allow_wrap)
+            wrap_beep(gui_list);
     }
 
     /* On past the name of a group, to the nearest row that isn't one: off an
@@ -754,7 +749,7 @@ static void gui_list_select_at_offset(struct gui_synclist * gui_list,
             {
                 new_selection = top ? remain : 0;
                 wrapped = true;
-                edge_beep(gui_list, true);
+                wrap_beep(gui_list);
             }
             else
             {
@@ -889,6 +884,12 @@ void gui_synclist_set_explicit_callback(struct gui_synclist * lists,
         bool (*is_explicit)(int item, void *data))
 {
     lists->callback_is_explicit = is_explicit;
+}
+
+void gui_synclist_set_begun_callback(struct gui_synclist * lists,
+        bool (*is_begun)(int item, void *data))
+{
+    lists->callback_is_begun = is_begun;
 }
 
 void gui_synclist_set_subline_callback(struct gui_synclist * lists,

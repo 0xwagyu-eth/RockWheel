@@ -25,10 +25,37 @@
  */
 
 #include <stddef.h>
+#include "lcd.h"
 
-/* Play a validated H.264 Baseline/AAC-LC MP4 from caller-owned memory.
- * The caller must retain the plugin audio buffer until this function returns.
- * Returns 0 at end of stream, 1 on user exit, 2 for USB, or -1 on failure. */
-int video_h264_play(const char *filepath, void *buffer, size_t buffer_size);
+/* Video is drawn in landscape orientation. Like mpegplayer, treat a
+ * portrait display as a landscape screen; lcd_blit_yuv() turns it. */
+#if LCD_WIDTH >= LCD_HEIGHT
+#define SCREEN_W                 LCD_WIDTH
+#define SCREEN_H                 LCD_HEIGHT
+#else
+#define SCREEN_W                 LCD_HEIGHT
+#define SCREEN_H                 LCD_WIDTH
+#endif
+
+#ifdef IPOD_6G
+/* Main profile, by the CPU with the video chip's help (video_sw.c) */
+#define VIDEO_SOFTWARE
+/* The bar, the menu and the screen while a video loads in the theme's look
+ * (video_osd.h) */
+#define VIDEO_THEMED
+#endif
+
+enum video_result
+{
+    VIDEO_DONE,         /* its end, the user's leaving, or it can't be played,
+                         * which was said */
+    VIDEO_FOR_USB,
+    VIDEO_NO_VIDEO,     /* an MP4 of sound alone, which the core plays */
+};
+
+/* Play a validated H.264 Baseline/AAC-LC MP4 from the plugin's audio buffer,
+ * which it gives back as it ends. */
+enum video_result video_h264_play(const char *filepath, void *buffer,
+                                  size_t buffer_size);
 
 #endif /* VIDEO_PLAYBACK_H */

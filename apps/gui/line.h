@@ -62,6 +62,9 @@ enum line_styles {
 
 struct scroll_pace;
 
+/* What follows a line's name (line_desc.badge) */
+enum line_badge { LINE_BADGE_NONE, LINE_BADGE_EXPLICIT, LINE_BADGE_BEGUN };
+
 struct line_desc {
     /* height of the line (in pixels). -1 to inherit the height
      * from the font. The text will be centered if the height is larger,
@@ -125,8 +128,11 @@ struct line_desc {
        Explicit Badge on (global_settings.explicit_badge) in a theme with
        UI_METRIC_EXPLICIT_BADGE. A text too wide for its room with the
        badge ends in "…" before it; scrolling, it has the badge at the same
-       place and scrolls short of it. Left to right only */
-    bool badge;
+       place and scrolls short of it. Left to right only.
+       Or, with LINE_BADGE_BEGUN, the half dot of a podcast's episode begun
+       (LINE_MARK_HALF) in the badge's place, whatever the setting; right to
+       left too, at the text's left */
+    uint8_t badge;      /* enum line_badge */
     /* A line that scrolls, on the main screen, at a pace of its own rather
        than Scroll Speed's and Scroll Delay's (lcd_scroll_set_pace()); NULL
        for theirs */
@@ -289,6 +295,10 @@ const char *line_fit(const char *text, int font, int width, char *buf,
    takes the mark out of it. The part's background is drawn already, by a
    put_line() of no text */
 #define SUBLINE_ACCENT_END '\x1f'
+/* What comes after the last of these, which isn't drawn, is shown whole, as a
+   video's times after its show: the text before it is cut short for it. Not
+   in a line with an accented start */
+#define SUBLINE_TAIL '\x1e'
 void line_draw_subline(struct screen *display, int font, int x, int y,
                        int top_dy, const struct line_desc *line,
                        const char *text, unsigned value_colour);
@@ -358,6 +368,10 @@ void line_draw_cover(struct screen *display, int x, int y, int h,
 /* a folder's tile in a cover's place, as Playlists' rows with covers have
    it: the folder's mark at its size, in the second lines' grey; h rows of it */
 void line_draw_folder_tile(struct screen *display, int x, int y, int h);
+#ifdef HAVE_VIDEOS_MENU
+/* and the film of a video without a cover, in the note's colours */
+void line_draw_film_tile(struct screen *display, int x, int y, int h);
+#endif
 /* text in the font, the middle of its ink's box on the pixels' corner (cx,
    cy), in the foreground; each glyph from the font its letter comes from.
    by_mass: across by the middle of its ink's weight instead, the pixel

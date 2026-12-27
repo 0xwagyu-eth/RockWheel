@@ -64,7 +64,7 @@ static bool with_volume, loading, was_wide;
 /* what the rows show */
 static struct
 {
-    bool drawn, paused, volume;
+    bool drawn, paused, volume, knob;
     int theme, dark, percent, fill;
     uint32_t seconds, length;
 } shown;
@@ -256,8 +256,9 @@ static void draw_box(int x, int y, int w, int h, fb_data ink)
     draw_shape(SHAPE_BOX, x, y, w, h, w, ink, ink);
 }
 
-/* The bar, its first fill columns played. */
-static void draw_bar(const struct look *look, int x, int w, int fill)
+/* The bar, its first fill columns played; knob: with one there, of the kinds
+   that have no mark of their own. */
+static void draw_bar(const struct look *look, int x, int w, int fill, bool knob)
 {
     enum shape shape = SHAPE_ROUND;
     int h = 6, y;
@@ -275,6 +276,9 @@ static void draw_bar(const struct look *look, int x, int w, int fill)
                        look->track_top, look->track_foot);
             draw_shape(shape, x + 1, y + 1, w - 2, h - 2, fill - 1,
                        look->fill_top, look->fill_foot);
+            if (knob)
+                draw_shape(SHAPE_DIAMOND, x + MIN(fill, w - 1) - 8, MIDDLE - 8,
+                           17, 17, 17, look->text, look->text);
             return;
         case BAR_DIAL:
             h = 18;
@@ -314,7 +318,7 @@ static void draw_bar(const struct look *look, int x, int w, int fill)
     y = MIDDLE - h / 2;
     draw_shape(shape, x, y, w, h, w, look->track_top, look->track_foot);
     draw_shape(shape, x, y, w, h, fill, look->fill_top, look->fill_foot);
-    if (look->kind == BAR_KNOB)
+    if (look->kind == BAR_KNOB || knob)
         draw_shape(SHAPE_ROUND, x + (w - 12) * fill / w, MIDDLE - 6, 12, 12, 12,
                    look->fill_top, look->fill_foot);
 }
@@ -402,7 +406,7 @@ void video_osd_show_volume(bool on)
 }
 
 const fb_data *video_osd_bar(bool paused, uint32_t position_ms,
-                             uint32_t duration_ms)
+                             uint32_t duration_ms, bool knob)
 {
     const uint32_t length = duration_ms / 1000;
     const uint32_t seconds = MIN(position_ms / 1000, length);
@@ -438,6 +442,7 @@ const fb_data *video_osd_bar(bool paused, uint32_t position_ms,
     if (shown.drawn && shown.volume == with_volume && shown.fill == fill
         && shown.theme == theme && shown.dark == dark
         && shown.length == length && shown.paused == paused
+        && shown.knob == knob
         && (with_volume ? shown.percent == percent : shown.seconds == seconds))
         return rows;
 
@@ -467,11 +472,12 @@ const fb_data *video_osd_bar(bool paused, uint32_t position_ms,
         time_text(text, sizeof(text), "-", length - seconds);
         draw_text(LCD_WIDTH - PAD - text_width(text), text, look.quiet);
     }
-    draw_bar(&look, x, right - x, fill);
+    draw_bar(&look, x, right - x, fill, knob);
 
     shown.drawn = true;
     shown.paused = paused;
     shown.volume = with_volume;
+    shown.knob = knob;
     shown.theme = theme;
     shown.dark = dark;
     shown.percent = percent;
@@ -485,6 +491,7 @@ const fb_data *video_osd_bar(bool paused, uint32_t position_ms,
 
 void video_osd_open(const char *path)
 {
+    static struct mp3entry id3;
     const char *name = rb->strrchr(path, '/');
     char *ext;
 
@@ -492,6 +499,15 @@ void video_osd_open(const char *path)
     ext = rb->strrchr(video_name, '.');
     if (ext && ext != video_name)
         *ext = '\0';
+    /* the files Finder copies are named by chance: the title */
+    if (rb->strcasestr(path, "/iPod_Control/"))
+    {
+        const bool titled = rb->get_metadata(&id3, -1, path) && id3.title
+                            && *id3.title;
+        rb->strlcpy(video_name, titled ? id3.title
+                                : (const char *)rb->str(LANG_VIDEOS),
+                    sizeof(video_name));
+    }
     with_volume = loading = false;
     shown.drawn = false;
     bar_font = rb->font_load_ex(theme_font(), 0,
@@ -500,7 +516,7 @@ void video_osd_open(const char *path)
     draw_text(0, "0123456789:-%", 0);
 }
 
-static void loading_over(void)
+void video_osd_loaded(void)
 {
     if (!loading)
         return;
@@ -512,25 +528,10 @@ static void loading_over(void)
 
 void video_osd_close(void)
 {
-    loading_over();
+    video_osd_loaded();
     if (bar_font >= 0)
         rb->font_unload(bar_font);
     bar_font = -1;
-}
-
-void video_osd_blank(void)
-{
-    struct viewport vp, *before;
-
-    loading_over();
-    rb->memset(&vp, 0, sizeof(vp));     /* the screen's own buffer */
-    rb->viewport_set_fullscreen(&vp, SCREEN_MAIN);
-    vp.fg_pattern = LCD_BLACK;
-    vp.drawmode = DRMODE_SOLID;
-    before = rb->lcd_set_viewport(&vp);
-    rb->lcd_fillrect(0, 0, LCD_WIDTH, LCD_HEIGHT);
-    rb->lcd_set_viewport(before);
-    rb->lcd_update();
 }
 
 void video_osd_loading(void)
@@ -545,7 +546,7 @@ void video_osd_loading(void)
     was_wide = rb->menu_wide();
     if (!was_wide)
         rb->menu_set_wide(true);
-    rb->sb_set_persistent_title("Videos", Icon_NOICON, SCREEN_MAIN);
+    rb->sb_set_persistent_title((const char *)rb->str(LANG_VIDEOS), Icon_NOICON, SCREEN_MAIN);
     rb->viewportmanager_theme_enable(SCREEN_MAIN, true, &vp);
     loading = true;
 
@@ -590,20 +591,34 @@ void video_osd_loading(void)
     rb->lcd_update();
 }
 
-enum video_osd_choice video_osd_menu(void)
+static void (*menu_sleeps)(void);
+
+static int menu_events(int action, const struct menu_item_ex *this_item,
+                       struct gui_synclist *this_list)
 {
-    MENUITEM_STRINGLIST(menu, video_name, NULL,
+    (void)this_item; (void)this_list;
+#ifdef SYS_SLEEP_FLUSH
+    if (action == SYS_SLEEP_FLUSH)
+        menu_sleeps();
+#endif
+    return action;
+}
+
+enum video_osd_choice video_osd_menu(void (*sleeps)(void))
+{
+    MENUITEM_STRINGLIST(menu, video_name, menu_events,
                         ID2P(LANG_RESUME_PLAYBACK),
                         ID2P(LANG_START_FROM_BEGINNING),
                         ID2P(LANG_MENU_QUIT));
     const bool wide = rb->menu_wide();
     int choice;
 
+    menu_sleeps = sleeps;
     if (!wide)
         rb->menu_set_wide(true);
-    rb->button_clear_queue();
+    rb->button_clear_pressed();
     choice = rb->do_menu(&menu, NULL, NULL, false);
-    rb->button_clear_queue();
+    rb->button_clear_pressed();
     if (!wide)
         rb->menu_set_wide(false);
     if (choice == MENU_ATTACHED_USB)

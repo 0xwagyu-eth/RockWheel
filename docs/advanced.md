@@ -5,7 +5,7 @@ For a first install, follow the [installation instructions](../README.md#install
 | Topic | Shortcuts |
 | --- | --- |
 | A problem | [Connection or startup](#diagnostics-and-troubleshooting) · [Missing songs](#missing-songs) · [Covers](#covers) · [Logs](#reporting-a-problem) |
-| My library | [Linux sync](#sync-on-linux) · [Playlists and ratings](#playlists) · [Last.fm](#lastfm) · [Formats and EQ](#formats) |
+| My library | [Linux sync](#sync-on-linux) · [Playlists and ratings](#playlists) · [Last.fm](#lastfm) · [Formats and EQ](#formats) · [Videos](#videos) |
 | Installation | [Script options](#script-options) · [Release files](#release-files-and-bootloaders) · [Manual install](#manual-installation) · [Removal](#removing-rockwheel) |
 | Reference | [Limits](#limits) · [Tested setups](#tested-setups) · [Build from source](#build-from-source) |
 
@@ -13,12 +13,12 @@ For a first install, follow the [installation instructions](../README.md#install
 
 ### The computer can't see the iPod
 
-- **RockWheel** — Hold any button as you connect the cable to sync once. To make this the default, choose **Settings › Connections › USB › Sync**.
+- **RockWheel** — Hold any button as you connect the cable to sync once. To make this the default, choose **Settings › Connections › USB › Sync**. With **USB DAC** selected, the computer sees a sound device and no disk.
 - **Apple firmware** — Enable disk use in Finder or iTunes.
 - **Mac** — In **System Settings › Privacy & Security › Files and Folders**, allow RockWheel to access **Removable Volumes**. If the app asks for **Full Disk Access**, you can turn it off again afterward.
 - **Linux** — The app needs `udisks2` and an administrator account with a password. On a Steam Deck, switch to Desktop Mode and run `passwd` in Konsole.
 
-If a car stereo can't see the iPod in **USB Drive** mode, turn off **Charge Only**. For other connection modes, see [Cars and docks](../README.md#cars-docks-and-the-radio-remote).
+If a car stereo can't see the iPod, make sure **Settings › Connections › USB** isn't set to **USB DAC**. In **USB Drive** mode, turn off **Charge Only** too. For other connection modes, see [Cars and docks](../README.md#cars-docks-and-the-radio-remote).
 
 ### USB Audio Out
 
@@ -59,6 +59,10 @@ Check **Options › Covers** in the app. On the iPod, **Settings › Appearance 
 3. If some covers are still missing, sync again or choose **Rebuild Synced Covers** and answer yes to **Make them on this iPod instead?** This uses artwork embedded in the songs.
 
 With iOpenPod, a sync only rewrites artwork when something in the library changes.
+
+Before 3.1, one wide cover could stop Finder from copying covers to an iPod Video or Photo. That cover and the ones after it were missing, and some albums could get the wrong covers later. To fix both, choose **Rebuild Synced Covers** once after updating, then sync.
+
+On the iPod Video and iPod Photo, Finder adds white bars to album covers that aren't square. You'll see the bars in lists, Cover Flow and Now Playing. The iPod Video's main menu shows these covers without the bars. On the iPod classic, Finder crops them to a square.
 
 **Music you copied by hand**
 
@@ -111,7 +115,7 @@ Connect at least once every two weeks. Last.fm rejects older plays. The Last.fm 
 
 ### Formats
 
-- Apple Music subscription tracks and copy-protected purchases won't play. For video on the iPod Video, turn Hold on during startup to use Apple's firmware.
+- Apple Music subscription tracks and copy-protected purchases won't play.
 - Now Playing shows the file's original resolution. Output is 16-bit, up to 48 kHz on the Video and 44.1 kHz on the Photo. HE-AAC plays without SBR.
 - If high-compression WavPack or APE files stutter, try 16-bit WavPack or APE Normal. For silent 5.1-channel Vorbis or WAV files, use a stereo mix.
 - Some WMA Pro files won't play. Opus seeks can land slightly early. MOD files don't stop on their own.
@@ -130,13 +134,48 @@ Settings › Appearance › Animations sets how fast screens slide in: Normal, F
 
 Settings › Appearance › Boot Logo chooses the logo shown while RockWheel starts: Silver Pineapple, Red Pineapple or RockWheel. The new one shows the next time the iPod starts. A pineapple starts as an outline, and a beam of light fills it in. The iPod can't read its settings before the disk is ready, so the choice is also kept in `rockbox.ipod`. After you install a new version, the first start shows the silver pineapple and the next one shows your choice. On an iPod classic, the bootloader draws its own logo first, whatever you choose: the original's draws RockWheel's ring. The one built from this repository draws the pineapple's outline in the same place, so the light fills in what's already there. It isn't in the downloads.
 
+## Videos
+
+The iPod Video and iPod classic list the videos you sync with Finder or iTunes. On a Mac, add movies and shows to the TV app and music videos to Music. Then select what to sync on the iPod's page in Finder. Video files you copy by hand don't appear in Videos. Put those in a folder named `Videos` on the iPod and open them from Extras › Videos.
+
+RockWheel plays H.264 video in the Baseline profile up to level 3.0, with AAC sound. The picture can be up to 640 × 480 at 30 frames per second. MPEG-4 (Part 2), other H.264 profiles, larger pictures and copy-protected videos don't play. If you open one, RockWheel tells you it can't be played. Videos play only on the iPod's own screen, not on a TV.
+
+In this fork, the iPod classic also plays the Main profile, which its processor decodes with the video chip's help. While a video plays on the iPod classic, hold Menu to go on, start from the beginning or quit.
+
+**Recommended settings**
+
+| | Recommended | Largest |
+|---|---|---|
+| Picture | 320 × 240 | 640 × 480 |
+| Video bitrate | Up to 768 kbps | Up to 1,500 kbps |
+| Frame rate | Up to 30 fps | Up to 30 fps |
+| Sound | AAC at 128 kbps, 44.1 kHz stereo | AAC at 128 kbps, 44.1 kHz stereo |
+
+I recommend 320 × 240 because it's the size of the iPod's screen. The files are also about half as large as at 640 × 480. Widescreen videos keep their shape, so a 16:9 video becomes 320 × 180.
+
+At 640 × 480, I've tested the iPod Video only up to about 1,500 kbps. Fast scenes at that bitrate are already close to the most it can decode.
+
+To convert a video, install [FFmpeg](https://ffmpeg.org) and run this command. Replace `film.mkv` and `Film` with your own names.
+
+```sh
+ffmpeg -i film.mkv -map 0:v:0 -map "0:a:0?" -sn -dn -vf "scale=320:240:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1" -fpsmax 30 -c:v libx264 -profile:v baseline -level 3.0 -refs 1 -pix_fmt yuv420p -crf 18 -maxrate 768k -bufsize 768k -c:a aac -b:a 128k -ar 44100 -ac 2 -movflags +faststart -metadata title="Film" Film.m4v
+```
+
+- **640 × 480.** To make a larger video, change `320:240` to `640:480`, `-crf 18` to `-crf 21` and both `768k` values to `1500k`.
+- **Other sizes.** For the iPod Video, make the picture 320 or 640 pixels wide. It shows anything larger than 320 × 240 at half size, so a 480 × 270 video fills only part of the screen.
+- **Keep the `.m4v` extension in the command.** FFmpeg then marks the video as made for an iPod. Finder may refuse to copy an `.mp4` video to an iPod Video, and renaming the file may not be enough.
+- **Reference frames.** The iPod classic can't play videos with three or more reference frames. At 640 × 480, the iPod Video can't play videos with four or more. The command above uses one.
+- **Trimmed videos.** If a video was cut without re-encoding, you may not hear the first few seconds. The sound starts together with the first picture.
+- **Continue.** A video counts as started once you've watched 10 seconds. It counts as finished once you've watched 95% of it. The iPod remembers your place in the last 200 videos you started. This doesn't sync to the TV app.
+- **Night Shift.** Night Shift doesn't change the colors of a video.
+
 ## Updating
 
 Update the RockWheel app first, then choose **Update** for the iPod or rerun the [install command](../README.md#install-with-a-script). Your settings, ratings, play counts, playlists, playback positions and game selection carry over.
 
 **Updating by hand?** Extract the [firmware zip for your model](#release-files-and-bootloaders) at the root of the iPod, replacing existing files. If you installed extra games, extract the matching games zip or the individual games you use. Older games won't run on the new firmware. Saves and high scores carry over.
 
-Eject before unplugging, especially on the iPod classic. It may still be writing data after the computer shows the copy as complete. Turn Hold off so RockWheel starts. Expect **Scanning disk…** on the first startup after [updating to 3.0.1](https://github.com/ssarkisy/RockWheel/releases/tag/v3.0.1).
+Eject before unplugging, especially on the iPod classic. It may still be writing data after the computer shows the copy as complete. Turn Hold off so RockWheel starts. Expect **Scanning disk…** on the first startup after [updating from 3.0.0 or earlier](https://github.com/ssarkisy/RockWheel/releases/tag/v3.0.1).
 
 <details>
 <summary>Updating from a version older than 3.0</summary>
@@ -315,7 +354,9 @@ If the full list won't fit, **Songs** opens in sections. If memory runs out duri
 - **Mac** — The app installed RockWheel on Photo and classic and updated Video and classic. Rebuilding synced covers was tested with Finder on macOS 26. Tests with iOpenPod used a disk image. Rebuilding with iTunes on Windows remains untested.
 - **Windows** — The app updated Video, imported iTunes playlist folders and installed RockWheel on classic. First installs on Video and Photo, cover generation and Last.fm uploads remain untested.
 - **Linux** — On Steam Deck, the script installed RockWheel on Photo and classic. The app installed it on Photo and updated classic. Video hasn't been tested on Linux hardware. The x86_64 AppImage requires a system as recent as Ubuntu 22.04 with `udisks2`, a polkit agent, `fusermount3` and OpenSSL 3.
-- **Cars** — Standard and iPhone Mode worked in cars with 2.2.0. Later changes through 3.0.1 haven't been tested in a car.
+- **Videos** — Tested on the 5.5G Video and the late 2008 classic from the table, synced with Finder on macOS 26. The 5th-generation Video (5G), original hard drives and iTunes on Windows remain untested.
+- **USB DAC** — Tested on all three models with a Mac. Windows and Linux remain untested.
+- **Cars** — Standard and iPhone Mode worked in cars with 2.2.0. Later changes through 3.1 haven't been tested in a car.
 
 ## Build from source
 

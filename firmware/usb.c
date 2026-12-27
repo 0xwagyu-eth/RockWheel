@@ -133,9 +133,6 @@ static bool usb_hid = USB_HID_DEFAULT;
 #ifdef USB_ENABLE_SERIAL
 static bool usb_serial = false;
 #endif
-#ifdef USB_ENABLE_AUDIO
-static int usb_audio = 0;
-#endif
 static bool usb_host_present = false;
 static int usb_num_acks_to_expect = 0;
 #ifdef HAVE_USB_RECONNECT
@@ -146,7 +143,11 @@ static enum {
     CHARGE_FOR_NONE,    /* Sync: the disk offered */
     CHARGE_FOR_SETTING, /* Charge Only, or Sync with a button held */
     CHARGE_FOR_ASK,     /* Ask Every Time, not answered */
-    CHARGE_FOR_EJECT,   /* the disk given back after an eject */
+    CHARGE_FOR_EJECT,   /* the disk given back after an eject, or the USB
+                           DAC's screen left */
+#ifdef HAVE_USB_DAC
+    CHARGE_FOR_DAC,     /* USB DAC, by the row or Ask Every Time's answer */
+#endif
 #ifdef HAVE_USB_AUDIO_OUT
     CHARGE_FOR_AUDIO,   /* USB Audio Out: no disk to offer */
 #endif
@@ -243,12 +244,18 @@ static inline void usb_handle_hotswap(long id)
 }
 #endif /* HAVE_HOTSWAP */
 
+/* this connection is the USB DAC's */
+static inline bool usb_is_dac(void)
+{
+#ifdef HAVE_USB_DAC
+    return usb_charge_reason == CHARGE_FOR_DAC;
+#else
+    return false;
+#endif
+}
+
 static inline void usb_configure_drivers(int for_state)
 {
-#ifdef USB_ENABLE_AUDIO
-    // FIXME: doesn't seem to get set when loaded at boot...
-    usb_audio = global_settings.usb_audio;
-#endif
 #ifdef HAVE_USB_AUDIO_OUT
     /* alone, in either state */
     if(usb_audio_out_conn && for_state != USB_EXTRACTED)
@@ -269,20 +276,23 @@ static inline void usb_configure_drivers(int for_state)
 #ifdef USB_ENABLE_CHARGING_ONLY
         usb_core_enable_driver(USB_DRIVER_HID, false);
 #else
-        usb_core_enable_driver(USB_DRIVER_HID, true);
+        usb_core_enable_driver(USB_DRIVER_HID, !usb_is_dac());
 #endif /* USB_ENABLE_CHARGING_ONLY */
 #endif /* USB_ENABLE_HID */
 #ifdef USB_ENABLE_SERIAL
-        usb_core_enable_driver(USB_DRIVER_SERIAL, usb_serial);
+        usb_core_enable_driver(USB_DRIVER_SERIAL, usb_serial && !usb_is_dac());
 #endif
 #ifdef USB_ENABLE_AUDIO
-        usb_core_enable_driver(USB_DRIVER_AUDIO, (usb_audio == 1) || (usb_audio == 2)); // while "always" or "only in charge-only mode"
+        /* alone, in one configuration: Windows' driver for a device of
+           several interfaces takes none with two */
+        usb_core_enable_driver(USB_DRIVER_AUDIO, usb_is_dac());
 #endif /* USB_ENABLE_AUDIO */
 #ifdef USB_ENABLE_IAP
         /* a car charging the iPod still plays it; with Car's USB Drive,
            iAP's configuration is offered but doesn't answer, and the plain
            drive has none (usb_iap_offered()) */
-        usb_core_enable_driver(USB_DRIVER_IAP, usb_iap_offered());
+        usb_core_enable_driver(USB_DRIVER_IAP,
+                               usb_iap_offered() && !usb_is_dac());
 #endif
 
 #ifdef USB_ENABLE_CHARGING_ONLY
@@ -304,7 +314,7 @@ static inline void usb_configure_drivers(int for_state)
         usb_core_enable_driver(USB_DRIVER_SERIAL, usb_serial);
 #endif
 #ifdef USB_ENABLE_AUDIO
-        usb_core_enable_driver(USB_DRIVER_AUDIO, (usb_audio == 1) || (usb_audio == 3)); // while "always" or "only in mass-storage mode"
+        usb_core_enable_driver(USB_DRIVER_AUDIO, false);
 #endif /* USB_ENABLE_AUDIO */
 #ifdef USB_ENABLE_IAP
         usb_core_enable_driver(USB_DRIVER_IAP, usb_iap_offered());
@@ -676,8 +686,10 @@ static void usb_set_host_present(bool present)
     /* A host's first request (ARC detects by request), the drivers set for
        it: with Car's USB Drive, the clock for a host that takes no
        configuration, and the watch for one that takes iAP's
-       (usb_fallback.h). By Car itself: iAP is offered there too */
-    usb_fallback_host(usb_car_usb_drive() && !usb_audio_out_on());
+       (usb_fallback.h). By Car itself: iAP is offered there too. Not the
+       USB DAC, which has no disk to fall back to */
+    usb_fallback_host(usb_car_usb_drive() && !usb_audio_out_on()
+                      && !usb_is_dac());
 #endif
 #ifdef HAVE_USB_ASK
     usb_ask_waits = usb_charge_reason == CHARGE_FOR_ASK && !usb_charge_told;
@@ -777,10 +789,12 @@ static void usb_charge_connection(int reason)
 }
 
 #ifdef HAVE_USB_AUDIO_OUT
-/* by the setting; with Ask Every Time by its answer (RECONNECT_OFFER_AUDIO) */
+/* by the setting; with Ask Every Time by its answer (RECONNECT_OFFER_AUDIO),
+   and not with the row's USB DAC, whose sound goes the other way */
 static bool usb_audio_out_wanted(void)
 {
-    return usb_audio_out && usb_mode != USB_MODE_ASK;
+    return usb_audio_out && usb_mode != USB_MODE_ASK
+           && usb_mode != USB_MODE_DAC;
 }
 #endif
 
@@ -798,9 +812,12 @@ static void usb_connection_mode(bool turned)
 #endif
     usb_power_only = (usb_mode != USB_MODE_MASS_STORAGE) != turned;
     /* Ask Every Time charges until answered; a button held turns it,
-       as Charge Only, to Sync at once */
+       as Charge Only and USB DAC, to Sync at once */
     usb_charge_connection(!usb_power_only ? CHARGE_FOR_NONE
                           : usb_mode == USB_MODE_ASK ? CHARGE_FOR_ASK
+#ifdef HAVE_USB_DAC
+                          : usb_mode == USB_MODE_DAC ? CHARGE_FOR_DAC
+#endif
                           : CHARGE_FOR_SETTING);
 }
 
@@ -816,6 +833,13 @@ static inline bool usb_charge_host_is_car(void)
 }
 
 #ifdef HAVE_USB_ASK
+/* a computer in this connection gets a screen of the UI's */
+static bool usb_charge_shows(void)
+{
+    return usb_charge_reason == CHARGE_FOR_SETTING
+           || usb_charge_reason == CHARGE_FOR_ASK || usb_is_dac();
+}
+
 /* a car, by either protocol: one that plays the iPod over iAP isn't asked
    about, and a question it was late for goes */
 static bool usb_host_plays(void)
@@ -862,8 +886,7 @@ void usb_host_configured(int config)
        told, it stays so until the connection ends, through a bus reset and
        its configuration again */
     if(config != 1 || usb_charge_told || usb_charge_host_is_car()
-       || (usb_charge_reason != CHARGE_FOR_SETTING
-           && usb_charge_reason != CHARGE_FOR_ASK))
+       || !usb_charge_shows())
         return;
     usb_charge_tell();
 }
@@ -871,8 +894,7 @@ void usb_host_configured(int config)
 unsigned int usb_charge_host(void)
 {
     return usb_charge_told && !usb_host_plays()
-           && (usb_charge_reason == CHARGE_FOR_SETTING
-               || usb_charge_reason == CHARGE_FOR_ASK) ? usb_charge_seq : 0;
+           && usb_charge_shows() ? usb_charge_seq : 0;
 }
 
 bool usb_charge_host_asks(void)
@@ -888,6 +910,10 @@ enum
     RECONNECT_OFFER_DISK, /* Ask Every Time answered Sync */
 #ifdef HAVE_USB_FALLBACK
     RECONNECT_OFFER_DRIVE, /* or Disk: the plain drive */
+#endif
+#ifdef HAVE_USB_DAC
+    RECONNECT_OFFER_DAC,  /* Ask Every Time answered USB DAC */
+    RECONNECT_END_DAC,    /* its screen left, or no memory for it */
 #endif
     RECONNECT_CAR,        /* Car's offer changed (usb_car_changed()) */
     RECONNECT_FALLBACK,   /* USB Drive's host took no configuration, or
@@ -926,6 +952,25 @@ void usb_offer_audio(void)
 void usb_hand_back(void)
 {
     queue_post(&usb_queue, USB_RECONNECT, RECONNECT_HAND_BACK);
+}
+#endif
+
+#ifdef HAVE_USB_DAC
+enum usb_dac usb_dac(void)
+{
+    return !usb_is_dac() ? USB_DAC_NONE
+           : usb_audio_get_active() ? USB_DAC_ON
+           : usb_charge_told ? USB_DAC_WAITS : USB_DAC_CONNECTING;
+}
+
+void usb_offer_dac(void)
+{
+    queue_post(&usb_queue, USB_RECONNECT, RECONNECT_OFFER_DAC);
+}
+
+void usb_end_dac(void)
+{
+    queue_post(&usb_queue, USB_RECONNECT, RECONNECT_END_DAC);
 }
 #endif
 
@@ -987,6 +1032,10 @@ static inline bool usb_reconnect_charges(int why)
     if(why == RECONNECT_NO_MEMORY)
         return true;
 #endif
+#ifdef HAVE_USB_DAC
+    if(why == RECONNECT_OFFER_DAC || why == RECONNECT_END_DAC)
+        return true;
+#endif
     return why == RECONNECT_HAND_BACK;
 }
 
@@ -1006,6 +1055,10 @@ static inline int usb_reconnect_reason(int why)
     case RECONNECT_NO_MEMORY:
         return CHARGE_FOR_MEMORY;
 #endif
+#ifdef HAVE_USB_DAC
+    case RECONNECT_OFFER_DAC:
+        return CHARGE_FOR_DAC;
+#endif
     default:
         return CHARGE_FOR_EJECT;
     }
@@ -1016,7 +1069,9 @@ static inline int usb_reconnect_reason(int why)
    enumerates the iPod anew:
    - as the disk, for Ask Every Time's Sync and once memory for the disk's
      buffers is free again;
-   - charge-only, after an eject and without that memory;
+   - as the USB DAC, for Ask Every Time's;
+   - charge-only, after an eject, without that memory and once the USB DAC's
+     screen is left;
    - in the same mode, for a change of Car and USB Drive's fallback
      (usb_fallback.h): the host isn't asked again. Not while the disk is handed
      over, nor without a host, unless Car changes on the plain drive. */
@@ -1040,6 +1095,12 @@ static void usb_reconnect(int why)
         return;
     switch(why)
     {
+#ifdef HAVE_USB_DAC
+    case RECONNECT_END_DAC:
+        if(!usb_is_dac())
+            return;
+        break;
+#endif
 #ifdef HAVE_USB_ASK
     case RECONNECT_OFFER_DISK:
         /* or after an eject, a job of the computer's done
@@ -1049,10 +1110,15 @@ static void usb_reconnect(int why)
            || usb_charge_host_is_car())
             return;
         break;
+#if defined(HAVE_USB_FALLBACK) || defined(HAVE_USB_DAC)
 #ifdef HAVE_USB_FALLBACK
     case RECONNECT_OFFER_DRIVE:
+#endif
 #ifdef HAVE_USB_AUDIO_OUT
     case RECONNECT_OFFER_AUDIO:
+#endif
+#ifdef HAVE_USB_DAC
+    case RECONNECT_OFFER_DAC:
 #endif
         if(!usb_power_only || usb_charge_reason != CHARGE_FOR_ASK
            || usb_charge_host_is_car())
@@ -1070,9 +1136,11 @@ static void usb_reconnect(int why)
             return;
         break;
     case RECONNECT_MEMORY_FREED:
-        /* not with Charge Only set since, nor for a car that plays it */
+        /* not with Charge Only or USB DAC set since, nor for a car that plays
+           it */
         if(!usb_power_only || usb_charge_reason != CHARGE_FOR_MEMORY
-           || usb_mode == USB_MODE_CHARGE || usb_charge_host_is_car())
+           || usb_mode == USB_MODE_CHARGE || usb_mode == USB_MODE_DAC
+           || usb_charge_host_is_car())
             return;
         break;
 #endif
@@ -1108,6 +1176,10 @@ static void usb_reconnect(int why)
                              || why == RECONNECT_OFFER_AUDIO ? USB_FALLBACK_CAR
 #endif
                            : why == RECONNECT_HAND_BACK ? USB_FALLBACK_EJECTED
+#ifdef HAVE_USB_DAC
+                           : why == RECONNECT_OFFER_DAC
+                             || why == RECONNECT_END_DAC ? USB_FALLBACK_DAC
+#endif
 #ifdef USB_DISK_NEEDS_MEMORY
                            : why != RECONNECT_OFFER_DISK
                              && why != RECONNECT_OFFER_DRIVE ? USB_FALLBACK_MEMORY
@@ -1905,13 +1977,6 @@ bool usb_get_serial(void)
     return usb_serial;
 }
 #endif /* USB_ENABLE_SERIAL */
-
-#ifdef USB_ENABLE_AUDIO
-void usb_set_audio(int value)
-{
-    usb_audio = value;
-}
-#endif /* USB_ENABLE_AUDIO */
 
 #ifdef HAVE_USB_POWER
 bool usb_powered_only(void)

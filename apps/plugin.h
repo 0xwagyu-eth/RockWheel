@@ -87,8 +87,9 @@ int plugin_open(const char *plugin, const char *parameter);
 #include "metadata.h"
 #include "sound.h"
 #include "audio.h"
-#include "hw_h264.h"
+#include "hw_video_decoder.h"
 #include "hw_video_display.h"
+#include "video_places.h"
 #include "voice_thread.h"
 #include "root_menu.h"
 #include "talk.h"
@@ -196,7 +197,7 @@ int plugin_open(const char *plugin, const char *parameter);
  * number. The counts of the core's and the Extras' phrases are in it too, as
  * a plugin takes its words by their numbers, and so is the database's count
  * of tags, as a tag added moves the numbers of the virtual ones after it. */
-#define PLUGIN_API_REVISION 185
+#define PLUGIN_API_REVISION 186
 #define PLUGIN_API_VERSION ((unsigned short)(0x8000 | ((PLUGIN_API_REVISION * 4099u \
     + sizeof(struct plugin_api) * 3u + sizeof(struct user_settings) * 5u \
     + sizeof(struct mp3entry) * 7u + sizeof(struct gui_synclist) * 11u \
@@ -1082,8 +1083,8 @@ struct plugin_api {
     int (*path_strip_volume)(const char *name, const char **nameptr, bool greedy);
 #endif
 
-#ifdef HAVE_HW_H264
-    const struct hw_h264_api *hw_h264;
+#ifdef HAVE_HW_VIDEO_DECODER
+    const struct hw_video_decoder_api *(*get_hw_decoder)(int codec);
 #endif
 #ifdef HAVE_HW_VIDEO_DISPLAY
     const struct hw_video_display_api *hw_video_display;
@@ -1349,6 +1350,18 @@ struct plugin_api {
 #endif
     /* The volume as Now Playing shows it, in per cent of its bar (misc.h). */
     int (*volume_percent)(void);
+#ifdef HAVE_HW_VIDEO_DECODER
+#ifdef HAVE_LCD_SLEEP
+    bool (*lcd_active)(void);
+#endif
+    /* As button_clear_queue(), but system events and releases stay. */
+    void (*button_clear_pressed)(void);
+    /* A message that a system event ends, left in the queue (splash.h). */
+    void (*splash_until_event)(int ticks, const char *str);
+    /* Where the videos begun were left (video_places.h). */
+    uint32_t (*video_place_get)(const char *path, uint32_t samples);
+    void (*video_place_put)(const char *path, const struct video_place *place);
+#endif
 };
 
 /* plugin header */
@@ -1398,6 +1411,11 @@ bool plugin_holds_memory(void);
    buttons are its own, Select and Menu together too (the Control Center,
    action.c). */
 bool plugin_is_game(void);
+#ifdef HAVE_HW_VIDEO_AHEAD
+/* True while the video player runs: the decoder has the screen, and nothing
+   the core draws is seen. */
+bool plugin_is_video(void);
+#endif
 /* The next plugin_load() leaves the screen as it is until the plugin draws its
    own: for a plugin opened at once after Now Playing, which is still on the
    screen while the screen drawn since is unshown (cover_flow_screen()). */

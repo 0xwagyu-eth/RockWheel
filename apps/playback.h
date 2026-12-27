@@ -58,6 +58,10 @@ struct bitmap *playback_current_largest_art_of(long *tagcache_idx);
 struct bitmap *playback_largest_art_at(int offset, const char *path);
 #endif
 uint32_t playback_current_cover_colour(void);
+/* The size of the picture in the frame of the user's current track's cover
+   (itunesdb_art_shape(), where there is one), without the disk; false where
+   playback_current_largest_art() has no track, or for no cover. */
+bool playback_current_cover_shape(int *w, int *h);
 /* Why the user's current track has no cover, its picture being in a format
    that isn't shown (enum itunesdb_cover_reason): of the track a skip is on its
    way to if that isn't in the buffer. 0 for a cover, or none. */
@@ -110,16 +114,32 @@ struct bufopen_bitmap_data {
 unsigned int audio_track_count(void);
 long audio_filebufused(void);
 void audio_pre_ff_rewind(void);
-/* how many seeks audio_ff_rewind() has asked for, and how many of them the
+/* A seek to this time, at the position or before it, to decode again what is
+   heard or heard a little before: the listener goes nowhere else by it, and
+   the chapter is still the same */
+void audio_decode_again(long time);
+/* how many seeks have been asked for, and how many of them the
    audio thread has taken up (the position then being the seek's target) or a
    later seek has superseded */
 unsigned int audio_seeks_posted(void);
 unsigned int audio_seeks_taken(void);
 void audio_pre_ff_rewind_wait(void);
 void audio_skip(int direction);
+/* The Sleep Timer's End of Chapter, for a podcast or an audiobook playing or
+   paused: where the chapter it is in ends, or its file, the music pauses and
+   the Sleep Timer runs out. It is for the chapter the listener has gone to by
+   then, in another file or book too. Off once it has run out, with music, and
+   with a stop that isn't for something else chosen to play. */
+void audio_set_end_of_chapter(bool on);
+bool audio_end_of_chapter(void);
+/* The PCM's, as a chunk of that position is about to play: true if a chapter
+   it was to stop after ends before it. The chunk is then not to play. */
+bool audio_pcmbuf_chapter_over(unsigned long elapsed, unsigned int key);
 /* a skip asked for and not yet taken up: audio_current_track() is then the
    track it would go to, previewed */
 bool audio_pcmbuf_skip_pending(void);
+/* may the PCM start, or go on past a track's end? */
+bool audio_pcmbuf_may_play(void);
 
 void audio_set_cuesheet(bool enable);
 #ifdef HAVE_CROSSFADE

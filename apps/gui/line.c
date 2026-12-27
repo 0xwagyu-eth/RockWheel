@@ -67,9 +67,11 @@ static bool glyph_ink(int font, ucschar_t ch, int *top, int *bottom);
 /* the explicit badge (line_desc.badge) for the text of a viewport */
 struct badge {
     const unsigned char *alpha;
-    unsigned char cap, w, gap;
+    unsigned char cap, w, gap, frame; /* its frame, as a glyph's */
 };
 static const struct badge *badge_for(int screen, int font, int *cap_top);
+/* and the half dot of a video begun (LINE_BADGE_BEGUN), likewise */
+static const struct badge *begun_badge(int screen, int font, int *cap_top);
 /* the theme's speaker after a text (line_desc.speaker), as a badge */
 static const struct badge *speaker_badge(int screen, int font, int *cap_top);
 /* the columns left blank between a badge and the thumb of a list's
@@ -78,6 +80,7 @@ static const struct badge *speaker_badge(int screen, int font, int *cap_top);
 #define BADGE_BAR_CLEAR 3
 static int ink_right_blank(int font, const char *text, size_t len);
 static int badge_text_ink(const char *text, int font);
+static int rtl_badge_edge(const struct screen *display);
 static void draw_badge(struct screen *display, const struct badge *badge,
                        int x, int y, const struct line_desc *line);
 
@@ -440,9 +443,7 @@ static void put_text(struct screen *display,
     const int deco = MAX(decoration_width(display, line), rtl ? 0 : end);
     if (deco > 0 && deco < vp->width - x)
         vp->width -= deco;
-    const int left_cut = rtl ? end : 0;
-    vp->x += left_cut;
-    vp->width -= left_cut;
+    int left_cut = rtl ? end : 0;
     /* The explicit badge (line_desc.badge) after the text. A line that
        scrolls, as the selected row cut short, has the badge where its first
        draw put it: the scroller's draws take that place (badge_at) and work
@@ -452,12 +453,35 @@ static void put_text(struct screen *display,
     const struct badge *badge = NULL;
     int badge_x = 0, badge_y = 0;
     bool badge_cuts = false;
+    if (line->badge == LINE_BADGE_BEGUN && rtl && *text
+        && (badge_at > 0 || !prevent_scroll))
+    {
+        /* left of the text; of one that doesn't fit, at the row's end, the
+           text's room cut off for it */
+        int cap_top;
+        badge = begun_badge(display->screen_type, vp->font, &cap_top);
+        const int room = badge ? badge->gap + badge->w : 0;
+        badge_y = badge ? y + cap_top : 0;
+        badge_x = badge_at > 0 ? badge_at : badge ?
+                  vp->width - x - room - font_getstringsize(text, NULL, NULL, vp->font)
+                  : 0;
+        const int edge = MAX(left_cut, rtl_badge_edge(display));
+        badge_cuts = badge && badge_at <= 0 && badge_x < edge;
+        if (badge_cuts)
+            badge_x = edge;
+        if (badge_cuts || (badge && prevent_scroll))
+            left_cut = badge_x + room;
+    }
+    vp->x += left_cut;
+    vp->width -= left_cut;
     if ((line->badge || line->speaker) && !rtl && *text
         && (badge_at > 0 || !prevent_scroll))
     {
         int cap_top;
         badge = line->speaker ? speaker_badge(display->screen_type, vp->font, &cap_top)
-                              : badge_for(display->screen_type, vp->font, &cap_top);
+                : line->badge == LINE_BADGE_BEGUN ?
+                  begun_badge(display->screen_type, vp->font, &cap_top)
+                : badge_for(display->screen_type, vp->font, &cap_top);
         const int room = badge ? badge->gap + badge->w : 0;
         int limit = vp->width;
         if (list_bar_set && display->screen_type == SCREEN_MAIN)
@@ -603,7 +627,8 @@ static void put_text(struct screen *display,
     {
         const int ink = put_fitted(display, x, y, text, vp->font, vp->width - x);
         if (badge_cuts)
-            badge_x = x + ink + badge->gap;
+            badge_x = rtl ? left_cut + vp->width - x - ink - badge->gap - badge->w
+                          : x + ink + badge->gap;
     }
     else
         display->putsxy_scroll_func(x, y, text, NULL, NULL, text_skip_pixels);
@@ -669,7 +694,9 @@ static void print_line(struct screen *display,
             {   /* flush pending inline text */
                 tempbuf_idx = tempbuf[tempbuf_idx] = 0;
                 put_text(display, xpos, y, line, tempbuf, false, 0, 0);
-                line->badge = line->speaker = false; /* after the first text alone */
+                /* after the first text alone */
+                line->badge = LINE_BADGE_NONE;
+                line->speaker = false;
                 xpos += display->getstringsize(tempbuf, NULL, NULL);
                 if (xpos >= max_width)
                     return;
@@ -713,7 +740,10 @@ next:
                     str = va_arg(ap, const char *);
                     put_text(display, xpos, y, line, str, false, num, 0);
                     if (*str)
-                        line->badge = line->speaker = false;
+                    {
+                        line->badge = LINE_BADGE_NONE;
+                        line->speaker = false;
+                    }
                     xpos += display->getstringsize(str, NULL, NULL);
                     break;
 
@@ -1477,13 +1507,33 @@ static const struct glyph glyphs[UI_THEME_COUNT][GLYPH_COUNT] = {
     },
 };
 
-static const struct glyph *glyph(int which)
+#ifdef HAVE_VIDEOS_MENU
+/* the film of a video without a cover, on the note's tile */
+#include "video_glyphs.h"
+static const struct glyph films[UI_THEME_COUNT] = {
+    [UI_THEME_CLASSIC]    = { classic_film_alpha, CLASSIC_FILM_W, CLASSIC_FILM_H, 0 },
+    [UI_THEME_CLASSIC_5G] = { classic_film_alpha, CLASSIC_FILM_W, CLASSIC_FILM_H, 0 },
+    [UI_THEME_MODERN]     = { modern_film_alpha, MODERN_FILM_W, MODERN_FILM_H, 0 },
+    [UI_THEME_NEO]        = { neo_film_alpha, NEO_FILM_W, NEO_FILM_H, 0 },
+    [UI_THEME_DIETER]     = { dieter_film_alpha, DIETER_FILM_W, DIETER_FILM_H, 0 },
+#ifdef UI_THEME_HAS_SLATE
+    [UI_THEME_SLATE]      = { classic_film_alpha, CLASSIC_FILM_W, CLASSIC_FILM_H, 0 },
+#endif
+};
+#endif
+
+static int glyph_theme(void)
 {
     /* Zune's, Nothing's and SNAZZY's are Modern's, Snow Leopard's Classic's */
     const int theme = ui_theme_over_modern() ? UI_THEME_MODERN
                       : ui_theme_snow_leopard() ? UI_THEME_CLASSIC
                       : global_settings.ui_theme;
-    return &glyphs[theme >= 0 && theme < UI_THEME_COUNT ? theme : UI_THEME_CLASSIC][which];
+    return theme >= 0 && theme < UI_THEME_COUNT ? theme : UI_THEME_CLASSIC;
+}
+
+static const struct glyph *glyph(int which)
+{
+    return &glyphs[glyph_theme()][which];
 }
 
 #define CHEVRON_W    (glyph(GLYPH_CHEVRON)->w)
@@ -1764,9 +1814,18 @@ int line_mark_column(struct screen *display, int mark)
 }
 
 #if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
+/* The dots' colour off the selection: the speaker's, which a theme may have of
+   its own (draw_speaker()), or the quiet one of its rows' ends */
+static unsigned episode_dot_colour(void)
+{
+    if (!ui_metric(UI_METRIC_ROW_RIGHT) && ui_metric(UI_METRIC_ACCENT_MARKS))
+        return ui_colour(UI_COLOUR_ACCENT);
+    return off_selection(speaker_colour());
+}
+
 /* An episode's mark at the start of its column, the names' end of it right
-   to left: in the speaker's colour, as the selection's text on it; in the
-   middle of the name's capitals */
+   to left: in its colour, as the selection's text on it; in the middle of the
+   name's capitals */
 static void draw_state(struct screen *display, int x, int y,
                        const struct line_desc *line, int mark)
 {
@@ -1779,7 +1838,7 @@ static void draw_state(struct screen *display, int x, int y,
     else if (line->style & STYLE_INVERT)
         display->set_foreground(display->get_background());
     else
-        display->set_foreground(off_selection(speaker_colour()));
+        display->set_foreground(episode_dot_colour());
     display->set_drawmode(DRMODE_FG);
     draw_glyph(mark == LINE_MARK_NEW ? GLYPH_DOT : GLYPH_HALF_DOT,
                x + (lang_is_rtl() ? STATE_GAP : 0),
@@ -2030,9 +2089,9 @@ static int badge_text_ink(const char *text, int font)
 /* the screen's one, in every theme, never scaled (make_explicit_badge.py) */
 static const struct badge screen_badge =
 #ifdef UI_220X176
-    { explicit_cap9_alpha,  9,  EXPLICIT_CAP9_W,  EXPLICIT_CAP9_GAP };
+    { explicit_cap9_alpha,  9,  EXPLICIT_CAP9_W,  EXPLICIT_CAP9_GAP, 0 };
 #else
-    { explicit_cap11_alpha, 11, EXPLICIT_CAP11_W, EXPLICIT_CAP11_GAP };
+    { explicit_cap11_alpha, 11, EXPLICIT_CAP11_W, EXPLICIT_CAP11_GAP, 0 };
 #endif
 #endif
 
@@ -2067,6 +2126,22 @@ int line_badge_room(struct screen *display, const struct viewport *vp)
     return badge ? badge->gap + badge->w : 0;
 }
 
+#if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
+/* A glyph of the theme's as a badge, gap clear columns after a text in font,
+   its rows' middle on the capitals' */
+static const struct badge *glyph_badge(struct badge *badge, int which, int gap,
+                                       int screen, int font, int *cap_top)
+{
+    int top, bottom;
+    if (screen != SCREEN_MAIN || !glyph_ink(font, 'E', &top, &bottom))
+        return NULL;
+    const struct glyph *g = glyph(which);
+    *badge = (struct badge){ g->alpha, g->h, g->w, gap, g->frame };
+    *cap_top = (top + bottom + 2 - g->h) / 2;
+    return badge;
+}
+#endif
+
 /* The speaker after a title in that font (line_desc.speaker): 8 clear columns
    after the text's ink, 6 in the iPod photo's smaller title, the theme's
    glyph's ink starting at its first column; the row of the font's cell its
@@ -2082,20 +2157,39 @@ static const struct badge *speaker_badge(int screen, int font, int *cap_top)
 {
 #if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
     static struct badge speaker;
-    int top, bottom;
-    if (screen != SCREEN_MAIN || !glyph_ink(font, 'E', &top, &bottom))
-        return NULL;
-    const struct glyph *g = glyph(GLYPH_SPEAKER);
-    speaker.alpha = g->alpha;
-    speaker.cap = g->h;
-    speaker.w = g->w;
-    speaker.gap = SPEAKER_AFTER_GAP;
-    *cap_top = (top + bottom + 2 - g->h) / 2;
-    return &speaker;
+    return glyph_badge(&speaker, GLYPH_SPEAKER, SPEAKER_AFTER_GAP, screen, font,
+                       cap_top);
 #else
     (void)screen; (void)font; (void)cap_top;
     return NULL;
 #endif
+}
+
+/* as clear of the text as the explicit badge */
+static const struct badge *begun_badge(int screen, int font, int *cap_top)
+{
+#if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
+    static struct badge begun;
+    return glyph_badge(&begun, GLYPH_HALF_DOT, screen_badge.gap, screen, font,
+                       cap_top);
+#else
+    (void)screen; (void)font; (void)cap_top;
+    return NULL;
+#endif
+}
+
+/* The first column of a row right to left for a badge at its end: clear of the
+   scrollbar there as one left to right is, or as far from the screen's edge as
+   the text is from the other */
+static int rtl_badge_edge(const struct screen *display)
+{
+    const struct viewport *vp = *display->current_viewport;
+    int edge = MAX(ui_metric(UI_METRIC_TEXT_INSET) - vp->x,
+                   vp->x > 0 ? BADGE_BAR_CLEAR : 1);
+    if (list_bar_set)
+        edge = MAX(edge, list_bar.x - vp->x + BADGE_BAR_CLEAR + 1
+                         + MAX(ui_metric(UI_METRIC_SCROLLBAR_THUMB_W), 1) / 2);
+    return edge;
 }
 
 int line_speaker_room(struct screen *display, const struct viewport *vp)
@@ -2139,7 +2233,8 @@ unsigned line_speaker_colour(void)
 #endif
 }
 
-/* in the badge's grey, or the selection's text colour on it */
+/* in the badge's grey, or the selection's text colour on it; a half dot as
+   before a podcast's episode (draw_state()) */
 static void draw_badge(struct screen *display, const struct badge *badge,
                        int x, int y, const struct line_desc *line)
 {
@@ -2155,14 +2250,16 @@ static void draw_badge(struct screen *display, const struct badge *badge,
         colour = speaker_colour();
     else if (coloured(line, STYLE_INVERT|STYLE_COLORBAR|STYLE_GRADIENT))
         colour = on_selection(line);
+    else if (line->badge == LINE_BADGE_BEGUN)
+        colour = episode_dot_colour();
 #if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
     else if (cover_palette_filled())
         colour = fg;
 #endif
     display->set_foreground(colour);
     display->set_drawmode(DRMODE_FG);
-    lcd_alpha_bitmap_part(badge->alpha, 0, 0, badge->w, x, y, badge->w,
-                          badge->cap);
+    lcd_alpha_bitmap_part(badge->alpha, 0, badge->frame * badge->cap, badge->w,
+                          x, y, badge->w, badge->cap);
     display->set_foreground(fg);
 #else
     (void)display; (void)badge; (void)x; (void)y; (void)line;
@@ -2275,6 +2372,28 @@ const char *line_fit(const char *text, int font, int width, char *buf,
     return buf;
 }
 
+/* line_fit() of a second line, but for its SUBLINE_TAIL: what comes after it
+   stays, with the text before it cut for it */
+static const char *subline_fit(const char *text, int font, int width, char *buf,
+                               size_t size)
+{
+    char head[MAX_PATH];
+    const char *tail = strrchr(text, SUBLINE_TAIL);
+    if (!tail)
+        return line_fit(text, font, width, buf, size);
+    int w;
+    strmemccpy(head, text, MIN((size_t)(tail - text) + 1, sizeof(head)));
+    tail++;
+    font_getstringsize(tail, &w, NULL, font);
+    const char *shown = line_fit(head, font, width - w, buf, size);
+    if (!shown)
+        return line_fit(tail, font, width, buf, size);
+    if (shown != buf)
+        strlcpy(buf, shown, size);
+    strlcat(buf, tail, size);
+    return buf;
+}
+
 void line_draw_subline(struct screen *display, int font, int x, int y,
                        int top_dy, const struct line_desc *line,
                        const char *text, unsigned value_colour)
@@ -2301,7 +2420,7 @@ void line_draw_subline(struct screen *display, int font, int x, int y,
             font_getstringsize(first, &first_w, NULL, font);
     }
     if (text)
-        text = line_fit(text, font, width - first_w, buf, sizeof(buf));
+        text = subline_fit(text, font, width - first_w, buf, sizeof(buf));
     if (!text && !first)
     {
         font_set_text_form(-1);
@@ -2573,6 +2692,33 @@ static void draw_cover_larger(struct screen *display, int x, int y, int size,
 }
 #endif
 
+/* the tile in a missing cover's place, h rows of it, and the note on it, or a
+   video's film in the note's colours */
+static void draw_tile(struct screen *display, int x, int y, int size,
+                      int h, bool film)
+{
+    const unsigned fg = display->get_foreground();
+    display->set_foreground(ui_colour(UI_COLOUR_COVER_TILE));
+    display->set_drawmode(DRMODE_SOLID);
+    display->fillrect(x, y, size, h);
+#if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
+    if (display->screen_type == SCREEN_MAIN)
+    {
+#ifdef HAVE_VIDEOS_MENU
+        const struct glyph *const g = film ? &films[glyph_theme()]
+                                           : glyph(GLYPH_SMALL_NOTE);
+#else
+        const struct glyph *const g = glyph(GLYPH_SMALL_NOTE);
+#endif
+        line_draw_note(g->alpha, g->w, MIN(g->h, h), x + (size - g->w) / 2,
+                       y + MAX(h - g->h, 0) / 2);
+    }
+#endif
+    (void)film;
+    display->set_foreground(fg);
+    display->set_drawmode(DRMODE_SOLID);
+}
+
 void line_draw_cover(struct screen *display, int x, int y, int h,
                      const fb_data *pixels)
 {
@@ -2594,21 +2740,15 @@ void line_draw_cover(struct screen *display, int x, int y, int h,
         return;
     }
     /* as an album's header has it in its cover's place, smaller */
-    const unsigned fg = display->get_foreground();
-    display->set_foreground(ui_colour(UI_COLOUR_COVER_TILE));
-    display->set_drawmode(DRMODE_SOLID);
-    display->fillrect(x, y, size, h);
-#if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
-    if (display->screen_type == SCREEN_MAIN)
-    {
-        const struct glyph *const g = glyph(GLYPH_SMALL_NOTE);
-        line_draw_note(g->alpha, g->w, MIN(g->h, h), x + (size - g->w) / 2,
-                       y + MAX(h - g->h, 0) / 2);
-    }
-#endif
-    display->set_foreground(fg);
-    display->set_drawmode(DRMODE_SOLID);
+    draw_tile(display, x, y, size, h, false);
 }
+
+#ifdef HAVE_VIDEOS_MENU
+void line_draw_film_tile(struct screen *display, int x, int y, int h)
+{
+    draw_tile(display, x, y, line_cover_size(), MIN(h, line_cover_size()), true);
+}
+#endif
 
 void line_draw_folder_tile(struct screen *display, int x, int y, int h)
 {

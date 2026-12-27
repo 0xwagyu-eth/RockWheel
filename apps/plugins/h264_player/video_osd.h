@@ -37,20 +37,19 @@ enum video_osd_choice
 void video_osd_open(const char *path);
 void video_osd_close(void);
 
-/* The theme's screen with the video's name, till video_osd_blank() or
-   video_osd_close(). Messages may be shown over it. */
+/* The theme's screen with the video's name, till video_osd_loaded() or
+   video_osd_close(). */
 void video_osd_loading(void);
-/* A black screen, for the picture to come. */
-void video_osd_blank(void);
+void video_osd_loaded(void);
 
-/* The menu over the video. */
-enum video_osd_choice video_osd_menu(void);
+/* The menu over the video. sleeps is called as the iPod falls asleep in it. */
+enum video_osd_choice video_osd_menu(void (*sleeps)(void));
 
 /* The bar has the volume from now on, or again the time. */
 void video_osd_show_volume(bool on);
 /* The bar's rows, of LCD_WIDTH pixels each. They are drawn again only when
-   something in them changed. */
+   something in them changed. knob: the wheel moves the place. */
 const fb_data *video_osd_bar(bool paused, uint32_t position_ms,
-                             uint32_t duration_ms);
+                             uint32_t duration_ms, bool knob);
 
 #endif /* VIDEO_OSD_H */

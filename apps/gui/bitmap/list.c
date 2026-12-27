@@ -1675,9 +1675,12 @@ void list_draw(struct screen *display, struct gui_synclist *list)
         /* the song playing, a speaker at the right end, on any row */
         if (list->callback_is_playing && list->callback_is_playing(i, list->data))
             style |= STYLE_PLAYING;
-        /* an explicit song's badge after its name */
-        linedes.badge = list->callback_is_explicit && screen == SCREEN_MAIN
-                        && list->callback_is_explicit(i, list->data);
+        /* an explicit song's badge after its name, or a begun video's */
+        linedes.badge = screen != SCREEN_MAIN ? LINE_BADGE_NONE
+            : list->callback_is_explicit && list->callback_is_explicit(i, list->data)
+            ? LINE_BADGE_EXPLICIT
+            : list->callback_is_begun && list->callback_is_begun(i, list->data)
+            ? LINE_BADGE_BEGUN : LINE_BADGE_NONE;
 
 #ifdef HAVE_LCD_COLOR
         /* it's at the right end, over the start of right-to-left text; a
@@ -1742,7 +1745,7 @@ void list_draw(struct screen *display, struct gui_synclist *list)
             first.style &= _STYLE_DECO_MASK;
             first.value[0] = '\0';
             first.scroll = false;
-            first.badge = false;
+            first.badge = LINE_BADGE_NONE;
             first.height = 1;
             first.row_top = 0;
             first.row_height = row_h + 1;
@@ -1833,8 +1836,30 @@ void list_draw(struct screen *display, struct gui_synclist *list)
                lower than the cover (Modern's and Neo's 35 on the Video), the
                cover's top rows */
             const int cover_size = line_cover_size();
-            const int cover_h = MIN(cover_size, row_h);
-            const int cover_y = list_info.y + (row_h - cover_h) / 2;
+            int cover_h = MIN(cover_size, row_h);
+            int cover_y = list_info.y + (row_h - cover_h) / 2;
+#ifdef HAVE_LCD_COLOR
+            int left = 0, cover_w = cover_size;
+#endif
+#ifdef HAVE_VIDEOS_MENU
+            if (LIST_COVER_KIND(cover) == LIST_COVER_FITTED)
+            {
+                const int h = MIN(cover_h, LIST_COVER_H(cover));
+                cover_w = LIST_COVER_W(cover);
+                left = (cover_size - cover_w) / 2;
+                cover_y += (cover_h - h) / 2;
+                cover_h = h;
+                display->bitmap_part(cover_pixels, 0, 0,
+                                     STRIDE(display->screen_type, cover_w,
+                                            LIST_COVER_H(cover)),
+                                     list_info.x + cover_x + left, cover_y,
+                                     cover_w, cover_h);
+            }
+            else if (cover == LIST_COVER_FILM)
+                line_draw_film_tile(display, list_info.x + cover_x, cover_y,
+                                    cover_h);
+            else
+#endif
             if (cover == LIST_COVER_UNSUPPORTED)
                 cover_caution_tile(display, list_info.x + cover_x, cover_y,
                                    cover_size, cover_h, false);
@@ -1853,8 +1878,8 @@ void list_draw(struct screen *display, struct gui_synclist *list)
                 const unsigned ground = display->get_background();
                 if (is_selected)
                     display->set_background(linedes.line_color);
-                line_round_corners(display, list_info.x + cover_x, cover_y,
-                                   cover_size, cover_h, radius);
+                line_round_corners(display, list_info.x + cover_x + left,
+                                   cover_y, cover_w, cover_h, radius);
                 display->set_background(ground);
             }
 #endif
@@ -1891,7 +1916,7 @@ void list_draw(struct screen *display, struct gui_synclist *list)
         linedes.row_top = 0;
         linedes.text_dy = row_text_dy;
     }
-    linedes.badge = false;
+    linedes.badge = LINE_BADGE_NONE;
 #ifdef HAVE_LCD_COLOR
     /* and on past the last row to the list's foot */
     if (stripes && !list->foot_rows)

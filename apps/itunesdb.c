@@ -77,6 +77,12 @@
 #include "smart_playlists.h"
 #include "library_playlists.h"
 #include "album_copyright.h"
+#ifdef HAVE_VIDEOS_MENU
+#include "video_library.h"
+#endif
+#ifdef HAVE_HW_VIDEO_DECODER
+#include "video_places.h"
+#endif
 
 /* core_alloc(), and once more after the dircache is built if that fails: the
    build takes all the free memory for a while at boot, and an import then
@@ -117,6 +123,13 @@ static int db_alloc(size_t size)
         memory_failures++;
     return handle;
 }
+
+#ifdef HAVE_VIDEOS_MENU
+int itunesdb_import_alloc(size_t size)
+{
+    return db_alloc(size);
+}
+#endif
 
 /* No memory for iTunesDB's songs (db_load()), as when the boot takes it all
    for a moment (tagtree_init()'s parse) or in the boot's pass of the playlists
@@ -161,8 +174,18 @@ static bool memory_short;
 /* media types, which a track can have more than one of */
 #define MEDIA_PODCAST   0x04
 #define MEDIA_AUDIOBOOK 0x08
-/* a movie, a music video or a TV show, which Rockbox can't play */
-#define MEDIA_VIDEO     (0x02 | 0x20 | 0x40)
+/* a movie, a music video or a TV show: in none of the playlists */
+#define MEDIA_MUSIC_VIDEO 0x20
+#define MEDIA_TV_SHOW   0x40
+#define MEDIA_VIDEO     (0x02 | MEDIA_MUSIC_VIDEO | MEDIA_TV_SHOW)
+/* Those that aren't the database's but a list's of their own
+   (video_library.h). Without the list a video named .mp4 is a song there, by
+   its sound, as files of that name can be. */
+#ifdef HAVE_VIDEOS_MENU
+#define MEDIA_OWN_LIST  MEDIA_VIDEO
+#else
+#define MEDIA_OWN_LIST  0
+#endif
 
 /* A track with a cover but, in a database without image ids, only its 64-bit
    dbid, by which ArtworkDB's image names it; find_image() gives it the image's
@@ -1212,7 +1235,7 @@ static void metadata_room(int tracks)
    scan: the old one, or 0, for one with no record. */
 static void new_track_metadata(struct track *t, off_t end, bool explicit)
 {
-    if (!meta.digesting)
+    if (!meta.digesting || (t->st.media & MEDIA_OWN_LIST))
         return;
     const uint64_t *hashes = meta.known_handle > 0 ?
                              core_get_data(meta.known_handle) : NULL;
@@ -1904,6 +1927,63 @@ static off_t read_track(off_t pos, off_t end, struct track *track)
     return !track->st.hash ? 0 : notes_at ? notes_at : subtitle_at;
 }
 
+#ifdef HAVE_VIDEOS_MENU
+/* Gives the list of videos the track read from the mhit at pos. */
+static void note_video(off_t pos, off_t end, const struct track *track)
+{
+    static char title[256], group[256];
+    const unsigned char *p = db_record(pos, "mhit", 12);
+    if (!p || !track->path)
+        return;
+    const uint32_t header_len = le32(p + 4);
+    p = db_get(pos, MIN(header_len, 220));
+    if (!p)
+        return;
+    const int mhods = le32(p + 12);
+    const uint8_t media = track->st.media;
+    struct video_source v = {
+        .kind = media & MEDIA_TV_SHOW ? VIDEO_TV_SHOW
+                : media & MEDIA_MUSIC_VIDEO ? VIDEO_MUSIC_VIDEO
+                : media & MEDIA_PODCAST ? VIDEO_PODCAST : VIDEO_MOVIE,
+        .path = db.pool + track->path, .title = title, .group = group,
+        .hash = track->st.hash, .length = le32(p + 40),
+        .date = track->released >= RELEASED_DATE ? track->released : 0,
+        .season = header_len >= 220 ? le32(p + 212) : 0,
+        .episode = header_len >= 220 ? le32(p + 216) : 0,
+    };
+    off_t title_at = 0, album_at = 0, artist_at = 0, show_at = 0;
+    off_t child = next_record(pos, header_len, end);
+    for (int i = 0; i < mhods; i++)
+    {
+        p = db_record(child, "mhod", 16);
+        const off_t next = p ? record_end(child, p, end) : -1;
+        if (next < 0)
+            break;
+        const uint32_t type = le32(p + 12);
+        off_t *at = type == 1 ? &title_at : type == 3 ? &album_at
+                    : type == 4 ? &artist_at : type == 31 ? &show_at : NULL;
+        if (at && mhod_filled(child))
+            *at = child;
+        child = next;
+    }
+    off_t group_at = 0;
+    if (v.kind == VIDEO_TV_SHOW)
+        group_at = show_at ? show_at : album_at ? album_at : artist_at;
+    else if (v.kind == VIDEO_PODCAST)
+        group_at = album_at ? album_at : artist_at;
+    else if (v.kind == VIDEO_MUSIC_VIDEO)
+        group_at = artist_at;
+    if (!group_at || !mhod_text(group_at, group, sizeof(group), NULL))
+        group[0] = '\0';
+    if (!title_at || !mhod_text(title_at, title, sizeof(title), NULL))
+    {
+        const char *slash = strrchr(v.path, '/');
+        strmemccpy(title, slash ? slash + 1 : v.path, sizeof(title));
+    }
+    video_library_add(&v);
+}
+#endif
+
 /* how far itunesdb_import_tracks() has read, for its progress screen: the
    tracks are the first half and the covers the second */
 static volatile int *read_done, *read_total;
@@ -1938,6 +2018,10 @@ static bool read_tracks(off_t list, off_t end)
         /* Its notes go to their file last, as its place in iTunesDB, which
            shares their field, isn't asked for again. */
         track->notes_end = notes_put(read_track(pos, next, track));
+#ifdef HAVE_VIDEOS_MENU
+        if (track->st.media & MEDIA_VIDEO)
+            note_video(pos, next, track);
+#endif
         pos = next;
         /* Reading on would be for nothing: db_load() fails for the memory. */
         if (db.pool_short)
@@ -3433,7 +3517,7 @@ static void write_tags_pending(void)
     {
         const struct track *t = &db.tracks[db.by_hash[i]];
         /* a path twice, as in a damaged iTunesDB: once */
-        if (t->st.hash && (i == 0
+        if (t->st.hash && !(t->st.media & MEDIA_OWN_LIST) && (i == 0
                            || db.tracks[db.by_hash[i - 1]].st.hash != t->st.hash))
             hdr.count++;
     }
@@ -3443,7 +3527,7 @@ static void write_tags_pending(void)
     for (int i = 0; i < db.count; i++)
     {
         const struct track *t = &db.tracks[db.by_hash[i]];
-        if (!t->st.hash || (i > 0
+        if (!t->st.hash || (t->st.media & MEDIA_OWN_LIST) || (i > 0
                             && db.tracks[db.by_hash[i - 1]].st.hash == t->st.hash))
             continue;
         const struct tags_entry e = { t->st.hash, t->digest, 0 };
@@ -3728,6 +3812,9 @@ static bool pending_is_imported(void)
         && was.commitid == tagcache_get_commitid()
         && was.pass == IMPORT_PASS && was.dates_sum == pend.hdr.dates_sum;
     close(fd);
+#ifdef HAVE_VIDEOS_MENU
+    ok = ok && !video_library_songs_left();
+#endif
     if (!ok)
         return false;
 
@@ -4112,7 +4199,7 @@ static int update_entry(const char *path, struct tagcache_runtime *rt,
     (void)data;
     const uint64_t hash = itunesdb_path_hash(path);
     const struct state_entry *t = find_pending(hash);
-    if (!t)
+    if (!t || (t->media & MEDIA_OWN_LIST))
     {
         /* Finder renames and removes the files in its folder as it syncs, so
            one that iTunesDB doesn't list is left from an older sync. This is
@@ -4618,7 +4705,12 @@ static void import_counts(void)
                 remove(UNSENT_FILE);
             /* One that couldn't read all of iTunesDB has removed nothing. */
             if (pend.hdr.complete)
+            {
                 note_imported();
+#ifdef HAVE_VIDEOS_MENU
+                video_library_songs_out();
+#endif
+            }
         }
         else
             health_note("import not completed: %s", !go ?
@@ -5870,8 +5962,15 @@ bool itunesdb_resumes(const char *path)
    index is put in place. */
 #define LARGE_FILE      ROCKBOX_DIR "/itunesdb_art240.dat"
 #define LARGE_MAGIC     0x4c494252 /* "RBIL" */
-#define LARGE_VERSION   2   /* 2: the sum of the index it goes with */
-#define LARGE_PIXELS    (LCD_HEIGHT * LCD_HEIGHT) /* the most of a picture */
+/* 2: the sum of the index it goes with, 3: the Video's of up to all of the
+   frame, and those with an odd rest beside them (read_image()) */
+#ifdef IPOD_VIDEO
+#define LARGE_VERSION   3
+#define LARGE_PIXELS    (LCD_WIDTH * LCD_HEIGHT) /* the most of a picture */
+#else
+#define LARGE_VERSION   2
+#define LARGE_PIXELS    (LCD_HEIGHT * LCD_HEIGHT)
+#endif
 #ifdef ITUNESDB_LARGE_REDUCED
 /* The iPod classic's 1060 frames, 320x320, are more than LARGE_PIXELS: a
    picture of up to a third more each way is taken, its sides multiples of 4,
@@ -6096,6 +6195,9 @@ struct art_image {
     uint16_t small_format;
     /* Its frame over FRAME_MAX, of large_hdr's format. */
     struct large_entry large;
+#ifdef HAVE_VIDEOS_MENU
+    struct video_frame video;   /* its whole picture; file 0 for none */
+#endif
 };
 
 #define COVERS_FILE      ROCKBOX_DIR "/covers.dat"
@@ -6328,6 +6430,11 @@ static bool art_aside_whole;
 /* The sum (art_sum()) of such an index, as this boot's import placed it; 0 for
    none. The old covers' record keeps it for the boots after. */
 static uint32_t aside_whole_sum;
+#ifdef HAVE_VIDEOS_MENU
+/* This boot's import has videos' covers from the folder, which are made after
+   the index loads: it stays till the next boot. */
+static bool aside_for_videos;
+#endif
 #endif
 
 /* Makes the path of the ithmb file of a format and number, in the folder the
@@ -6380,13 +6487,63 @@ static bool frame_in_file(uint32_t format, uint32_t file, uint32_t offset,
     return have >= 0 && (uint64_t)offset + size <= (uint64_t)have;
 }
 
+/* A frame as an mhii lists it */
+struct image_frame {
+    uint32_t format, offset, size, width, height, file, vpad, hpad;
+};
+
+#ifdef HAVE_VIDEOS_MENU
+/* The formats a video's cover is taken from, the first here that its image
+   has: Finder's for this iPod with the whole cover, whatever its shape, fitted
+   into the frame with padding before and after it. */
+static const struct { uint16_t format; uint8_t pitch, rows; }
+video_formats[] = {
+#ifdef IPOD_VIDEO
+    { 1029, 200, 200 }, { 1028, 100, 100 }, /* the songs' own */
+#else
+    /* The videos' own, on white, and the lists' on black, whose rows are a
+       pixel longer than it shows. (1055 and 1060 have the middle square.) */
+    { 1068, 128, 128 }, { 1061, 56, 55 },
+#endif
+};
+
+/* Takes the image's frame for a video's row. The record's paddings are those
+   before the picture, and its width and height go to the picture's far edges. */
+static void take_video_frame(const struct image_frame *frames, int n,
+                             struct art_image *image)
+{
+    memset(&image->video, 0, sizeof(image->video));
+    for (int k = 0; k < (int)ARRAYLEN(video_formats); k++)
+    {
+        const unsigned pitch = video_formats[k].pitch;
+        const unsigned rows = video_formats[k].rows;
+        for (int i = 0; i < n; i++)
+        {
+            const struct image_frame *f = &frames[i];
+            if (f->format != video_formats[k].format
+                || f->size != pitch * rows * sizeof(fb_data)
+                || f->hpad >= f->width || f->width > pitch
+                || f->vpad >= f->height || f->height > rows
+                || !frame_in_file(f->format, f->file, f->offset, f->size))
+                continue;
+            image->video = (struct video_frame){
+                .image = image->id, .source = image->source,
+                .offset = f->offset, .format = f->format, .file = f->file,
+                .pitch = pitch, .x = f->hpad, .y = f->vpad,
+                .w = f->width - f->hpad, .h = f->height - f->vpad,
+            };
+            return;
+        }
+    }
+}
+#endif
+
 /* Reads the largest frame in the mhii at pos, which ends at end, that its file
    has; its files' numbers carry mark (ART_ASIDE or 0). */
 static bool read_image(off_t pos, off_t end, struct art_image *image,
                        uint32_t mark)
 {
-    struct { uint32_t format, offset, size, width, height, file;
-             uint32_t vpad, hpad; } frames[8];
+    struct image_frame frames[8];
     int nframes = 0;
     char name[48];
     const unsigned char *p = db_record(pos, "mhii", 52);
@@ -6429,6 +6586,9 @@ static bool read_image(off_t pos, off_t end, struct art_image *image,
         child = next;
     }
 
+#ifdef HAVE_VIDEOS_MENU
+    take_video_frame(frames, nframes, image);
+#endif
     /* The largest RGB565 frame of the image, which is 200x200 where Finder made
        one and else 100x100: it makes the large ones of some covers later in a
        sync, so the first image doesn't tell for all. */
@@ -6437,18 +6597,24 @@ static bool read_image(off_t pos, off_t end, struct art_image *image,
     for (int i = 0; i < nframes; i++)
     {
         /* A frame larger than the covers' is never one of those below. Its
-           picture is where the record says, as Finder's 320x240 frames of a
-           square cover have it (paddings 0 and 40, height 240, width field
-           280): the paddings before the picture, each field to its far edge,
-           and the frame the same padding again after it. Only the padding
-           across is seen in those; a frame padded down is read the same way
-           by guess, and one that isn't of that size by this reading isn't
-           taken: its track's cover is decoded. */
-        const uint32_t pitch = frames[i].width + frames[i].hpad;
-        const uint32_t rows = frames[i].height + frames[i].vpad;
+           picture is where the record says: the paddings before the picture,
+           each field to its far edge, and the frame the same padding again
+           after it, or one more where the rest is odd. Finder's 320x240 frame
+           of a square cover has paddings 0 and 40, height 240, width field
+           280; of one 320x134, paddings 53 and 0, height field 187, width
+           320; of one 320x213, 13 and 0, height field 226. One that isn't of
+           that size by this reading isn't taken, as if Finder hadn't written
+           it. */
+        uint32_t pitch = frames[i].width + frames[i].hpad;
+        uint32_t rows = frames[i].height + frames[i].vpad;
+        if (frames[i].size == (pitch + 1) * rows * 2)
+            pitch++;
+        else if (frames[i].size == pitch * (rows + 1) * 2)
+            rows++;
         /* The photo's 1013 frame, as its fields have it: width 176, height 198,
            vpad 22, the picture 176x176 at row 22; taken square only, as it is
-           turned upright in place. */
+           turned upright in place. So the padding above and below a wide
+           cover, which is beside it here, is never seen. */
         const bool turned = large_format_turned(frames[i].format);
         if (frames[i].size > FRAME_MAX * 2 || turned)
         {
@@ -7890,6 +8056,13 @@ static void art_changing(void)
 }
 #endif
 
+/* A track whose cover is a song's: a video's is its list's (video_library.h),
+   so that no slide is made of it. */
+static bool art_of_song(const struct track *t)
+{
+    return t->path && t->art && !(t->st.media & MEDIA_OWN_LIST);
+}
+
 /* Whether Finder is yet to write the track's cover: one it links, by id or by
    dbid, whose image ArtworkDB hasn't, or whose frames read_image() didn't
    take. It goes by the image, not by the index: the photo's songs whose image
@@ -7897,7 +8070,7 @@ static void art_changing(void)
 static bool art_waiting(const struct track *t, struct art_image *images,
                         int count)
 {
-    return t->path && t->art && !find_image(images, count, t->art);
+    return art_of_song(t) && !find_image(images, count, t->art);
 }
 
 /* Writes the import's list of the songs waiting for the computer's covers. The
@@ -7939,7 +8112,7 @@ static void waiting_note(struct art_image *images, int count, bool aside,
     for (int i = 0; i < db.count; i++)
     {
         const struct track *t = &db.tracks[db.by_hash[i]];
-        if (!t->path || !t->art)
+        if (!art_of_song(t))
             continue;
         if (art_waiting(t, images, count))
         {
@@ -7998,15 +8171,16 @@ static void waiting_note(struct art_image *images, int count, bool aside,
 
 #ifdef HAVE_SYNCED_MENU_COVERS
 /* Whether iTunesDB gives covers to the same songs as the wait lists, but for
-   any gone since: Finder writes iTunesDB again at a connection without a sync
-   too. */
+   any gone since and for videos: Finder writes iTunesDB again at a connection
+   without a sync too. */
 static bool waiting_songs_same(int fd, uint32_t count)
 {
     struct waiting_reader r = { .fd = fd, .left = count };
     for (int i = 0; i < db.count; i++)
     {
         const struct track *t = &db.tracks[db.by_hash[i]];
-        if (t->path && waiting_listed(&r, t->st.hash) != (t->art != 0))
+        if (t->path && !(t->st.media & MEDIA_OWN_LIST)
+            && waiting_listed(&r, t->st.hash) != (t->art != 0))
             return false;
     }
     return true;
@@ -8163,6 +8337,46 @@ bool itunesdb_import_kept_art(void)
     return art_kept && tagcache_get_commitid() == kept_commitid;
 }
 
+#ifdef HAVE_VIDEOS_MENU
+/* Gives the list of videos their covers' frames. Each has the size and time
+   of its file, so that a frame written anew in its old place is known for
+   another. */
+static void note_video_covers(struct art_image *images, int count)
+{
+    unsigned format = 0, file = 0;
+    uint32_t stamp = 0;
+    for (int i = 0; i < db.count; i++)
+    {
+        const struct track *t = &db.tracks[i];
+        if (!(t->st.media & MEDIA_VIDEO) || !t->path || !t->art)
+            continue;
+        struct art_image *image = find_image(images, count, t->art);
+        if (!image || !image->video.file)
+            continue;
+        struct video_frame *f = &image->video;
+        if (f->format != format || f->file != file)
+        {
+            char path[64];
+            uint32_t of[2] = { 0, 0 };
+            format = f->format;
+            file = f->file;
+            if (ithmb_path(path, sizeof(path), format, file))
+            {
+                char *name = strrchr(path, '/');
+                *name++ = '\0';
+                file_stamp_in(path, name, &of[0], &of[1]);
+            }
+            stamp = index_hash(of, sizeof(of), 2166136261u);
+        }
+        f->stamp = stamp;
+        video_library_cover(t->st.hash, f);
+#ifdef HAVE_SYNCED_MENU_COVERS
+        aside_for_videos |= (f->file & ART_ASIDE) != 0;
+#endif
+    }
+}
+#endif
+
 /* True once the new index is in place; else *short_of_memory says whether that
    was for want of memory. */
 static bool write_art_index(int old_handle, uint32_t old_count,
@@ -8198,6 +8412,10 @@ static bool write_art_index(int old_handle, uint32_t old_count,
 #ifdef HAVE_SYNCED_MENU_COVERS
     handle = aside_plan_images(&plan, handle, &images, &art_count);
 #endif
+#ifdef HAVE_VIDEOS_MENU
+    if (handle > 0)
+        note_video_covers(images, art_count);
+#endif
     if (handle <= 0 || art_hdr.nformats == 0)
     {
         why = !file_exists(ARTWORKDB_FILE) ? "no ArtworkDB"
@@ -8228,7 +8446,7 @@ static bool write_art_index(int old_handle, uint32_t old_count,
     {
         const struct track *t = &db.tracks[i];
         slide_of[i] = 0;
-        if (t->path && t->art && t->album
+        if (art_of_song(t) && t->album
             && find_image(images, art_count, t->art))
             order[n++] = i;
     }
@@ -8276,7 +8494,7 @@ static bool write_art_index(int old_handle, uint32_t old_count,
     for (int i = 0; i < db.count; i++)
     {
         struct track *t = &db.tracks[db.by_hash[i]];
-        struct art_image *image = t->path && t->art ?
+        struct art_image *image = art_of_song(t) ?
             find_image(images, art_count, t->art) : NULL;
         if (!image)
             continue;
@@ -9021,6 +9239,18 @@ int itunesdb_load_large_art(const struct itunesdb_large_art *art,
     return ok ? (int)(art->width * art->height * sizeof(fb_data)) : -1;
 }
 
+#ifdef ITUNESDB_ART_SHAPE
+/* The size a larger frame's picture has at ITUNESDB_LARGE_SIDE wide at most;
+   its height rounded down, for frame_middle(). */
+static void large_shape(int *w, int *h)
+{
+    if (*w <= ITUNESDB_LARGE_SIDE)
+        return;
+    *h = MAX(*h * ITUNESDB_LARGE_SIDE / *w, 1);
+    *w = ITUNESDB_LARGE_SIDE;
+}
+#endif
+
 /* Reads rows y to y + rows - 1 of the larger frame, upright, into pixels, its
    width a row, through the covers' own room: a band of it at a time, for a
    car's cover (usbstack/iap2/artwork.c). A frame stored turned is read whole
@@ -9337,9 +9567,11 @@ static void scale_row(const fb_data *src, uint32_t *dst, int w,
 /* Bilinear, a row of the frame across once and then the rows down: when
    scaling up, several rows on the screen come from the same two rows of the
    frame. Of fw by fh pixels at frame, its rows stride pixels apart, as a part
-   of a wider one is. */
-static void scale_frame_part(const fb_data *frame, int stride, int fw, int fh,
-                             fb_data *out, int w, int h, bool columns)
+   of a wider one is. Rows from to to - 1 of the h; shrunk in place, a row of
+   the frame is read before one is written over it. */
+static void scale_frame_rows(const fb_data *frame, int stride, int fw, int fh,
+                             fb_data *out, int w, int h, bool columns,
+                             int from, int to)
 {
     static uint16_t xs[ROW_MAX];
     static uint8_t fxs[ROW_MAX];
@@ -9348,7 +9580,7 @@ static void scale_frame_part(const fb_data *frame, int stride, int fw, int fh,
        last column a 32nd of the one before it. */
     if (fw == w && fh == h)
     {
-        for (int y = 0; y < h; y++)
+        for (int y = from; y < to; y++)
             for (int x = 0; x < w; x++)
                 out[columns ? x * h + y : y * w + x] = frame[y * stride + x];
         return;
@@ -9377,8 +9609,8 @@ static void scale_frame_part(const fb_data *frame, int stride, int fw, int fh,
 
     uint32_t *upper = scale_work, *lower = scale_work + ROW_MAX;
     int have_upper = -1, have_lower = -1;  /* which frame rows they hold */
-    long sy = ystep / 2 - 0x8000;
-    for (int y = 0; y < h; y++, sy += ystep)
+    long sy = ystep / 2 - 0x8000 + from * ystep;
+    for (int y = from; y < to; y++, sy += ystep)
     {
         long cy = sy < 0 ? 0 : sy;
         int y0 = cy >> 16, y1 = MIN(y0 + 1, fh - 1);
@@ -9411,11 +9643,36 @@ static void scale_frame_part(const fb_data *frame, int stride, int fw, int fh,
     }
 }
 
+static void scale_frame_part(const fb_data *frame, int stride, int fw, int fh,
+                             fb_data *out, int w, int h, bool columns)
+{
+    scale_frame_rows(frame, stride, fw, fh, out, w, h, columns, 0, h);
+}
+
 static void scale_frame(const fb_data *frame, int fw, int fh,
                         fb_data *out, int w, int h, bool columns)
 {
     scale_frame_part(frame, fw, fw, fh, out, w, h, columns);
 }
+
+#ifdef ITUNESDB_ART_SHAPE
+#define SHRINK_ROWS 16 /* between the yields */
+void itunesdb_shrink_large_art(struct itunesdb_large_art *art, void *pixels)
+{
+    const int fw = art->width, fh = art->height;
+    large_shape(&art->width, &art->height);
+    if (art->width == fw)
+        return;
+    cpu_boost(true);
+    for (int y = 0; y < art->height; y += SHRINK_ROWS)
+    {
+        scale_frame_rows(pixels, fw, fw, fh, pixels, art->width, art->height,
+                         false, y, MIN(y + SHRINK_ROWS, art->height));
+        yield();
+    }
+    cpu_boost(false);
+}
+#endif
 
 /* Makes a Cover Flow slide w by h of a frame, a column after another. Smaller,
    each pixel is the mean of the part of the frame it covers: bilinear's four
@@ -9626,13 +9883,13 @@ static bool art_fit(int fw, int fh, int *w, int *h, int max_size)
            && *w * *h * (int)sizeof(fb_data) + (int)sizeof(struct bitmap) <= max_size;
 }
 
-/* Puts the frame into bm at w by h, shrunk by averaging if asked; or, filled,
-   its middle as wide or as high as bm's shape takes, the rest cut off. */
-static int art_put(const fb_data *frame, int fw, int fh, struct bitmap *bm,
-                   int w, int h, bool average, bool filled)
+/* Puts the frame, its rows stride pixels apart, into bm at w by h, shrunk by
+   averaging if asked; or, filled, its middle as wide or as high as bm's shape
+   takes, the rest cut off. */
+static int art_put(const fb_data *frame, int stride, int fw, int fh,
+                   struct bitmap *bm, int w, int h, bool average, bool filled)
 {
     const int out_size = w * h * sizeof(fb_data);
-    const int stride = fw;
     if (filled)
     {
         /* The frame's part of bm's shape, about its middle. */
@@ -9686,8 +9943,8 @@ static int load_art(const struct itunesdb_art *art, struct bitmap *bm,
     const fb_data *frame = get_frame(art);
     if (frame && frame_is_noise(art, frame))
         frame = NULL;
-    const int size = frame ? art_put(frame, art->width, art->height, bm, w, h,
-                                     average, filled) : -1;
+    const int size = frame ? art_put(frame, art->width, art->width, art->height,
+                                     bm, w, h, average, filled) : -1;
     mutex_unlock(&art_lock);
     return size;
 }
@@ -9703,9 +9960,56 @@ static int scale_art(const struct bitmap *src, struct bitmap *bm, int max_size,
        though src could move in the buffer meanwhile: scaling doesn't yield,
        so it's never in scale_frame's or shrink_frame's rows with another
        thread. */
-    return art_put((const fb_data *)src->data, src->width, src->height, bm, w, h,
-                   average, false);
+    return art_put((const fb_data *)src->data, src->width, src->width,
+                   src->height, bm, w, h, average, false);
 }
+
+#ifdef ITUNESDB_ART_SHAPE
+/* The middle of a frame fw by fh that a picture of w by h padded to it has:
+   its first pixel, and its size into fw and fh, rounded down so that no row or
+   column of the padding is in it. The whole frame for one of its shape. */
+static const fb_data *frame_middle(const fb_data *frame, int w, int h, int *fw,
+                                   int *fh)
+{
+    const int cols = *fw, rows = *fh;
+    if ((long)w * rows > (long)h * cols)
+        *fh = MAX(cols * h / w, 1);
+    else
+        *fw = MAX(rows * w / h, 1);
+    return frame + (rows - *fh) / 2 * cols + (cols - *fw) / 2;
+}
+
+int itunesdb_load_art_picture(const struct itunesdb_art *art, int pw, int ph,
+                              struct bitmap *bm, int max_size)
+{
+    int w = bm->width, h = bm->height;
+    if (!art_fit(pw, ph, &w, &h, max_size))
+        return -1;
+    lock_art();
+    const fb_data *frame = get_frame(art);
+    int size = -1;
+    if (frame && !frame_is_noise(art, frame))
+    {
+        int fw = art->width, fh = art->height;
+        frame = frame_middle(frame, pw, ph, &fw, &fh);
+        size = art_put(frame, art->width, fw, fh, bm, w, h, false, false);
+    }
+    mutex_unlock(&art_lock);
+    return size;
+}
+
+int itunesdb_scale_art_picture(const struct bitmap *src, int pw, int ph,
+                               struct bitmap *bm, int max_size)
+{
+    int w = bm->width, h = bm->height, fw = src->width, fh = src->height;
+    if (!art_fit(pw, ph, &w, &h, max_size))
+        return -1;
+    const fb_data *frame = frame_middle((const fb_data *)src->data, pw, ph,
+                                        &fw, &fh);
+    /* No lock, as in scale_art(). */
+    return art_put(frame, src->width, fw, fh, bm, w, h, false, false);
+}
+#endif
 
 int itunesdb_load_art_rows(const struct itunesdb_art *art, int y, int rows,
                            void *pixels)
@@ -9899,6 +10203,29 @@ static bool frame_empty(const fb_data *frame, const struct itunesdb_art *art,
     *seen = true;
     return true;
 }
+
+#ifdef HAVE_VIDEOS_MENU
+const void *itunesdb_video_picture(const struct video_frame *f,
+                                   unsigned char *room)
+{
+    struct itunesdb_art art = {
+        .offset = f->offset + f->y * f->pitch * sizeof(fb_data),
+        .width = f->pitch, .height = f->h
+    };
+    if (!ithmb_path(art.path, sizeof(art.path), f->format, f->file))
+        return NULL;
+    const fb_data *rows = read_frame(&art, room, ITUNESDB_VIDEO_ROOM);
+    /* Black alone is taken for a frame not written yet, as frame_empty(). */
+    fb_data any = 0;
+    for (int y = 0; rows && y < f->h; y++)
+    {
+        for (int x = 0; x < f->w; x++)
+            any |= rows[y * f->pitch + f->x + x];
+    }
+    return any && !cover_noise_frame(rows + f->x, f->w, f->h, f->pitch)
+           ? rows + f->x : NULL;
+}
+#endif
 
 /* An unsure slide's hash, in its record: the places of all its sources'
    frames, and the pixels of its first large and small ones, which Finder may
@@ -13443,6 +13770,15 @@ int itunesdb_old_cover_take(struct itunesdb_song_cover *song, void *buf,
         )
     {
         got = itunesdb_load_large_art(&large, buf);
+        if (got > 0)
+        {
+#ifdef ITUNESDB_ART_SHAPE
+            itunesdb_shrink_large_art(&large, buf);
+#endif
+            /* song_put() takes none larger: the song would wait for good. */
+            got = MAX(large.width, large.height) <= COVER_LARGE_SIDE
+                  ? (int)(large.width * large.height * sizeof(fb_data)) : -1;
+        }
         bm.width = large.width;
         bm.height = large.height;
     }
@@ -13512,6 +13848,10 @@ int itunesdb_covers_old(void)
    changed since, which only a making looks at (itunesdb_old_cover()). */
 static bool aside_unneeded(void)
 {
+#ifdef HAVE_VIDEOS_MENU
+    if (aside_for_videos)
+        return false;
+#endif
     return art_aside_whole && art_index.handle > 0 && !aside_entries(false)
            && !itunesdb_art_none();
 }
@@ -16086,6 +16426,22 @@ bool itunesdb_has_large_of(const char *path, const struct itunesdb_art *art)
     return itunesdb_has_large_art() && itunesdb_find_art(path, &finders)
            && finders.offset == art->offset && !strcmp(finders.path, art->path);
 }
+
+#ifdef ITUNESDB_ART_SHAPE
+void itunesdb_art_shape(const char *path, const struct itunesdb_art *art,
+                        int *w, int *h)
+{
+    struct itunesdb_large_art large;
+    *w = art->width;
+    *h = art->height;
+    /* One made here has a frame of its picture's shape. */
+    if (*w != *h || art_slot(art) || !itunesdb_find_large_art(path, &large))
+        return;
+    *w = large.width;
+    *h = large.height;
+    large_shape(w, h);
+}
+#endif
 #else /* !ITUNESDB_HAVE_ART */
 bool itunesdb_import_kept_art(void)
 {
@@ -16563,7 +16919,10 @@ void itunesdb_files_boot(void)
 {
     static const char *const kept[] = {
         STATE_FILE, PENDING_FILE, UNSENT_FILE, FLAGS_FILE, NOTES_FILE,
-        IDS_FILE, ITUNESDB_MOVED_LIST, OTG_FILE
+        IDS_FILE, ITUNESDB_MOVED_LIST, OTG_FILE,
+#ifdef HAVE_HW_VIDEO_DECODER
+        VIDEO_PLACES_FILE,
+#endif
     };
     fw_recover_files(ROCKBOX_DIR, kept, ARRAYLEN(kept), kept_new_whole);
     lp_files_boot();
@@ -16633,6 +16992,9 @@ int itunesdb_import_tracks(bool synced, bool (*room)(void),
     copyrights_writing = db_stamp(&stamp_size, &stamp_mtime);
     if (copyrights_writing)
         album_copyright_finder_begin(stamp_size, stamp_mtime);
+#ifdef HAVE_VIDEOS_MENU
+    video_library_begin();
+#endif
     bool loaded = db_load();
     /* What it would write is left as it was, for the next import: the iTunesDB
        stays new to the state (itunesdb_changed()). */
@@ -16728,7 +17090,17 @@ int itunesdb_import_tracks(bool synced, bool (*room)(void),
 #endif
     }
     flags_import_end();
+#ifdef HAVE_VIDEOS_MENU
+    const bool videos_whole = db.complete;
+#endif
     db_unload();
+#ifdef HAVE_VIDEOS_MENU
+    if (!video_library_end(loaded, videos_whole, db_size, db_mtime))
+    {
+        health_note("import: no memory for all of the videos or their covers");
+        art_short = true;
+    }
+#endif
     import_room = NULL;
     covers_short = art_short && synced && room;
     itunesdb_load_tracks();
@@ -16886,6 +17258,10 @@ bool itunesdb_load_tracks(void)
     /* And the notes of podcasts, audiobooks and songs (NOTES_VERSION). */
     if (!itunesdb_notes_ready())
         return false;
+#ifdef HAVE_VIDEOS_MENU
+    if (!video_library_ready())
+        return false;
+#endif
     if (flags_index.handle > 0 || !db_stamp(&size, &mtime))
         return true;
     /* None with flags, from this iTunesDB? */

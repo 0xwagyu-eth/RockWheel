@@ -14,7 +14,7 @@
 #include "plugin.h"
 #include "chip_test.h"
 
-#if defined(HAVE_HW_H264) && defined(IPOD_6G)
+#if defined(IPOD_6G) && !defined(SIMULATOR)
 
 #define LOG_FILE    ROCKBOX_DIR "/chip-test.txt"
 #define FRAMES      18              /* the last for a copy of a reference */
@@ -87,8 +87,8 @@ static void show(const char *line)
 
 int chip_test_run(const char *path, void *memory, size_t size)
 {
-    const struct hw_h264_api *hw = rb->hw_h264;
-    struct vpu_h264 *chip = NULL;
+    const struct hw_video_decoder_api *hw = rb->get_hw_decoder(VIDEO_H264);
+    struct hw_video_decoder *chip = NULL;
     uint8_t *data, *at = memory;
     size_t need = hw->buf_size(MAX_W, MAX_H);
     int fd, log, i, k, test = 0, picture = 0, right = 0, first = -1;

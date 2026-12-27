@@ -330,6 +330,9 @@ static int main_menu_reset(void)
 #endif
     reset_rows(&global_settings.main_menu_turn_off, 1);
     reset_rows(&global_settings.main_menu_smart_mixes, 1);
+#ifdef HAVE_VIDEOS_MENU
+    reset_rows(&global_settings.main_menu_videos, 1);
+#endif
     return 0;
 }
 MENUITEM_FUNCTION(main_menu_reset_item, 0, ID2P(LANG_RESET_MAIN_MENU),
@@ -385,7 +388,7 @@ MAKE_MENU(music_menu_items, ID2P(LANG_MUSIC_MENU), NULL, Icon_NOICON,
           &music_menu_grouping, &music_menu_reset_item);
 
 /* Main Menu: what the main menu has, as on a stock iPod: Music, each of its
-   sections, Photos, Extras, Shuffle Songs and Sleep; and Turn Off */
+   sections, Videos, Photos, Extras, Shuffle Songs and Sleep; and Turn Off */
 MENUITEM_SETTING(main_menu_music, &global_settings.main_menu_show[MAIN_MENU_MUSIC], NULL);
 MENUITEM_SETTING(main_menu_s0, &global_settings.main_menu_show[MAIN_MENU_SECTION + 0], NULL);
 MENUITEM_SETTING(main_menu_s1, &global_settings.main_menu_show[MAIN_MENU_SECTION + 1], NULL);
@@ -403,6 +406,12 @@ MENUITEM_SETTING(main_menu_compilations,
                                                  + MUSIC_SECTION_COMPILATIONS], NULL);
 #ifdef HAVE_PHOTOS_MENU
 MENUITEM_SETTING(main_menu_photos, &global_settings.main_menu_show[MAIN_MENU_PHOTOS], NULL);
+#endif
+#ifdef HAVE_VIDEOS_MENU
+MENUITEM_SETTING(main_menu_videos, &global_settings.main_menu_videos, NULL);
+#define MAIN_MENU_VIDEOS_ITEM &main_menu_videos,
+#else
+#define MAIN_MENU_VIDEOS_ITEM
 #endif
 MENUITEM_SETTING(main_menu_extras, &global_settings.main_menu_show[MAIN_MENU_EXTRAS], NULL);
 MENUITEM_SETTING(main_menu_shuffle, &global_settings.main_menu_show[MAIN_MENU_SHUFFLE_SONGS], NULL);
@@ -425,7 +434,7 @@ MAKE_MENU(main_menu_items, ID2P(LANG_MAIN_MENU), NULL, Icon_NOICON,
           &main_menu_smart_mixes, &main_menu_s2,
           &main_menu_s3, &main_menu_s4, &main_menu_compilations, &main_menu_s5,
           &main_menu_s6, &main_menu_s7, &main_menu_s8, &main_menu_s9,
-          MAIN_MENU_PHOTOS_ITEM
+          MAIN_MENU_VIDEOS_ITEM MAIN_MENU_PHOTOS_ITEM
           &main_menu_extras, &main_menu_shuffle, &main_menu_shuffle_albums,
           MAIN_MENU_SLEEP_ITEM &main_menu_turn_off, &main_menu_reset_item);
 
@@ -599,7 +608,7 @@ MENUITEM_SETTING(lineout_onoff, &global_settings.lineout_active, NULL);
 MENUITEM_SETTING(usb_hid, &global_settings.usb_hid, NULL);
 MENUITEM_SETTING(usb_keypad_mode, &global_settings.usb_keypad_mode, NULL);
 #endif
-#if defined(USB_ENABLE_AUDIO) || defined(HAVE_HOST_USB_AUDIO)
+#ifdef HAVE_HOST_USB_AUDIO
 MENUITEM_SETTING(usb_audio, &global_settings.usb_audio, NULL);
 #endif
 #if defined(USB_ENABLE_STORAGE) && defined(HAVE_MULTIDRIVE)
@@ -652,7 +661,7 @@ MAKE_MENU(usb_menu, ID2P(LANG_USB_MENU), 0, Icon_NOICON,
             &usb_hid,
             &usb_keypad_mode,
 #endif
-#if defined(USB_ENABLE_AUDIO) || defined(HAVE_HOST_USB_AUDIO)
+#ifdef HAVE_HOST_USB_AUDIO
             &usb_audio,
 #endif
 #if defined(USB_ENABLE_STORAGE) && defined(HAVE_MULTIDRIVE)
@@ -712,7 +721,7 @@ MAKE_MENU(system_menu, ID2P(LANG_SYSTEM),
             &sel_softlock,
 #endif
 #if defined(USB_ENABLE_HID) || \
-    defined(USB_ENABLE_AUDIO) || defined(HAVE_HOST_USB_AUDIO) || \
+    defined(HAVE_HOST_USB_AUDIO) || \
     (defined(USB_ENABLE_STORAGE) && defined(HAVE_MULTIDRIVE)) || \
     defined(HAVE_USB_MODE)
             &usb_menu,
@@ -770,17 +779,20 @@ static int sleeptimer_duration_cb(int action,
     return action;
 }
 
-/* Sleep Timer as on a stock iPod: a list of durations, or Off */
+/* Sleep Timer as on a stock iPod: a list of durations, or Off; and last, for a
+   podcast or an audiobook, End of Chapter (audio_set_end_of_chapter()) */
 static const int sleep_timer_minutes[] = { 0, 15, 30, 60, 90, 120 };
-#define SLEEP_TIMER_CHOICES ((int)ARRAYLEN(sleep_timer_minutes))
+#define SLEEP_TIMER_DURATIONS ((int)ARRAYLEN(sleep_timer_minutes))
+#define SLEEP_TIMER_CHAPTER SLEEP_TIMER_DURATIONS
 
-static int sleep_timer_choice = 0; /* the one running, if any */
+static int sleep_timer_choice = 0; /* the duration running, if any */
 
 static int sleep_timer_list(void)
 {
-    static char labels[SLEEP_TIMER_CHOICES][32];
-    struct opt_items items[SLEEP_TIMER_CHOICES];
-    for (int i = 0; i < SLEEP_TIMER_CHOICES; i++)
+    static char labels[SLEEP_TIMER_DURATIONS][32];
+    struct opt_items items[SLEEP_TIMER_DURATIONS + 1];
+    int count = SLEEP_TIMER_DURATIONS;
+    for (int i = 0; i < SLEEP_TIMER_DURATIONS; i++)
     {
         if (sleep_timer_minutes[i] == 0)
         {
@@ -796,28 +808,42 @@ static int sleep_timer_list(void)
         }
     }
 
+    if (audio_end_of_chapter()
+        || ((audio_status() & AUDIO_STATUS_PLAY)
+            && audio_track_kind(audio_current_track())))
+    {
+        items[count].string = ID2P(LANG_SLEEP_TIMER_CHAPTER);
+        items[count++].voice_id = LANG_SLEEP_TIMER_CHAPTER;
+    }
+
     if (!get_sleep_timer())
         sleep_timer_choice = 0;
-    int choice = sleep_timer_choice;
-    set_option(str(LANG_SLEEP_TIMER), &choice, RB_INT,
-               items, SLEEP_TIMER_CHOICES, NULL);
+    const int running = audio_end_of_chapter() ? SLEEP_TIMER_CHAPTER
+                                               : sleep_timer_choice;
+    int choice = running;
+    set_option(str(LANG_SLEEP_TIMER), &choice, RB_INT, items, count, NULL);
     /* a new choice starts the timer afresh, leaving the list doesn't */
-    if (choice != sleep_timer_choice)
+    if (choice != running)
     {
-        sleep_timer_choice = choice;
-        set_sleeptimer_duration(sleep_timer_minutes[choice]);
+        const bool chapter = choice == SLEEP_TIMER_CHAPTER;
+        sleep_timer_choice = chapter ? 0 : choice;
+        set_sleeptimer_duration(sleep_timer_minutes[sleep_timer_choice]);
+        audio_set_end_of_chapter(chapter);
     }
     return 0;
 }
 
-/* "Sleep Timer" and the time left while it runs */
+/* "Sleep Timer" and the time left while it runs, or End of Chapter */
 static char* sleep_timer_getname(int selected_item, void * data,
                                  char *buffer, size_t buffer_len)
 {
     (void)selected_item;
     (void)data;
     int minutes = (get_sleep_timer() + 59) / 60;
-    if (!minutes)
+    if (audio_end_of_chapter())
+        snprintf(buffer, buffer_len, "%s\t%s", str(LANG_SLEEP_TIMER),
+                 str(LANG_SLEEP_TIMER_CHAPTER));
+    else if (!minutes)
         snprintf(buffer, buffer_len, "%s\t%s", str(LANG_SLEEP_TIMER), str(LANG_OFF));
     else
         snprintf(buffer, buffer_len, "%s\t%d:%02d", str(LANG_SLEEP_TIMER),

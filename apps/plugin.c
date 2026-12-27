@@ -905,8 +905,8 @@ static const struct plugin_api rockbox_api = {
     path_strip_volume,
 #endif
 
-#ifdef HAVE_HW_H264
-    &target_hw_h264_api,
+#ifdef HAVE_HW_VIDEO_DECODER
+    target_get_hw_decoder,
 #endif
 #ifdef HAVE_HW_VIDEO_DISPLAY
     &target_hw_video_display_api,
@@ -1075,6 +1075,15 @@ static const struct plugin_api rockbox_api = {
     tagcache_track_merged,
 #endif
     volume_percent,
+#ifdef HAVE_HW_VIDEO_DECODER
+#ifdef HAVE_LCD_SLEEP
+    lcd_active,
+#endif
+    button_clear_pressed,
+    splash_until_event,
+    video_place_get,
+    video_place_put,
+#endif
 };
 
 static int plugin_buffer_handle;
@@ -1083,6 +1092,10 @@ static size_t plugin_buffer_size;
 static bool plugin_running;
 /* whether the plugin running is a game, of the games' folder (plugin_load()) */
 static bool plugin_game;
+#ifdef HAVE_HW_VIDEO_AHEAD
+/* whether it is the video player */
+static bool plugin_video;
+#endif
 
 static bool keep_screen;
 
@@ -1130,6 +1143,13 @@ bool plugin_is_game(void)
 {
     return plugin_running && plugin_game;
 }
+
+#ifdef HAVE_HW_VIDEO_AHEAD
+bool plugin_is_video(void)
+{
+    return plugin_running && plugin_video;
+}
+#endif
 
 /* Counts the times the buffer was handed out or a plugin loaded into it: one
    that keeps something in it between, as Search its names, knows by this
@@ -1197,6 +1217,9 @@ int plugin_load(const char* plugin, const void* parameter)
                                    !strcmp("view_text.rock", sepch + 1) ||
                                    !strcmp("disktidy.rock", sepch + 1) ||
                                    !strcmp("open_plugins.rock", sepch + 1) ||
+#ifdef HAVE_HW_VIDEO_DECODER
+                                   !strcmp("h264_player.rock", sepch + 1) ||
+#endif
                                    !strcmp("photos.rock", sepch + 1));
 
     if (current_plugin_handle)
@@ -1347,6 +1370,9 @@ int plugin_load(const char* plugin, const void* parameter)
     const bool game = !strncmp(game_path, PLUGIN_GAMES_DIR "/",
                                sizeof(PLUGIN_GAMES_DIR "/") - 1);
     plugin_game = game;
+#ifdef HAVE_HW_VIDEO_AHEAD
+    plugin_video = sepch && !strcmp("h264_player.rock", sepch + 1);
+#endif
 #ifdef HAVE_WHEEL_ACCELERATION
     /* A game's wheel steps with a button held too, as games expect
        (wheel_policy.h). */

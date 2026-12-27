@@ -45,6 +45,17 @@
 /* define this to enable JPEG decoding */
 #define HAVE_JPEG
 
+#ifndef BOOTLOADER
+/* The BCM decodes H.264 with a program of its own and shows it itself
+   (h264-bcm.c); in the simulator a stand-in for it (video-decoder-sdl.c) */
+#define HAVE_HW_VIDEO_DECODER (VIDEO_H264)
+#define HAVE_HW_VIDEO_AHEAD
+
+/* Finder's videos, a list of their own (apps/video_library.h) under Videos in
+   the main menu, played by h264_player */
+#define HAVE_VIDEOS_MENU
+#endif
+
 /* define this if you have access to the quickscreen */
 #define HAVE_QUICKSCREEN
 
@@ -447,13 +458,12 @@
 #define HAVE_IAP_ACCESSORY_POLL
 #endif
 
-/* reads and writes by DMA, as in Apple's firmware */
+/* reads by DMA, and writes to flash; a hard disk is written by PIO */
 #ifndef BOOTLOADER
 #define HAVE_ATA_DMA
-/* bits 16-18 of the disk's DMA control (ata-pp5020.c), from Apple's 1.3 */
+/* bits 16-18 of the disk's DMA control (ata-pp5020.c), from Apple's 1.3;
+   for flash alone, 0 with a hard disk */
 #define ATA_DMA_RANGE 3
-/* a hard disk is written by DMA too, not flash alone */
-#define ATA_DMA_WRITES_ANY_DISK
 #endif
 
 /* Define this if a programmable hotkey is mapped */
