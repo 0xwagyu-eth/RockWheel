@@ -58,6 +58,7 @@ void tinted_background_changed(bool tinted);
 void classic_colour_changed(int colour);
 void dieter_colour_changed(int colour);
 void zune_colour_changed(int colour);
+void snazzy_colour_changed(int colour);
 void ui_theme_changed(int theme);
 /* Loads the theme's files anew with the music stopped, which goes on after;
    also for a change of the setting other than by its row, as by a config

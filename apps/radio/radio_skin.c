@@ -276,9 +276,14 @@ static struct skin_viewport *radio_vp(struct wps_data *data, const char *label)
 }
 
 /* Returns the viewport's colour now: its foreground, or in standby its
-   background. */
+   background. SNAZZY's pair, which its skin has a ground for and no
+   backdrop over it. */
 static unsigned radio_colour(const struct skin_viewport *svp, bool standby)
 {
+#ifdef HAVE_LCD_COLOR
+    if (ui_theme_snazzy())
+        return ui_colour(standby ? UI_COLOUR_SEARCH_SECOND : UI_COLOUR_TEXT);
+#endif
     return standby ? svp->plain_bg : svp->vp.fg_pattern;
 }
 

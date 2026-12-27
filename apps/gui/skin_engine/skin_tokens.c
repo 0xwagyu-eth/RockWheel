@@ -2023,6 +2023,8 @@ const char *get_token_value(struct gui_wps *gwps,
             itoa_buf(buf, buf_size, menu_pane()->symbol);
             return menu_pane()->symbol ? buf : NULL;
 #endif
+        case SKIN_TOKEN_OWN_SCREEN:
+            return viewportmanager_own_screen(gwps->display->screen_type) ? "o" : NULL;
         case SKIN_TOKEN_VOLUME_PERCENT:
         {
             /* nothing with Volume Number off: the bar alone, as on a stock

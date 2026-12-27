@@ -42,7 +42,7 @@ enum bar_kind
     BAR_GLASS,          /* framed, with a glossy fill: both Classics */
     BAR_GLASS_ROUND,    /* with round ends: Glossy Slate */
     BAR_DIAL,           /* a radio's, with a needle: Dieter */
-    BAR_THIN,           /* a line: Zune */
+    BAR_THIN,           /* a line: Zune, SNAZZY */
     BAR_DIAMOND,        /* framed, a diamond where it is: Snow Leopard */
     BAR_DOTS,           /* Nothing */
 };
@@ -114,6 +114,10 @@ static enum bar_kind theme_bar(void)
 #ifdef UI_THEME_HAS_SLATE
         case UI_THEME_SLATE:
             return BAR_GLASS_ROUND;
+#endif
+#ifdef UI_THEME_HAS_SNAZZY
+        case UI_THEME_SNAZZY:
+            return BAR_THIN;
 #endif
         default:
             return BAR_ROUND;

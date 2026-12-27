@@ -89,6 +89,10 @@
    (gui/setting_tiles.c). Where a screen has a layout of Classic's it has
    that one (ui_theme_classic7g()) */
 #define UI_THEME_HAS_SLATE
+/* SNAZZY: Phil Graves's theme for Rockbox, two colours, an ink and a ground,
+   which its user chooses as a pair here (themes/Snazzy/README.md). For the
+   same screens */
+#define UI_THEME_HAS_SNAZZY
 #endif
 
 /* in the order of the Theme row's values: global_settings.ui_theme, which
@@ -112,6 +116,9 @@ enum {
 #endif
 #ifdef UI_THEME_HAS_SLATE
     UI_THEME_SLATE,
+#endif
+#ifdef UI_THEME_HAS_SNAZZY
+    UI_THEME_SNAZZY,
 #endif
     UI_THEME_COUNT
 };
@@ -548,6 +555,14 @@ enum ui_zune_colour {
 };
 #define UI_ZUNE_DEFAULT UI_ZUNE_MAGENTA
 
+/* SNAZZY's pairs of colours (snazzy_palette.h), as its user chooses among them */
+enum ui_snazzy_colour {
+    UI_SNAZZY_GRAPHITE, UI_SNAZZY_PINK, UI_SNAZZY_GREEN, UI_SNAZZY_BLUE,
+    UI_SNAZZY_ORANGE, UI_SNAZZY_PURPLE,
+    UI_SNAZZY_COUNT
+};
+#define UI_SNAZZY_DEFAULT UI_SNAZZY_GRAPHITE
+
 /* What the shown screen belongs to, as an app on a Mac; Multicolor gives each
    its own colour. The first three are the database's kinds of track
    (tagcache.h); the main menu, Settings, Extras and the rest are the
@@ -736,6 +751,17 @@ bool ui_theme_classic7g(void);
 unsigned ui_theme_zune_swatch(int colour, int quarter);
 /* its accent changed: the screen is to be drawn again whole */
 void ui_theme_zune_changed(void);
+/* the theme is SNAZZY: false on a screen that hasn't it (UI_THEME_HAS_SNAZZY) */
+bool ui_theme_snazzy(void);
+/* the ink of one of SNAZZY's pairs beside its name in the list of them */
+unsigned ui_theme_snazzy_swatch(int colour, int quarter);
+/* its pair changed: the settings' colours and the skins' grounds are set, and
+   the screen is to be drawn again whole */
+void ui_theme_snazzy_changed(void);
+/* Those (ui_theme_like_modern()) or SNAZZY: marks, notes and the USB screen are
+   Modern's in the theme's own colours. SNAZZY has no tall heading over its
+   lists, so it isn't one of them where the layout is asked for */
+bool ui_theme_over_modern(void);
 #ifdef HAVE_CPU_OVERCLOCK
 /* Settings > Overclock's red for its name, hint and warning: Dieter's signal
    red, in every theme, for the look's ground (ui_theme_dark()) */
