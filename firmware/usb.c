@@ -33,6 +33,9 @@
 #include "panic.h"
 #include "lcd.h"
 #include "usb.h"
+#ifdef HAVE_USB_AUDIO_OUT
+#include "audio.h"
+#endif
 #include "turbo.h"
 #include "restart_mark.h"
 #include "button.h"
@@ -67,6 +70,7 @@
 #endif
 #ifdef USB_ENABLE_IAP
 #include "usb_iap2.h"
+#include "iap-usb.h"
 #endif
 #include "usb_fallback.h"
 
@@ -154,6 +158,11 @@ static enum {
 #if defined(HAVE_USB_ASK) && defined(HAVE_USBSTACK)
 static bool usb_charge_told;          /* this connection's host counted */
 static unsigned int usb_charge_seq;   /* connections counted */
+/* Ask Every Time's clock: a host that hasn't chosen configuration 1, as a
+   speaker, is asked about too (usb_ask_look()) */
+#define ASK_AFTER (3*HZ)
+static bool usb_ask_waits;
+static long usb_ask_from;             /* the host's first request */
 #endif
 #ifdef HAVE_USB_AUDIO_OUT
 static bool usb_audio_out;      /* the setting */
@@ -669,6 +678,12 @@ static void usb_set_host_present(bool present)
        configuration, and the watch for one that takes iAP's
        (usb_fallback.h). By Car itself: iAP is offered there too */
     usb_fallback_host(usb_car_usb_drive() && !usb_audio_out_on());
+#endif
+#ifdef HAVE_USB_ASK
+    usb_ask_waits = usb_charge_reason == CHARGE_FOR_ASK && !usb_charge_told;
+    usb_ask_from = current_tick;
+#endif
+#ifdef HAVE_USB_FALLBACK
 #ifdef USB_SILENT_RECONNECT
     if(exclusive_storage_enabled) /* kept through a silent bus */
         usb_fallback_disk();
@@ -757,8 +772,17 @@ static void usb_charge_connection(int reason)
     usb_charge_reason = reason;
 #ifdef HAVE_USB_ASK
     usb_charge_told = false;
+    usb_ask_waits = false;
 #endif
 }
+
+#ifdef HAVE_USB_AUDIO_OUT
+/* by the setting; with Ask Every Time by its answer (RECONNECT_OFFER_AUDIO) */
+static bool usb_audio_out_wanted(void)
+{
+    return usb_audio_out && usb_mode != USB_MODE_ASK;
+}
+#endif
 
 /* A new connection's mode, by the USB row, or by USB Audio Out, charge-only
    to all but its driver; a button held turns the row's */
@@ -792,28 +816,61 @@ static inline bool usb_charge_host_is_car(void)
 }
 
 #ifdef HAVE_USB_ASK
-void usb_host_configured(int config)
+/* a car, by either protocol: one that plays the iPod over iAP isn't asked
+   about, and a question it was late for goes */
+static bool usb_host_plays(void)
 {
-    /* Sync: nothing to tell */
-    if(!usb_power_only)
-        return;
-    /* a computer, or a car reading a drive: configuration 1; a car on iAP
-       takes 2, and is asked nothing. Once told, it stays so until the
-       connection ends, through a bus reset and its configuration again */
-    if(config != 1 || usb_charge_told || usb_charge_host_is_car()
-       || (usb_charge_reason != CHARGE_FOR_SETTING
-           && usb_charge_reason != CHARGE_FOR_ASK))
-        return;
+#ifdef USB_ENABLE_IAP
+    if(iap_usb_state() == IAP_USB_IDENTIFIED)
+        return true;
+#endif
+    return usb_charge_host_is_car();
+}
+
+/* once a connection, through its bus resets */
+static void usb_charge_tell(void)
+{
     usb_charge_told = true;
+    usb_ask_waits = false;
     usb_charge_seq++;
     /* never waits, and isn't lost to the keys before it: one of it kept in
        the UI's queue, as the plug events are */
     button_queue_post_remove_head(SYS_USB_CHARGE_HOST, 0);
 }
 
+/* Ask Every Time, for a host that took configuration 2 without being a car,
+   as Linux does by its audio, or none: asked about ASK_AFTER its first
+   request, by when a car has identified itself. After each event, and as the
+   thread's wait ends (usb_thread_wait()). */
+static void usb_ask_look(void)
+{
+    if(!usb_ask_waits || TIME_BEFORE(current_tick, usb_ask_from + ASK_AFTER))
+        return;
+    usb_ask_waits = false;
+    if(usb_host_present && !usb_charge_told
+       && usb_charge_reason == CHARGE_FOR_ASK && !usb_host_plays())
+        usb_charge_tell();
+}
+
+void usb_host_configured(int config)
+{
+    /* Sync: nothing to tell */
+    if(!usb_power_only)
+        return;
+    /* a computer, or a car reading a drive: configuration 1; a car on iAP
+       takes 2, and is asked nothing (usb_ask_look() for the others). Once
+       told, it stays so until the connection ends, through a bus reset and
+       its configuration again */
+    if(config != 1 || usb_charge_told || usb_charge_host_is_car()
+       || (usb_charge_reason != CHARGE_FOR_SETTING
+           && usb_charge_reason != CHARGE_FOR_ASK))
+        return;
+    usb_charge_tell();
+}
+
 unsigned int usb_charge_host(void)
 {
-    return usb_charge_told && !usb_charge_host_is_car()
+    return usb_charge_told && !usb_host_plays()
            && (usb_charge_reason == CHARGE_FOR_SETTING
                || usb_charge_reason == CHARGE_FOR_ASK) ? usb_charge_seq : 0;
 }
@@ -829,12 +886,16 @@ enum
 {
     RECONNECT_HAND_BACK,  /* the disk given back after an eject */
     RECONNECT_OFFER_DISK, /* Ask Every Time answered Sync */
+#ifdef HAVE_USB_FALLBACK
+    RECONNECT_OFFER_DRIVE, /* or Disk: the plain drive */
+#endif
     RECONNECT_CAR,        /* Car's offer changed (usb_car_changed()) */
     RECONNECT_FALLBACK,   /* USB Drive's host took no configuration, or
                              iAP's: the plain drive (usb_fallback.h), by
                              the USB thread itself */
 #ifdef HAVE_USB_AUDIO_OUT
     RECONNECT_AUDIO_OUT,  /* USB Audio Out switched on or off */
+    RECONNECT_OFFER_AUDIO, /* Ask Every Time answered Audio Out */
 #endif
 #ifdef USB_DISK_NEEDS_MEMORY
     RECONNECT_NO_MEMORY,  /* none for the disk's buffers */
@@ -847,6 +908,20 @@ void usb_offer_disk(void)
 {
     queue_post(&usb_queue, USB_RECONNECT, RECONNECT_OFFER_DISK);
 }
+
+#ifdef HAVE_USB_FALLBACK
+void usb_offer_drive(void)
+{
+    queue_post(&usb_queue, USB_RECONNECT, RECONNECT_OFFER_DRIVE);
+}
+#endif
+
+#ifdef HAVE_USB_AUDIO_OUT
+void usb_offer_audio(void)
+{
+    queue_post(&usb_queue, USB_RECONNECT, RECONNECT_OFFER_AUDIO);
+}
+#endif
 
 void usb_hand_back(void)
 {
@@ -920,6 +995,9 @@ static inline int usb_reconnect_reason(int why)
     switch(why)
     {
     case RECONNECT_OFFER_DISK:
+#ifdef HAVE_USB_FALLBACK
+    case RECONNECT_OFFER_DRIVE:
+#endif
 #ifdef USB_DISK_NEEDS_MEMORY
     case RECONNECT_MEMORY_FREED:
 #endif
@@ -950,10 +1028,11 @@ static void usb_reconnect(int why)
     /* a charger, USB off: for a computer its port may yet be */
     if(why == RECONNECT_AUDIO_OUT && usb_adapter_there())
     {
-        usb_audio_out_conn = usb_audio_out;
+        usb_audio_out_conn = usb_audio_out_wanted();
         usb_connection_mode(false);
         return;
     }
+    bool playing = false;
 #endif
     /* the cable out meanwhile, or the state not what was asked for by now */
     if((usb_state != USB_INSERTED && usb_state != USB_POWERED)
@@ -970,6 +1049,16 @@ static void usb_reconnect(int why)
            || usb_charge_host_is_car())
             return;
         break;
+#ifdef HAVE_USB_FALLBACK
+    case RECONNECT_OFFER_DRIVE:
+#ifdef HAVE_USB_AUDIO_OUT
+    case RECONNECT_OFFER_AUDIO:
+#endif
+        if(!usb_power_only || usb_charge_reason != CHARGE_FOR_ASK
+           || usb_charge_host_is_car())
+            return;
+        break;
+#endif
     case RECONNECT_HAND_BACK:
         if(!exclusive_storage_enabled || !usb_storage_ejected())
             return;
@@ -991,7 +1080,7 @@ static void usb_reconnect(int why)
     case RECONNECT_AUDIO_OUT:
         /* back as it was by now; or the disk the computer's, whose next
            connection has it. Without a host too, for one to come. */
-        if(usb_audio_out == usb_audio_out_conn
+        if(usb_audio_out_wanted() == usb_audio_out_conn
            || exclusive_storage_requested || exclusive_storage_enabled)
             return;
         break;
@@ -1015,22 +1104,35 @@ static void usb_reconnect(int why)
     else
         usb_fallback_ended(why == RECONNECT_CAR ? USB_FALLBACK_CAR
 #ifdef HAVE_USB_AUDIO_OUT
-                           : why == RECONNECT_AUDIO_OUT ? USB_FALLBACK_CAR
+                           : why == RECONNECT_AUDIO_OUT
+                             || why == RECONNECT_OFFER_AUDIO ? USB_FALLBACK_CAR
 #endif
                            : why == RECONNECT_HAND_BACK ? USB_FALLBACK_EJECTED
 #ifdef USB_DISK_NEEDS_MEMORY
-                           : why != RECONNECT_OFFER_DISK ? USB_FALLBACK_MEMORY
+                           : why != RECONNECT_OFFER_DISK
+                             && why != RECONNECT_OFFER_DRIVE ? USB_FALLBACK_MEMORY
 #endif
                            : USB_FALLBACK_SYNC);
+    if(why == RECONNECT_OFFER_DRIVE)
+        usb_fallback_choose();
+#endif
+#ifdef HAVE_USB_AUDIO_OUT
+    /* a host on iAP's configuration pauses the music as it goes */
+    if(why == RECONNECT_OFFER_AUDIO)
+        playing = (audio_status() & (AUDIO_STATUS_PLAY | AUDIO_STATUS_PAUSE))
+                  == AUDIO_STATUS_PLAY;
 #endif
     usb_stack_enable(false);
     usb_stay_off_bus();
 
 #ifdef HAVE_USB_AUDIO_OUT
-    if(why == RECONNECT_AUDIO_OUT)
+    if(why == RECONNECT_AUDIO_OUT || why == RECONNECT_OFFER_AUDIO)
     {
-        usb_audio_out_conn = usb_audio_out;
+        usb_audio_out_conn = why == RECONNECT_OFFER_AUDIO
+                             || usb_audio_out_wanted();
         usb_connection_mode(false);
+        if(playing)
+            audio_resume();
     }
     else
 #endif
@@ -1148,7 +1250,8 @@ static void usb_suspend_look(void)
 #endif /* USB_DW_SUSPEND */
 
 #if defined(HAVE_USB_FALLBACK) || defined(USB_SILENT_RECONNECT) \
-    || defined(USB_DW_SUSPEND) || defined(USB_LOOKS_FOR_ADAPTER)
+    || defined(USB_DW_SUSPEND) || defined(USB_LOOKS_FOR_ADAPTER) \
+    || (defined(HAVE_USB_ASK) && defined(HAVE_USBSTACK))
 #define USB_THREAD_CLOCKS
 /* ticks the USB thread waits for its next event at most */
 static int usb_thread_wait(void)
@@ -1169,6 +1272,14 @@ static int usb_thread_wait(void)
 #ifdef USB_LOOKS_FOR_ADAPTER
     if(usb_adapter && (wait == TIMEOUT_BLOCK || wait > ADAPTER_LOOK))
         wait = ADAPTER_LOOK;
+#endif
+#if defined(HAVE_USB_ASK) && defined(HAVE_USBSTACK)
+    if(usb_ask_waits)
+    {
+        const long left = MAX(0, usb_ask_from + ASK_AFTER - current_tick);
+        if(wait == TIMEOUT_BLOCK || wait > left)
+            wait = left;
+    }
 #endif
     return wait;
 }
@@ -1257,7 +1368,7 @@ static void NORETURN_ATTR usb_thread(void)
             usb_state = USB_POWERED;
 
 #ifdef HAVE_USB_AUDIO_OUT
-            usb_audio_out_conn = usb_audio_out;
+            usb_audio_out_conn = usb_audio_out_wanted();
 #endif
             usb_start();
 #ifndef BOOTLOADER
@@ -1416,6 +1527,9 @@ static void NORETURN_ATTR usb_thread(void)
            connection: then the plain drive's IDs. */
         if(usb_fallback_due())
             usb_reconnect(RECONNECT_FALLBACK);
+#endif
+#if defined(HAVE_USB_ASK) && defined(HAVE_USBSTACK)
+        usb_ask_look();
 #endif
 #ifdef USB_SILENT_RECONNECT
         usb_silence_look();

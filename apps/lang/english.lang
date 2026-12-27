@@ -25253,7 +25253,7 @@
 </phrase>
 <phrase>
   id: LANG_USB_CHARGE_ONLY
-  desc: a value of USB (LANG_USB_ROW): a computer gets no disk, the iPod only charges and can be used meanwhile. Also the second answer in the question at connection (LANG_USB_ASK_TITLE). Short, beside USB on the row
+  desc: a value of USB (LANG_USB_ROW): a computer gets no disk, the iPod only charges and can be used meanwhile. Also the last answer in the question at connection (LANG_USB_ASK_TITLE). Short, beside USB on the row
   user: core
   <source>
     *: "Charge Only"
@@ -25267,7 +25267,7 @@
 </phrase>
 <phrase>
   id: LANG_USB_ASK
-  desc: a value of USB (LANG_USB_ROW): at each connection to a computer the iPod asks whether to sync or only charge. Short, beside USB on the row
+  desc: a value of USB (LANG_USB_ROW): at each connection to a computer or speaker the iPod asks what to do: sync, be a plain disk, play its music there or only charge. Short, beside USB on the row
   user: core
   <source>
     *: "Ask Every Time"
@@ -25337,7 +25337,7 @@
 </phrase>
 <phrase>
   id: LANG_USB_ASK_TITLE
-  desc: the title of the list shown as the iPod connects to a computer with USB set to Ask Every Time, its rows Sync and Charge Only: whether the computer gets the disk to sync. One line in the title bar
+  desc: the title of the list shown as the iPod connects to a computer with USB set to Ask Every Time, its rows Sync and Charge Only, on an iPod with those two alone (LANG_USB_ASK_USE otherwise): whether the computer gets the disk to sync. One line in the title bar
   user: core
   <source>
     *: "Sync with this computer?"
@@ -29646,6 +29646,90 @@
   </source>
   <dest>
     *: "Plays over USB to a speaker or computer. Turn it off to sync."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_USB_ASK_USE
+  desc: the title of the list shown as the iPod connects to a computer or a speaker with USB set to Ask Every Time, its rows Sync, Disk, Audio Out (iPod classic) and Charge Only: what this connection is for. One line in the title bar
+  user: core
+  <source>
+    *: "Use USB For"
+  </source>
+  <dest>
+    *: "Use USB For"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_USB_ANSWER_DISK
+  desc: the second answer in the question at connection (LANG_USB_ASK_USE): the iPod as a plain USB drive, not as an iPod. Short, a row of the list
+  user: core
+  <source>
+    *: "Disk"
+  </source>
+  <dest>
+    *: "Disk"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HINT_USB_ANSWER_DISK
+  desc: the hint under the question at connection (LANG_USB_ASK_USE) while Disk is selected, two lines at most: a plain USB drive for copying files, which Finder and iTunes don't take for an iPod. No percent sign
+  user: core
+  <source>
+    *: "A plain USB drive for copying files. Finder and iTunes won't sync it."
+  </source>
+  <dest>
+    *: "A plain USB drive for copying files. Finder and iTunes won't sync it."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_USB_ANSWER_AUDIO
+  desc: the third answer in the question at connection (LANG_USB_ASK_USE): the iPod plays its music over USB, as with USB Audio Out (LANG_USB_AUDIO_OUT). Short, a row of the list
+  user: core
+  <source>
+    *: "Audio Out"
+  </source>
+  <dest>
+    *: "Audio Out"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HINT_USB_ANSWER_AUDIO
+  desc: the hint under the question at connection (LANG_USB_ASK_USE) while Audio Out is selected, two lines at most. No percent sign
+  user: core
+  <source>
+    *: "Plays your music on the speaker or computer it's connected to."
+  </source>
+  <dest>
+    *: "Plays your music on the speaker or computer it's connected to."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HINT_USB_ANSWER_CHARGE
+  desc: the hint under the question at connection (LANG_USB_ASK_USE) while Charge Only is selected, two lines at most. No percent sign
+  user: core
+  <source>
+    *: "It only charges, and you can use it meanwhile."
+  </source>
+  <dest>
+    *: "It only charges, and you can use it meanwhile."
   </dest>
   <voice>
     *: ""

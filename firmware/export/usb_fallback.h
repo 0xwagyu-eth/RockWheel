@@ -30,7 +30,9 @@
  * later (usb_reconnect()) as a plain drive with the IDs below, its own names
  * (usb_core.c, usb_storage.c), the iPod's serial number and disk and no
  * configuration 2, until the cable is pulled or Car changed. Each step marks
- * the accessory log. On the USB thread but usb_fallback_bus_reset(). */
+ * the accessory log. On the USB thread but usb_fallback_bus_reset().
+ * The same plain drive is Ask Every Time's Disk (usb_offer_drive()), for any
+ * host and whatever Car is, until the cable is pulled or Car changed. */
 
 #if defined(HAVE_USB_ASK) && defined(HAVE_USBSTACK) \
     && defined(USB_ENABLE_IAP) && defined(USB_DETECT_BY_REQUEST) \
@@ -128,6 +130,9 @@ bool usb_fallback_due(void);
 /* The fallback, the cable still in and the stack on: noted, the log
  * marked, and the plain drive's IDs for the connections that follow */
 void usb_fallback_take(void);
+/* Ask Every Time answered Disk, between the connection it ended and the
+ * next: the plain drive's IDs for those that follow */
+void usb_fallback_choose(void);
 /* A connection's end (USB_FALLBACK_*), the stack still on: the plain
  * drive's noted; the cable pulled or Car changed, the iPod's IDs again */
 void usb_fallback_ended(int how);

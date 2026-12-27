@@ -3172,18 +3172,39 @@ static void charge_screen_run(int words)
     charge_screen_close();
 }
 
+enum { ANSWER_NONE, ANSWER_SYNC, ANSWER_DRIVE, ANSWER_AUDIO, ANSWER_CHARGE,
+       ANSWER_USB };
+
+/* the question's rows: the disk as an iPod's or a plain one, the music, or
+   nothing; each with its hint */
+static const struct { int answer, name, hint; } charge_answers[] = {
+    { ANSWER_SYNC, LANG_USB_SYNC, LANG_HINT_USB_SYNC },
+#ifdef HAVE_USB_ASK_DRIVE
+    { ANSWER_DRIVE, LANG_USB_ANSWER_DISK, LANG_HINT_USB_ANSWER_DISK },
+#endif
+#ifdef HAVE_USB_AUDIO_OUT
+    { ANSWER_AUDIO, LANG_USB_ANSWER_AUDIO, LANG_HINT_USB_ANSWER_AUDIO },
+#endif
+    { ANSWER_CHARGE, LANG_USB_CHARGE_ONLY, LANG_HINT_USB_ANSWER_CHARGE },
+};
+
 static const char *charge_question_name(int item, void *data, char *buffer,
                                         size_t buffer_len)
 {
     (void)data; (void)buffer; (void)buffer_len;
-    return str(item == 0 ? LANG_USB_SYNC : LANG_USB_CHARGE_ONLY);
+    return str(charge_answers[item].name);
 }
 
-enum { ANSWER_NONE, ANSWER_SYNC, ANSWER_CHARGE, ANSWER_USB };
+static const char *charge_question_hint(int item, void *data)
+{
+    (void)data;
+    return (unsigned)item < ARRAYLEN(charge_answers)
+           ? str(charge_answers[item].hint) : NULL;
+}
 
 /* Ask Every Time's question, as a stock iPod's confirmation lists: a list in
    the theme with Sync first and selected. Menu is no answer, which charges;
-   the cable out, or the host gone, is none at all */
+   the cable out, the host gone or a car after all is none at all */
 static int charge_question(unsigned int seq)
 {
     struct gui_synclist lists;
@@ -3215,9 +3236,14 @@ static int charge_question(unsigned int seq)
     menu_set_wide(true);
     push_current_activity(ACTIVITY_OPTIONSELECT);
     gui_synclist_init(&lists, charge_question_name, NULL, false, 1, NULL);
+#ifdef HAVE_USB_ASK_DRIVE
+    gui_synclist_set_title(&lists, str(LANG_USB_ASK_USE), Icon_NOICON);
+#else
     gui_synclist_set_title(&lists, str(LANG_USB_ASK_TITLE), Icon_NOICON);
+#endif
+    gui_synclist_set_hint_callback(&lists, charge_question_hint);
     lists.lower_case = true;
-    gui_synclist_set_nb_items(&lists, 2);
+    gui_synclist_set_nb_items(&lists, ARRAYLEN(charge_answers));
     gui_synclist_select_item(&lists, 0);
     gui_synclist_draw(&lists);
     while (answer == ANSWER_NONE)
@@ -3226,7 +3252,7 @@ static int charge_question(unsigned int seq)
         if (list_do_action(CONTEXT_LIST|ALLOW_SOFTLOCK, HZ / 2, &lists, &action))
             continue;
         if (action == ACTION_STD_OK || action == ACTION_STD_CONTEXT)
-            answer = gui_synclist_get_sel_pos(&lists) == 0 ? ANSWER_SYNC : ANSWER_CHARGE;
+            answer = charge_answers[gui_synclist_get_sel_pos(&lists)].answer;
         else if (action == ACTION_STD_CANCEL || action == ACTION_STD_MENU)
             answer = ANSWER_CHARGE;
         else if (action != ACTION_NONE
@@ -3245,10 +3271,11 @@ static int charge_question(unsigned int seq)
     return answer;
 }
 
-/* After Sync, "Do not disconnect." shows at once as the iPod offers its disk
-   to the computer again (usb_offer_disk()), until that session begins
-   (default_event_handler()), 10 s pass or the cable comes out */
-static void charge_wait_for_disk(void)
+/* After Sync or Disk, "Do not disconnect." shows at once as the iPod offers
+   its disk to the computer again (offer: usb_offer_disk(), or
+   usb_offer_drive()), until that session begins (default_event_handler()),
+   10 s pass or the cable comes out */
+static void charge_wait_for_disk(void (*offer)(void))
 {
     struct usb_screen_vps_t vps[NB_SCREENS];
     FOR_NB_SCREENS(i)
@@ -3258,7 +3285,7 @@ static void charge_wait_for_disk(void)
         usb_screen_fix_viewports(&screens[i], &vps[i]);
     }
     usb_screens_draw(vps);
-    usb_offer_disk();
+    offer();
     const long end = current_tick + 10 * HZ;
     while (usb_inserted() && TIME_BEFORE(current_tick, end))
     {
@@ -3297,7 +3324,16 @@ long usb_charge_screen(void)
                  : file_exists(USB_JOB_FILE) ? ANSWER_SYNC
                  : charge_question(seq);
     if (answer == ANSWER_SYNC)
-        charge_wait_for_disk();
+        charge_wait_for_disk(usb_offer_disk);
+#ifdef HAVE_USB_ASK_DRIVE
+    else if (answer == ANSWER_DRIVE)
+        charge_wait_for_disk(usb_offer_drive);
+#endif
+#ifdef HAVE_USB_AUDIO_OUT
+    /* no screen of its own: the menu, to choose the music */
+    else if (answer == ANSWER_AUDIO)
+        usb_offer_audio();
+#endif
     else if (answer == ANSWER_CHARGE && usb_charge_host() == seq)
         charge_screen_run(LANG_USB_NOT_SYNCING);
     charge_up = false;
@@ -3397,7 +3433,7 @@ bool usb_job_run(void)
         run = true;
         plugin_load(plugin, parameter[0] ? parameter : NULL);
         if (usb_inserted())
-            charge_wait_for_disk();
+            charge_wait_for_disk(usb_offer_disk);
     }
     return run;
 }

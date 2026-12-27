@@ -819,6 +819,58 @@ static void long_notes(void)
             CHECK(nl - p <= 95 + 10);
 }
 
+/* Ask Every Time answered Disk, Car on Standard: the plain drive for any
+ * host, iAP not offered, with no clock, kept through an eject and a Sync's
+ * reconnect; the cable out gives the iPod's IDs back, and so does Car
+ * changed. */
+static void disk_chosen(void)
+{
+    for (int by_car = 0; by_car < 2; by_car++)
+    {
+        fallbacks = 0;
+        read_descriptors(false);
+        configure(false, 1);
+        CHECK(!usb_fallback_plain());
+        usb_fallback_ended(USB_FALLBACK_SYNC);
+        usb_fallback_choose();
+        stack_off();
+        current_tick += HZ / 2;
+
+        CHECK(usb_fallback_plain());
+        CHECK(!usb_fallback_iap_offered(false));
+        CHECK(!usb_fallback_iap_offered(true));
+        read_descriptors(false);
+        CHECK(usb_fallback_plain());
+        CHECK(!usb_fallback_iap_offered(false));
+        CHECK_EQ(usb_fallback_wait(), TIMEOUT_BLOCK);
+        configure(false, 1);
+        disk_read(3);
+        reconnect(USB_FALLBACK_EJECTED);
+        read_descriptors(false);
+        configure(false, 1);
+        idle(60 * HZ);
+        CHECK(usb_fallback_plain());
+        CHECK_EQ(fallbacks, 0);
+        if (by_car)
+            reconnect(USB_FALLBACK_CAR);
+        else
+            unplug();
+        CHECK(!usb_fallback_plain());
+        CHECK(usb_fallback_iap_offered(false));
+        CHECK(usb_fallback_iap_offered(true));
+
+        /* the next is an iPod's again, whatever Car */
+        read_descriptors(false);
+        configure(false, 1);
+        CHECK(!usb_fallback_plain());
+        unplug();
+        const char *t = flushed();
+        CHECK_EQ(count_of(t, "usb: Disk chosen, the plain drive 0781:5567\n"),
+                 1);
+        CHECK_EQ(count_of(t, "given up, Car no longer USB Drive"), 0);
+    }
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2)
@@ -859,6 +911,7 @@ int main(int argc, char **argv)
         {"Car by settings, then Sync", car_by_settings},
         {"Car refused, then the hand-back", car_refused},
         {"long notes", long_notes},
+        {"Disk chosen", disk_chosen},
     };
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
     {

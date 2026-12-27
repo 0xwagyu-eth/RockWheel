@@ -34,6 +34,8 @@
 
 /* the plain drive's IDs, from the fallback until the cable or Car */
 static bool plain;
+/* and by Ask Every Time's Disk, whatever Car is */
+static bool chosen;
 /* the clock: a USB Drive connection as an iPod, its host heard, no
    configuration yet */
 static bool running;
@@ -92,7 +94,7 @@ bool usb_fallback_iap_offered(bool usb_drive)
     if (!usb_storage_ipod_identity())
         return false;
 #endif
-    return !(usb_drive && plain);
+    return !((usb_drive || chosen) && plain);
 }
 
 bool usb_fallback_usb_drive(void)
@@ -109,7 +111,7 @@ void usb_fallback_host(bool usb_drive)
        Car's refused with the disk handed over), and a disk's reconnect kept
        the plain drive: its IDs given up before this host reads any, so that
        they never go with iAP's configuration */
-    if (plain && !usb_drive)
+    if (plain && !usb_drive && !chosen)
     {
         plain = false;
         acclog_mark();
@@ -256,6 +258,15 @@ void usb_fallback_take(void)
     forget_connection();
 }
 
+void usb_fallback_choose(void)
+{
+    acclog_mark();
+    acclog_note("usb: Disk chosen, the plain drive %04x:%04x",
+                USB_PLAIN_VENDOR_ID, USB_PLAIN_PRODUCT_ID);
+    plain = true;
+    chosen = true;
+}
+
 /* the plain drive's connection, as it ends */
 static void note_plain_end(int how)
 {
@@ -320,7 +331,7 @@ void usb_fallback_ended(int how)
     {
         note_plain_end(how);
         if (how == USB_FALLBACK_UNPLUGGED || how == USB_FALLBACK_CAR)
-            plain = false;
+            plain = chosen = false;
     }
     forget_connection();
 }

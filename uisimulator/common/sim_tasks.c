@@ -70,7 +70,7 @@ static volatile bool sim_handover_wanted;
    the simulator. */
 static int sim_usb_mode = USB_MODE_MASS_STORAGE;
 static enum { SIM_CHARGE_NONE, SIM_CHARGE_SETTING, SIM_CHARGE_ASK,
-              SIM_CHARGE_EJECT } sim_charge_reason;
+              SIM_CHARGE_EJECT, SIM_CHARGE_AUDIO } sim_charge_reason;
 static unsigned int sim_charge_seq;
 #endif
 
@@ -141,7 +141,9 @@ void sim_thread(void)
                 sleep(HZ/2);
                 if (!is_usb_inserted)
                     break;
-                if (ev.data)
+                if (ev.data == 2)
+                    sim_charge_reason = SIM_CHARGE_AUDIO; /* Audio Out */
+                else if (ev.data)
                 {
                     /* the disk offered: a session as at a connection */
                     sim_charge_reason = SIM_CHARGE_NONE;
@@ -291,6 +293,20 @@ void usb_offer_disk(void)
 {
     queue_post(&sim_queue, SIM_USB_RECONNECT, 1);
 }
+
+#ifdef HAVE_USB_ASK_DRIVE
+void usb_offer_drive(void)
+{
+    usb_offer_disk();
+}
+#endif
+
+#ifdef HAVE_USB_AUDIO_OUT
+void usb_offer_audio(void)
+{
+    queue_post(&sim_queue, SIM_USB_RECONNECT, 2);
+}
+#endif
 
 void usb_hand_back(void)
 {

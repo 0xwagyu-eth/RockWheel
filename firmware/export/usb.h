@@ -120,6 +120,12 @@
 #define HAVE_USB_AUDIO_OUT
 #endif
 
+/* Ask Every Time's Disk: the plain drive (usb_fallback.h) for any host */
+#if defined(HAVE_USB_ASK) && (defined(SIMULATOR) || (defined(HAVE_USBSTACK) \
+    && defined(USB_ENABLE_IAP) && defined(USB_DETECT_BY_REQUEST)))
+#define HAVE_USB_ASK_DRIVE
+#endif
+
 /* The disk's buffers come out of the audio buffer (usb_storage.c). While a
  * plugin holds all of it the iPod only charges, and offers its disk once the
  * plugin gives the memory back. */
@@ -174,8 +180,8 @@ enum
 #ifdef HAVE_USB_ADB
     USB_MODE_ADB
 #else
-    /* Ask Every Time: charge-only until the question at a computer's
-       connection is answered with Sync (HAVE_USB_ASK) */
+    /* Ask Every Time: charge-only until the question at a connection is
+       answered with Sync, Disk or Audio Out (HAVE_USB_ASK) */
     USB_MODE_ASK
 #endif
 };
@@ -396,13 +402,23 @@ bool usb_storage_moved_within(long ticks);
 /* The connections since boot in which a computer had the iPod in charge-only
  * by the USB row (Charge Only, Sync with a button held, or Ask Every Time not
  * yet answered) and chose configuration 1, for the UI to show its screen
- * once each (SYS_USB_CHARGE_HOST); 0 while there is none. Not a car, nor the
- * charge-only that follows an eject. From any thread. */
+ * once each (SYS_USB_CHARGE_HOST); 0 while there is none. With Ask Every Time
+ * any other host too, as a speaker, a few seconds after its first request.
+ * Not a car, nor the charge-only that follows an eject. From any thread. */
 unsigned int usb_charge_host(void);
 /* that connection waits for Ask Every Time's answer */
 bool usb_charge_host_asks(void);
 /* Ask Every Time answered Sync: the disk offered, by a soft reconnect */
 void usb_offer_disk(void);
+#ifdef HAVE_USB_ASK_DRIVE
+/* answered Disk: a plain USB drive, no iPod to Finder or iTunes, until the
+ * cable is out */
+void usb_offer_drive(void);
+#endif
+#ifdef HAVE_USB_AUDIO_OUT
+/* answered Audio Out: this connection is USB Audio Out's, the setting kept */
+void usb_offer_audio(void);
+#endif
 /* The host ejected every disk it was shown, the cable still in: the disk
  * given back to the player, by a soft reconnect in charge-only, which ends
  * the session as an unplug does (SYS_USB_DISCONNECTED). Asked from the USB
@@ -424,7 +440,7 @@ void usb_car_changed(void);
 
 #ifdef HAVE_USB_AUDIO_OUT
 /* The USB Audio Out setting at boot and as a .cfg is loaded: the next
- * connection goes by it */
+ * connection goes by it, but with Ask Every Time by its answer */
 void usb_audio_out_apply(bool on);
 /* Its change in Settings: a cable that is in gets it at once, the iPod leaving
  * the bus and coming back; not while a computer has the disk. UI thread. */

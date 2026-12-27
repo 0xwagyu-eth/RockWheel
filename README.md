@@ -199,7 +199,7 @@ Press Select and Menu together on almost any screen to open the **Control Center
 
 Menus are available in more than forty languages. Built-in fonts let you read song titles in Korean, Japanese, Chinese, Hebrew, Arabic and Thai.
 
-In Settings › Connections › USB, choose what happens when you connect the iPod to a computer. The options are Sync, Charge Only and Ask Every Time.
+In Settings › Connections › USB, choose what happens when you connect the iPod to a computer. The options are Sync, Charge Only and Ask Every Time. **Ask Every Time** lets you choose at each connection, speakers included: Sync, Disk (a plain USB drive for copying files), Audio Out (iPod classic) or Charge Only.
 
 <img src="docs/screenshots/3.0/settings.png" width="320" alt="About and the Music section in Settings. Shuffle is selected with a short explanation below the list.">
 

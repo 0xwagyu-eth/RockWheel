@@ -24,6 +24,7 @@ If a car stereo can't see the iPod in **USB Drive** mode, turn off **Charge Only
 
 With **Settings › Connections › USB Audio Out** on, an iPod classic is a stereo USB audio input to whatever it's connected to, as a line-in adapter is. The connected device chooses 32, 44.1 or 48 kHz. Set the volume there: the iPod sends the music at full level. **Effects in Car** decides whether the EQ and effects apply.
 
+- With **USB** set to **Ask Every Time**, the iPod asks at each connection instead, and this setting isn't used. Choose **Audio Out** for a speaker. On a speaker, the question can take about three seconds to appear.
 - The computer can't see the iPod's disk while it's on. Turn it off to sync; the iPod reconnects by itself.
 - On a Mac, the iPod is **iPod Audio** in **System Settings › Sound › Input**.
 - The iPod draws 100 mA at most, so it charges slowly or not at all.
