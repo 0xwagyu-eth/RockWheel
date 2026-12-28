@@ -17,7 +17,9 @@ What was changed:
   blue's ink a little brighter to read.
 - **Light and dark**: `SNAZZY` and `SNAZZY-Dark`, by Settings > Appearance >
   Dark Theme.
-- **Now Playing**: RockWheel's views, which the centre button goes through:
+- **Now Playing**: the cover is shown, at the lock screen's size, with the
+  artist, title and album beside it and the level meter smaller under them.
+  RockWheel's views, which the centre button goes through:
   seeking, the large cover, the lyrics, the rating and the speed or pitch were
   added on SNAZZY's lines. Its lock screen is as it was.
 - **The fonts**: Greek, Cyrillic and Vietnamese, which Kode Mono lacks, were

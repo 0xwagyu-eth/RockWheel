@@ -103,6 +103,47 @@ def coloured(text, look, ink, ground):
             "# themes/tools/make_snazzy_theme.py from themes/Snazzy/original\n" % look) + text
 
 
+# Now Playing between the progress bar and the foot: the cover, and beside it
+# what stood across the screen, the meter small. %pm is as tall as its font,
+# here 5's 32 rows, and ends at the cover's foot. FILE_INFO: the original's line
+SONG = """#__Artist
+%Vl(MainDisplay,146,71,154,32,4)
+%al%s%?ia<%ia|NO TAG>
+
+#__Title
+%Vl(MainDisplay,146,100,154,17,3)
+%al%s%?it<%it|%fn>
+
+#__Album
+%Vl(MainDisplay,146,118,154,17,3)
+%al%s%?id<%id|>
+
+#__Channels
+%Vl(MainDisplay,146,137,73,17,3)
+%al%?St(channels)<STEREO|MONO|CUSTOM|LEFT|RIGHT|KARAOKE>
+
+#__File Info
+%Vl(MainDisplay,227,137,73,17,3)
+FILE_INFO
+
+#__Peak Meter Bars
+%Vl(MainDisplay,146,157,154,33,5)
+%pm
+
+"""
+
+# Its cover, in the lock screen's size: a skin has two sizes at most, and the
+# large view's is the other. So it stands after the lock screen's %Cl, whose
+# picture it draws, and before the large one's.
+SONG_ART = """
+#__Now Playing's Album Art (not in the original)
+%Vl(MainArt,20,76,114,114,-)
+%dr(0,0,114,1)%dr(0,113,114,1)%dr(0,1,1,112)%dr(113,1,1,112)
+%Cd
+%Vl(MainNoArt,20,76,114,114,-)
+%xd(AlbumArt)
+"""
+
 # RockWheel's other views, laid out on SNAZZY's lines. Under each its heading:
 # the title, a line, the artist as in SNAZZY's lists
 VIEWS = """
@@ -156,6 +197,14 @@ def rating(n):
                    for i in range(10))
 
 
+def song(text):
+    """the original's lines from the artist to the meter, by SONG's"""
+    start = text.index("#__Artist\n%Vl(MainDisplay,")
+    end = text.index("#__Play/Pause Icons\n", start)
+    info = re.search(r"#__File Info\n%Vl\([^\n]*\n([^\n]*)\n", text[start:end]).group(1)
+    return text[:start] + SONG.replace("FILE_INFO", info) + text[end:]
+
+
 def steady(text):
     """left and right as drawn in a right to left language too: its texts
     changed sides in places that didn't, the title over the time"""
@@ -167,10 +216,10 @@ def wps():
     main = ("%?mh<%Vd(LockScreen)%?C<%Vd(LockScreenA)|%Vd(LockScreenB)>"
             "|%Vd(MainDisplay)%?bc<%Vd(batCharge)|%Vd(bat)>>")
     art = "%Vd(LockScreen)%?C<%Vd(LockScreenA)|%Vd(LockScreenB)>"
-    play = "%Vd(MainDisplay)%?bc<%Vd(batCharge)|%Vd(bat)>"
+    play = "%Vd(MainDisplay)%?C<%Vd(MainArt)|%Vd(MainNoArt)>%?bc<%Vd(batCharge)|%Vd(bat)>"
     bars = "|".join(rating(n) for n in range(11))
     first, rest = bars.split("|", 1)
-    return edit(text,
+    return edit(song(text),
                 # normal | scrubber | album art | lyrics | rating | speed
                 (main, "%?mh<" + art + "|%?mw<" + play + "%Vd(PlayVolume)|" + play + "%Vd(PlaySeek)"
                  + "|%Vd(ViewCover)|%Vd(ViewHead)%Vd(lyrics)|%Vd(ViewHead)%Vd(Rating)|%Vd(ViewHead)%Vd(speed)>>"),
@@ -181,7 +230,7 @@ def wps():
                 ("\nSHF%?ps", "\n%alSHF%?ps"), ("\n%?mm<RPT", "\n%al%?mm<RPT"),
                 # a comment's sign was missing: it showed under the time
                 ("\n__Date\n", "\n#__Date\n"),
-                ) + VIEWS.replace("RATING_FRAMES", first).replace("RATING_BARS", rest)
+                ) + SONG_ART + VIEWS.replace("RATING_FRAMES", first).replace("RATING_BARS", rest)
 
 
 def sbs():

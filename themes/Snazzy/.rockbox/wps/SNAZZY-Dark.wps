@@ -52,7 +52,7 @@
 %xl(A,album_icon.bmp,0,1,2)
 
 #__Show Main Display unless Hold Switch is on
-%?mh<%Vd(LockScreen)%?C<%Vd(LockScreenA)|%Vd(LockScreenB)>|%?mw<%Vd(MainDisplay)%?bc<%Vd(batCharge)|%Vd(bat)>%Vd(PlayVolume)|%Vd(MainDisplay)%?bc<%Vd(batCharge)|%Vd(bat)>%Vd(PlaySeek)|%Vd(ViewCover)|%Vd(ViewHead)%Vd(lyrics)|%Vd(ViewHead)%Vd(Rating)|%Vd(ViewHead)%Vd(speed)>>
+%?mh<%Vd(LockScreen)%?C<%Vd(LockScreenA)|%Vd(LockScreenB)>|%?mw<%Vd(MainDisplay)%?C<%Vd(MainArt)|%Vd(MainNoArt)>%?bc<%Vd(batCharge)|%Vd(bat)>%Vd(PlayVolume)|%Vd(MainDisplay)%?C<%Vd(MainArt)|%Vd(MainNoArt)>%?bc<%Vd(batCharge)|%Vd(bat)>%Vd(PlaySeek)|%Vd(ViewCover)|%Vd(ViewHead)%Vd(lyrics)|%Vd(ViewHead)%Vd(Rating)|%Vd(ViewHead)%Vd(speed)>>
 
 #----------- Main Display ---------#
 
@@ -95,27 +95,27 @@
 %dr(0,0,280,1)
 
 #__Artist
-%Vl(MainDisplay,20,66,207,32,5)%Vf(FFFFFF)%Vb(000000)
+%Vl(MainDisplay,146,71,154,32,4)%Vf(FFFFFF)%Vb(000000)
 %aL%s%?ia<%ia|NO TAG>
 
-#__Title/Album Indicator
-%Vl(MainDisplay,20,100,13,17,-)%Vf(FFFFFF)%Vb(000000)
-%t(8)%xd(Aa);%t(8)%?id<%xd(Ab)|%xd(Aa)>
+#__Title
+%Vl(MainDisplay,146,100,154,17,3)%Vf(FFFFFF)%Vb(000000)
+%aL%s%?it<%it|%fn>
 
-#__Track Title & Album Name
-%Vl(MainDisplay,35,99,190,17,3)%Vf(FFFFFF)%Vb(000000)
-%aL%s%?it<%t(8)%it;%t(8)%id;|%fn>
+#__Album
+%Vl(MainDisplay,146,118,154,17,3)%Vf(FFFFFF)%Vb(000000)
+%aL%s%?id<%id|>
 
 #__Channels
-%Vl(MainDisplay,-93,72,73,17,3)%Vf(FFFFFF)%Vb(000000)
-%ac%?St(channels)<STEREO|MONO|CUSTOM|LEFT|RIGHT|KARAOKE>
+%Vl(MainDisplay,146,137,73,17,3)%Vf(FFFFFF)%Vb(000000)
+%aL%?St(channels)<STEREO|MONO|CUSTOM|LEFT|RIGHT|KARAOKE>
 
 #__File Info
-%Vl(MainDisplay,-93,92,73,23,4)%Vf(FFFFFF)%Vb(000000)
+%Vl(MainDisplay,227,137,73,17,3)%Vf(FFFFFF)%Vb(000000)
 %t(8)%ac%?fc<MP1|MP2|MP3|AIFF|WAV|VORBIS|FLAC|MPC|AC3|WAVPAC|ALAC|AAC|SHORTEN|SID|ADX|NSF|SPEEX|SPC|APE|WMA|WMAPRO|MOD|SAP|COOK|AAC|AC3|ATRAC3|CMC|CM3|CMR|CMS|DMC|DLT|MPT|MPD|RMT|TMC|TM8|TM2|ATRAC3|SMAF|AU|VOX|WAVE64|TRUEAUD|WMAVOX|MUSEPAK|AAC-HE|AY|VTX|GBS|HES|SGC|VGM|KSS|OPUS|AAC|UNKNOWN?>%Vs(invert);%t(8)%ac%?fv<~>%fbk%Vs(invert);%t(8)%ac%fkkHz%Vs(invert)
 
 #__Peak Meter Bars
-%Vl(MainDisplay,20,126,280,78,6)%Vf(FFFFFF)%Vb(000000)
+%Vl(MainDisplay,146,157,154,33,5)%Vf(FFFFFF)%Vb(000000)
 %pm
 
 #__Play/Pause Icons
@@ -199,6 +199,13 @@
 %pb(0,0,280,5,PBB,slider,PB)
 %Vl(LockScreen,20,200,280,1,-)%Vf(FFFFFF)%Vb(000000)
 %dr(0,0,280,1)
+#__Now Playing's Album Art (not in the original)
+%Vl(MainArt,20,76,114,114,-)%Vf(FFFFFF)%Vb(000000)
+%dr(0,0,114,1)%dr(0,113,114,1)%dr(0,1,1,112)%dr(113,1,1,112)
+%Cd
+%Vl(MainNoArt,20,76,114,114,-)%Vf(FFFFFF)%Vb(000000)
+%xd(AlbumArt)
+
 #------ RockWheel's views (not in the original) ------#
 
 #__Heading of the lyrics' and the rating's
