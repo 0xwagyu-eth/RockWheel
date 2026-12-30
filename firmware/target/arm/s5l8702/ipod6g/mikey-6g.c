@@ -68,6 +68,11 @@
 #define MIKEY_EVT_VOLDN_DN  0x01
 #define MIKEY_EVT_VOLDN_UP  0x02
 
+/* The poll interval, which every *_POLLS count here is in. sleep(n) wakes
+ * n+1 ticks later when called right after a tick, as a polling thread
+ * does, so the thread sleeps one tick less than this. */
+#define MIKEY_POLL_TICKS    (HZ/50)     /* 20ms */
+
 /* A press+release pair landing in a single poll is stretched over this
  * many polls, so the button driver's debounce (two identical consecutive
  * reads at the 10ms button tick) still accepts the click. */
@@ -77,11 +82,13 @@
  * been idle: reg4's release may arrive ~1.8s late. Count rising edges
  * instead, then emit one fixed-length multimedia key after the gesture
  * window: one click play/pause, two next, three previous, as Apple's
- * firmware does. A release must be seen for several polls before another
- * rise counts, so bounce or an I2C NAK cannot add a phantom click. */
-#define MIKEY_GESTURE_WINDOW_POLLS 18  /* 360ms at the 20ms poll interval */
+ * firmware does. A release must be seen for two polls before another rise
+ * counts, so bounce cannot add a phantom click; no longer than that, as a
+ * quick double click lets go for well under 100ms and was taken as one.
+ * A failed read of reg4 is no release (see mikey_thread()). */
+#define MIKEY_GESTURE_WINDOW_POLLS 27  /* 540ms from the last press */
 #define MIKEY_GESTURE_PULSE_POLLS  3   /* 60ms button pulse */
-#define MIKEY_CENTER_OFF_POLLS    3     /* release debounce, 60ms */
+#define MIKEY_CENTER_OFF_POLLS    2     /* release debounce, 40ms */
 
 unsigned char mikey_read(int address)
 {
@@ -130,7 +137,7 @@ void mikey_set_mic_capture(bool enable)
  * unseen, in a pocket or right after boot with nothing playing, and keeps
  * the player from idling off. So a hold ends on its own after this long; by then a
  * held button has run through the whole volume range anyway. */
-#define MIKEY_VOL_HOLD_POLLS    250     /* 5s */
+#define MIKEY_VOL_HOLD_POLLS    375     /* 7.5s */
 
 /* The release edge is readable for ~100ms only: a poll that comes this
  * late after the one before may have missed it, so the holds are dropped
@@ -177,7 +184,7 @@ static void mikey_decode_vol(unsigned char evt, unsigned char dn,
  * reading as a stuck center button. As long as the center button's
  * window below: the plug is still moving and the mic bias settling after
  * the first 200ms, and a stray press edge after that was taken as a hold. */
-#define MIKEY_ARM_WINDOW_POLLS  50      /* 1s after (re)arming */
+#define MIKEY_ARM_WINDOW_POLLS  75      /* 1.5s after (re)arming */
 
 /* Plug-in failsafe for the center button, the counterpart of the window
  * above: while the plug is pushed in and the detection engine arms, reg4
@@ -187,7 +194,7 @@ static void mikey_decode_vol(unsigned char evt, unsigned char dn,
  * Rockbox resumed the last playback right after the headphones were
  * plugged in. So no center press counts this long after (re)arming, and
  * one still held when the window closes has to be released first. */
-#define MIKEY_CENTER_ARM_POLLS  50      /* 1s after (re)arming */
+#define MIKEY_CENTER_ARM_POLLS  75      /* 1.5s after (re)arming */
 
 /* Per-poll decode state, kept apart from the thread's power/mode
  * bookkeeping so the register-to-button logic is a pure function of
@@ -350,6 +357,7 @@ static void mikey_thread(void)
     bool powered = false;
     int naks = 0;
     long last_poll = current_tick;
+    unsigned char btn = 0;
     struct mikey_decode decode;
 
     mikey_decode_reset(&decode);
@@ -406,12 +414,16 @@ static void mikey_thread(void)
         last_poll = now;
 
         unsigned char evt = mikey_read(MIKEY_REG_EVT);
-        unsigned char btn = mikey_read(MIKEY_REG_BTN);
+        /* a level, so a failed read keeps the last one: taken as released,
+         * it could split one press into two clicks */
+        unsigned char level;
+        if (i2c_read(0, MIKEY_ADDR, MIKEY_REG_BTN, 1, &level) == 0)
+            btn = level;
         mikey_btn = mikey_decode_poll(&decode, btn, evt, late);
 
         /* volume edge events stay readable for ~100ms; 20ms leaves a
          * comfortable margin against scheduling jitter */
-        sleep(HZ/50);
+        sleep(MIKEY_POLL_TICKS - 1);
     }
 }
 
