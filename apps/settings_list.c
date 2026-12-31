@@ -361,10 +361,11 @@ static const char graphic_numeric[] = "graphic,numeric";
    took its look (settings.c cfg_was[]) */
 #if defined(UI_THEME_HAS_CLASSIC_5G)
 #ifdef UI_THEME_HAS_ZUNE
-#define UI_THEME_NAMES "classic,classic 5g,modern,neo,dieter,zune"
+#define UI_THEME_NAMES "classic,classic 5g,modern,neo,dieter,zune,papaya"
 #define UI_THEME_PHRASES ID2P(LANG_THEME_CLASSIC), ID2P(LANG_THEME_CLASSIC_5G), \
                          ID2P(LANG_THEME_MODERN), ID2P(LANG_THEME_NEO), \
-                         ID2P(LANG_THEME_DIETER), ID2P(LANG_THEME_ZUNE)
+                         ID2P(LANG_THEME_DIETER), ID2P(LANG_THEME_ZUNE), \
+                         ID2P(LANG_THEME_PAPAYA)
 #else
 #define UI_THEME_NAMES "classic,classic 5g,modern,neo,dieter"
 #define UI_THEME_PHRASES ID2P(LANG_THEME_CLASSIC), ID2P(LANG_THEME_CLASSIC_5G), \
@@ -3660,6 +3661,16 @@ const struct settings_list settings[] = {
                    ID2P(LANG_COLOUR_MAGENTA), ID2P(LANG_COLOUR_ORANGE),
                    ID2P(LANG_COLOUR_BLUE), ID2P(LANG_COLOUR_LIME),
                    ID2P(LANG_COLOUR_PURPLE), ID2P(LANG_COLOUR_RED)),
+#endif
+#ifdef UI_THEME_HAS_PAPAYA
+    /* Settings > Appearance > Theme > Style in Papaya, in the order of enum
+       ui_papaya_style */
+    CHOICE_SETTING(F_CB_ON_SELECT_ONLY|F_CB_ONLY_IF_CHANGED, papaya_style,
+                   LANG_PAPAYA_STYLE, UI_PAPAYA_TILES, "papaya style",
+                   "tiles,poster,dial", papaya_style_changed,
+                   UI_PAPAYA_STYLE_COUNT,
+                   ID2P(LANG_PAPAYA_TILES), ID2P(LANG_PAPAYA_POSTER),
+                   ID2P(LANG_PAPAYA_DIAL)),
 #endif
 #ifdef BOOT_LOGO_CHOICE
     /* Settings > Appearance, after Explicit Badge: the logo at the start, in

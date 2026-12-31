@@ -1959,6 +1959,17 @@ bool cover_palette_update(int art_handle, uint32_t colour)
         return false;
     }
 
+#ifdef UI_THEME_HAS_PAPAYA
+    /* Papaya's whole theme goes over to it, for the other screens too, a
+       grey cover's as well */
+    if (ui_theme_papaya())
+    {
+        palette_handle = art_handle;
+        palette_colour = colour;
+        return ui_theme_papaya_cover(colour);
+    }
+#endif
+
     /* without the memory for it, which was asked for when it was chosen */
     if (mode >= COVER_COLOURS_SCREEN && !buffers && !ui_theme_current()->cover_tone)
         mode = COVER_COLOURS_TEXT;
@@ -2390,6 +2401,8 @@ unsigned cover_palette_mark_colour(unsigned colour, bool status)
                       ->colour[UI_COLOUR_RATING_UNSET])
         return active && !palette.whole_screen ? palette.muted
                                                : ui_colour(UI_COLOUR_RATING_UNSET);
+    if (ui_theme_papaya())
+        return ui_colour(UI_COLOUR_ACCENT);
     if (!active)
         return colour;
     if (palette.whole_screen)

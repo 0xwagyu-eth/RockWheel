@@ -1,11 +1,14 @@
 > [!NOTE]
-> **This is a personal fork of [RockWheel](https://github.com/ssarkisy/RockWheel) by Sergei Sarkisian.** It is RockWheel 3.0.0 with three additions:
+> **This is a personal fork of [RockWheel](https://github.com/ssarkisy/RockWheel) by Sergei Sarkisian.** It is RockWheel 3.0.0 with four additions:
 >
 > - **A Zune theme**, light and dark, with six accent colors. Choose it in Settings › Appearance › Theme, and white or black with Dark Theme. It's for the iPod Video and iPod classic. [How it's made](themes/Zune/README.md)
+> - **A Papaya theme**, whose menus, lists and Now Playing take their colors from the album cover. It comes in three styles, Tiles, Poster and Dial, each with its own Cover Flow. It's for the iPod Video and iPod classic. [How it's made](themes/Papaya/README.md)
 > - **Your choice of boot logo**: a silver pineapple, a red one, or RockWheel's ring. Choose it in Settings › Appearance › Boot Logo. It's for the iPod Video and iPod classic. On the classic, this repository's bootloader starts with the pineapple's outline, which your logo then fills in.
 > - **Finder no longer stays at "Loading…"** with a 7th-generation iPod classic on Apple's firmware 2.0.4 ([#64](https://github.com/ssarkisy/RockWheel/pull/64)).
 >
 > <img src="docs/screenshots/zune.png" width="640" alt="The Zune theme's main menu on white and on black, and its six colors">
+>
+> <img src="docs/screenshots/papaya.png" width="640" alt="The Papaya theme's three styles in Cover Flow, an album and Now Playing, and its lyrics and equalizer">
 >
 > <img src="docs/screenshots/boot-logos.png" width="640" alt="The three boot logos: a silver pineapple, a red pineapple and a ring">
 >

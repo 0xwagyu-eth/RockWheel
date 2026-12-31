@@ -61,6 +61,13 @@ void transition_begin_clock(bool in);
    shows as it is */
 void transition_begin_band(int y, int h, int foot, int pitch, int spread,
                            bool up);
+#ifdef UI_THEME_HAS_PAPAYA
+/* Papaya's, from an album's page in Cover Flow as a song of it is chosen, by
+   the plugin as it goes on to Now Playing: the cover at from (x, y, width,
+   height and its corners' radius) on the screen as shown glides to where Now
+   Playing, drawn next, has it, the one screen going over into the other */
+void transition_begin_glide(const short from[5]);
+#endif
 void transition_run(void);
 /* begun, and not run yet: the screen being drawn is to slide in */
 bool transition_pending(void);

@@ -1158,7 +1158,8 @@ static void style_line(struct screen *display,
                 selection_rounded(display, x, y,
                                   row * line->line + line->row_top, bar_height,
                                   row * line->nlines,
-                                  line->row_height > 0 || line->bar_whole ? 0
+                                  (line->row_height > 0 || line->bar_whole)
+                                  && !ui_metric(UI_METRIC_ROW_CARD) ? 0
                                   : ui_metric(UI_METRIC_SELECTION_INSET_Y),
                                   line->line_color);
                 break;
@@ -1201,6 +1202,17 @@ static void style_line(struct screen *display,
         case STYLE_DEFAULT: default:
             display->set_drawmode(DRMODE_BG | DRMODE_INVERSEVID);
             display->fillrect(x, y, width - x, bar_height);
+#ifdef HAVE_LCD_COLOR
+            if (line->card)
+            {
+                const int row = line->row_height > 0 ? line->row_height : height;
+                selection_rounded(display, x, y,
+                                  row * line->line + line->row_top, bar_height,
+                                  row * line->nlines,
+                                  ui_metric(UI_METRIC_SELECTION_INSET_Y),
+                                  ui_colour(UI_COLOUR_GROUP_BAR));
+            }
+#endif
             break;
         case STYLE_NONE:
             break;
@@ -1410,8 +1422,9 @@ static const struct glyph glyphs[UI_THEME_COUNT][GLYPH_COUNT] = {
 
 static const struct glyph *glyph(int which)
 {
-    /* Zune's are Modern's */
-    const int theme = ui_theme_zune() ? UI_THEME_MODERN : global_settings.ui_theme;
+    /* Zune's are Modern's, Papaya's Neo's */
+    const int theme = ui_theme_zune() ? UI_THEME_MODERN
+                      : ui_theme_papaya() ? UI_THEME_NEO : global_settings.ui_theme;
     return &glyphs[theme >= 0 && theme < UI_THEME_COUNT ? theme : UI_THEME_CLASSIC][which];
 }
 

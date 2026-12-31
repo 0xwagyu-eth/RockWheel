@@ -546,6 +546,16 @@ void zune_colour_changed(int colour)
 }
 #endif
 
+#ifdef UI_THEME_HAS_PAPAYA
+void papaya_style_changed(int style)
+{
+    (void)style;
+    if (!settings_loaded)
+        return;
+    ui_theme_papaya_changed();
+}
+#endif
+
 void night_mode_changed(bool on)
 {
     if (settings_loaded)

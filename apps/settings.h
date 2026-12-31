@@ -1439,6 +1439,11 @@ struct user_settings
        ui_zune_colour (gui/ui_theme.h), Magenta the default */
     int zune_colour;
 #endif
+#ifdef UI_THEME_HAS_PAPAYA
+    /* Settings > Appearance > Theme > Style in Papaya: one of enum
+       ui_papaya_style (gui/ui_theme.h), Tiles the default */
+    int papaya_style;
+#endif
 #ifdef BOOT_LOGO_CHOICE
     /* Settings > Appearance > Boot Logo: one of enum boot_logo
        (boot_logo.h), copied into rockbox.ipod for the next start */

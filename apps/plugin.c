@@ -20,6 +20,7 @@
 #define DIRFUNCTIONS_DEFINED
 #define FILEFUNCTIONS_DEFINED
 #include "plugin.h"
+#include "gui/skin_engine/cover_palette.h"
 #include "photos_panel.h"
 #include "transition.h"
 #include "itunesdb.h"
@@ -1050,6 +1051,11 @@ static const struct plugin_api rockbox_api = {
 #if defined(USB_IPOD_IDENTITY) \
     && (defined(UI_CLASSIC_5G_POWER) || defined(UI_220X176))
     sb_skin_title_bar,
+#ifdef UI_THEME_HAS_PAPAYA
+    cover_palette_colour,
+    ui_theme_papaya_colours,
+    transition_begin_glide,
+#endif
 #endif
 #ifdef HAVE_TAGCACHE
     song_mix_possible,

@@ -1382,7 +1382,7 @@ static void draw_cover(struct screen *display, int x, int y)
                            MODERN_NOTE_HEADER_H,
                            x + (COVER_SIZE - MODERN_NOTE_HEADER_W) / 2,
                            y + (COVER_SIZE - MODERN_NOTE_HEADER_H) / 2);
-        else if (global_settings.ui_theme == UI_THEME_NEO)
+        else if (global_settings.ui_theme == UI_THEME_NEO || ui_theme_papaya())
             line_draw_note(neo_note_header_alpha, NEO_NOTE_HEADER_W, NEO_NOTE_HEADER_H,
                            x + (COVER_SIZE - NEO_NOTE_HEADER_W) / 2,
                            y + (COVER_SIZE - NEO_NOTE_HEADER_H) / 2);

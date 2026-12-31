@@ -230,6 +230,9 @@ static const struct {
     { &global_settings.theme_colour, LANG_HINT_THEME_COLOUR },
     { &global_settings.classic_colour, LANG_HINT_THEME_COLOUR },
     { &global_settings.tinted_background, LANG_HINT_TINTED_BACKGROUND },
+#ifdef UI_THEME_HAS_PAPAYA
+    { &global_settings.papaya_style, LANG_HINT_PAPAYA_STYLE },
+#endif
 #endif
 #ifdef BOOT_LOGO_CHOICE
     { &global_settings.boot_logo, LANG_HINT_BOOT_LOGO },

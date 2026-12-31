@@ -142,6 +142,14 @@ pixel taller than the capitals, the others at the font's em.
   other colours, so it is under Modern's licence. For the 320x240 screen alone.
   `make_zune_theme.py` writes its skins and pictures, light and dark (see
   `Zune/README.md`).
+- **Papaya**: rounded cards in the album cover's colours, in three styles, added
+  in this copy of RockWheel, not by its author. Its signs, stars and battery
+  are Neo's in other colours, so it is under Neo's licence. For the 320x240
+  screen alone. `make_papaya_theme.py` writes its skins and pictures, light and
+  dark (see `Papaya/README.md`). Its fonts, `Papaya-Small`, `Papaya-List`,
+  `Papaya-Title` and `Papaya-Poster`, are Google Sans Flex and Inter, both under
+  the SIL Open Font License 1.1 (`Papaya-OFL.txt`, `Inter-OFL.txt`), made by
+  `make_papaya_fonts.py`.
 - **iClassic Square** by Humberto Santana, derived from iLike by Alan Brito, itself
   ported from the 176x132 version by Hayden Pearce.
   https://themes.rockbox.org/index.php?themeid=1311&target=ipodvideo

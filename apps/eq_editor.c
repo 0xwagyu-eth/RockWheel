@@ -51,6 +51,9 @@
 #include "eq_curve.h"
 #include "menus/eq_menu.h"
 #include "eq_editor.h"
+#ifdef UI_THEME_HAS_PAPAYA
+#include "gui/papaya_shapes.h"
+#endif
 
 /* The editor's layout, in the screen's pixels. The plot spans 20 Hz to
    20 kHz across its columns and +-12 dB down its rows: half a dB, a step of
@@ -323,8 +326,54 @@ static void curve_line(const short *y16, int w16, unsigned c)
 
 static short ys[PLOT_X1 - PLOT_X0 + 1];
 
+#ifdef UI_THEME_HAS_PAPAYA
+/* Papaya's: each band a round pill, filled up to its gain, the ten side by
+   side as far apart, whatever their frequencies; a band's view has the curve */
+#define PILL_W 24
+static bool pills(void)
+{
+    return ui_theme_papaya() && !band_view;
+}
+
+static int pill_centre(int band)
+{
+    return PLOT_X0 + (2 * band + 1) * (PLOT_X1 + 1 - PLOT_X0) / (2 * EQ_NUM_BANDS);
+}
+
+static void draw_pills(void)
+{
+    const struct eq_band_setting *const bands = global_settings.eq_custom;
+    const struct papaya_canvas c = { FBADDR(0, 0), LCD_FBWIDTH,
+                                     0, 0, LCD_WIDTH, LCD_HEIGHT };
+    const unsigned track = ui_colour(UI_COLOUR_GROUP_BAR);
+    const unsigned accent = ui_colour(UI_COLOUR_SELECTOR_START);
+    for (int i = 0; i < EQ_NUM_BANDS; i++)
+    {
+        const int x = pill_centre(i) - PILL_W / 2;
+        const int gain = comparing ? 0
+                         : MAX(-GAIN_MAX, MIN(bands[i].gain, GAIN_MAX));
+        /* its round end's middle at the gain */
+        const int high = PILL_W + (gain + GAIN_MAX) * (PLOT_H - PILL_W) / (2 * GAIN_MAX);
+        const bool chosen = i == sel && !comparing;
+        papaya_fill(&c, x, plot_top, PILL_W, PLOT_H, PILL_W / 2, track);
+        papaya_fill(&c, x, plot_top + PLOT_H - high, PILL_W, high, PILL_W / 2,
+                    chosen ? accent : mix(track, accent, comparing ? 25 : 45));
+        if (chosen)
+            papaya_fill(&c, x + PILL_W / 2 - 3, plot_top + PLOT_H - high + PILL_W / 2 - 3,
+                        6, 6, 3, ui_colour(UI_COLOUR_SELECTOR_TEXT));
+    }
+}
+#endif
+
 static void draw_plot(void)
 {
+#ifdef UI_THEME_HAS_PAPAYA
+    if (pills())
+    {
+        draw_pills();
+        return;
+    }
+#endif
     const struct eq_band_setting *bands = global_settings.eq_custom;
     const int n = PLOT_X1 - PLOT_X0 + 1;
     /* the chosen band's column, an octave less 2 px each side */
@@ -549,6 +598,15 @@ static void draw_axis(void)
     /* every other one where neighbours would touch, from the first: the
        chosen one's column shows where it is */
     const int chosen = comparing ? -1 : sel;
+#ifdef UI_THEME_HAS_PAPAYA
+    if (pills())
+    {
+        for (int i = 0; i < EQ_NUM_BANDS; i++)
+            text_centred(fonts.axis, pill_centre(i), axis_y, band_label[i],
+                         i == chosen ? col.text : col.dim);
+        return;
+    }
+#endif
     bool thin = false;
     for (int i = 1; i < EQ_NUM_BANDS && !thin; i++)
     {

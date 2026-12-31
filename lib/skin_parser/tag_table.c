@@ -218,6 +218,9 @@ static const struct tag_info legal_tags[] =
     TAG(SKIN_TOKEN_MENU_WIDE,             "LW", "", SKIN_REFRESH_DYNAMIC),
     /* the main menu is the list shown: Zune's has its place and no heading */
     TAG(SKIN_TOKEN_MENU_HOME,             "LH", "", SKIN_REFRESH_DYNAMIC),
+    /* Papaya's row of buttons, drawn by the theme's code in its viewport:
+       play or pause, shuffle and repeat as they are (gui/papaya.c) */
+    TAG(SKIN_TOKEN_PLAY_BUTTONS,          "nB", "", SKIN_REFRESH_DYNAMIC),
     /* the volume by the share of the volume bar, as "Volume: 62%", or with
        the limit, if one is set, as "Volume: 62/80%"; %nv(1) the level alone,
        "62%" or "62/80%"; %nv(2) beside the name, "Volume 62%"; Night Mode on */

@@ -16,6 +16,9 @@
  *
  ****************************************************************************/
 #include "config.h"
+#include "gui/papaya.h"
+#include "gui/papaya_shapes.h"
+#include "config.h"
 #include <string.h>
 #include "lcd.h"
 #include "kernel.h"
@@ -92,6 +95,12 @@ static bool lent;
    (transition_give_back_shade()): its frame in old_pic goes up off the
    screen drawn next */
 static bool shade;
+#ifdef UI_THEME_HAS_PAPAYA
+/* A cover's glide (transition_begin_glide()): where it is on the old screen */
+static bool glide;
+static short glide_from[5];
+#define GLIDE_TICKS (HZ * 32 / 100)
+#endif
 
 /* The doors, as stock 2.0.5's Cover Flow opens from Music's menu, and in
    the themes with that Cover Flow, and on the iPod photo, any screen of the
@@ -350,6 +359,9 @@ static int doors_edge(void)
 void transition_begin(enum transition_dir dir)
 {
     transition_cancel();
+#ifdef UI_THEME_HAS_PAPAYA
+    glide = false;
+#endif
     view_kind = 0;
     band_h = 0;
     shade = false;
@@ -393,6 +405,9 @@ void transition_begin_wide(enum transition_dir dir)
 static void view_begin(int top_row, bool strip, int motion)
 {
     transition_cancel();
+#ifdef UI_THEME_HAS_PAPAYA
+    glide = false;
+#endif
     view_kind = 0;
     band_h = 0;
     shade = false;
@@ -869,6 +884,116 @@ static void shade_run(const fb_data *over, const fb_data *under, bool down)
     lcd_set_viewport(vp);
 }
 
+#ifdef UI_THEME_HAS_PAPAYA
+void transition_begin_glide(const short from[5])
+{
+    transition_cancel();
+    if (!ui_theme_papaya() || lent)
+        return;
+    view_kind = 0;
+    band_h = 0;
+    shade = close_split = false;
+    memcpy(glide_from, from, sizeof(glide_from));
+    struct viewport *vp = lcd_set_viewport(NULL);
+    for (int y = 0; y < LCD_HEIGHT; y++)
+        memcpy(old_pic + y * LCD_WIDTH, row(y), LCD_WIDTH * sizeof(fb_data));
+    lcd_set_viewport(vp);
+    top = 0;
+    rows = LCD_HEIGHT;
+    old_width = LCD_WIDTH;
+    old_bar_read = false;
+    pending_dir = TRANSITION_FORWARD;
+    glide = pending = true;
+    /* the song starts and its cover is read before Now Playing is drawn */
+    lcd_hold_updates(HZ * 3 / 2);
+}
+
+/* the cover's shape in a picture of the screen, in the ground beside it */
+static void glide_clear(fb_data *pic, const short *box)
+{
+    const struct papaya_canvas c = { pic, LCD_WIDTH, 0, 0, LCD_WIDTH, LCD_HEIGHT };
+    papaya_fill(&c, box[0], box[1], box[2], box[3], box[4],
+                pic[box[1] * LCD_WIDTH + MAX(box[0] - 2, 0)]);
+}
+
+/* The cover of Now Playing as it is drawn there, from its place on the old
+   screen to its own, larger or smaller on the way, its corners rounded as it
+   goes; the rest of the old screen going over into the new one's */
+static void glide_run(void)
+{
+    static fb_data cover[PAPAYA_NP_COVER * PAPAYA_NP_COVER];
+    static short column[PAPAYA_NP_COVER + 1];
+    short to[5];
+    if (!papaya_np_cover(to, cover))
+    {
+        lcd_update();
+        return;
+    }
+    struct viewport *vp = lcd_set_viewport(NULL);
+    for (int y = 0; y < LCD_HEIGHT; y++)
+        memcpy(new_pic + y * LCD_WIDTH, row(y), LCD_WIDTH * sizeof(fb_data));
+    glide_clear(old_pic, glide_from);
+    glide_clear(new_pic, to);
+
+    lcd_own_updates(true);
+    lcd_update_wait();
+    cpu_boost(true);
+    const long start = current_tick;
+    long now = start;
+    int t;
+    do
+    {
+        while (current_tick == now)
+            yield();
+        lcd_update_wait();
+        now = current_tick;
+        t = MIN(now - start, GLIDE_TICKS);
+        /* 3 t^2 - 2 t^3, of 1024 */
+        const int s = t * 1024 / GLIDE_TICKS;
+        const int e = (s * s >> 10) * (3 * 1024 - 2 * s) >> 10;
+        short at[5];
+        for (int i = 0; i < 5; i++)
+            at[i] = glide_from[i] + (to[i] - glide_from[i]) * e / 1024;
+        for (int y = 0; y < LCD_HEIGHT; y++)
+        {
+            fb_data *const dst = row(y);
+            const fb_data *const o = old_pic + y * LCD_WIDTH;
+            const fb_data *const n = new_pic + y * LCD_WIDTH;
+            for (int x = 0; x < LCD_WIDTH; x++)
+                dst[x] = o[x] == n[x] ? n[x] : papaya_mix(o[x], n[x], e >> 4);
+        }
+        const int r = MIN(at[4], MIN(at[2], at[3]) / 2);
+        const uint16_t *const insets = r > 0 ? papaya_insets(r) : NULL;
+        for (int x = 0; x < at[2]; x++)
+            column[x] = x * PAPAYA_NP_COVER / at[2];
+        for (int y = 0; y < at[3]; y++)
+        {
+            fb_data *const dst = row(at[1] + y) + at[0];
+            const fb_data *const src = cover + y * PAPAYA_NP_COVER / at[3] * PAPAYA_NP_COVER;
+            const int edge = MIN(y, at[3] - 1 - y);
+            const uint16_t *const in = edge < r ? insets + edge * 4 : NULL;
+            const int part = in ? in[3] / 16 : 0, whole = in ? (in[0] + 15) / 16 : 0;
+            for (int x = part; x < at[2] - part; x++)
+            {
+                const int side = MIN(x, at[2] - 1 - x);
+                const fb_data p = src[column[x]];
+                dst[x] = side >= whole ? p : papaya_mix(dst[x], p, papaya_inside(in, side));
+            }
+        }
+        if (t < GLIDE_TICKS)
+            lcd_update_rect(0, 0, LCD_WIDTH, LCD_HEIGHT);
+    } while (t < GLIDE_TICKS);
+    cpu_boost(false);
+    /* Now Playing as it was drawn, its cover back in its place */
+    for (int y = 0; y < LCD_HEIGHT; y++)
+        memcpy(row(y), new_pic + y * LCD_WIDTH, LCD_WIDTH * sizeof(fb_data));
+    papaya_np_cover_back(to, cover);
+    lcd_own_updates(false);
+    lcd_update();
+    lcd_set_viewport(vp);
+}
+#endif
+
 void transition_run(void)
 {
     if (!pending)
@@ -882,6 +1007,15 @@ void transition_run(void)
         return;
     }
     sliding = true;
+#ifdef UI_THEME_HAS_PAPAYA
+    if (glide)
+    {
+        glide = false;
+        glide_run();
+        sliding = false;
+        return;
+    }
+#endif
     if (shade)
     {
         /* the screen under the Control Center, drawn again, from under its

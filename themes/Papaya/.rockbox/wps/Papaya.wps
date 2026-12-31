@@ -1,0 +1,231 @@
+# Papaya: Now Playing. Made by themes/tools/make_papaya_theme.py
+%wd
+%Fl(2,Papaya-Title.fnt)
+%Fl(4,Papaya-Small.fnt)
+%Fl(5,Papaya-Small.fnt)
+%Fl(6,Papaya-Small.fnt)
+%Fl(7,Papaya-Poster.fnt)
+%xl(B,Battery.bmp,0,0,43)
+%xl(P,Playing Status.bmp,0,0,4)
+%xl(H,Hold.bmp,0,0)
+%xl(N,Night.bmp,0,0)
+%xl(M,Night.bmp,19,0)
+%xl(D,Playing Status.bmp,17,0,4)
+%xl(E,Hold.bmp,17,0)
+%xC(B)
+%xC(P)
+%xC(H)
+%xC(N)
+%xC(M)
+%xC(D)
+%xC(E)
+# the views, cycled with the centre button:
+# normal | scrubber | album art | lyrics | rating | speed;
+# in each what Settings > Appearance > Theme > Style asks for:
+# Tiles | Poster | Dial
+%?mw<%?St(papaya style)<%?nW(titlet)<%Vd(tw2)|%Vd(tw1)>%?C<%Vd(artt)|%Vd(nonet)>%Vd(buttons)|%?nW(titlep)<%Vd(pw2)|%Vd(pw1)>%?C<%Vd(artp)|%Vd(nonep)>%Vd(number)|%Vd(ring)%?C<%Vd(artd)|%Vd(noned)>>%?mv(2.0)<%?St(papaya style)<%Vd(volume)|%Vd(volume)|%Vd(volumed)>|%?St(papaya style)<%Vd(tbar)%Vd(tfoot)|%Vd(pbar)%Vd(times)|%Vd(dw)%Vd(times)>>|%?St(papaya style)<%?nW(titlet)<%Vd(tw2)|%Vd(tw1)>%?C<%Vd(artt)|%Vd(nonet)>%Vd(buttons)|%?nW(titlep)<%Vd(pw2)|%Vd(pw1)>%?C<%Vd(artp)|%Vd(nonep)>%Vd(number)|%Vd(dscrub)%?C<%Vd(artd)|%Vd(noned)>>%?St(papaya style)<%Vd(tscrub)%Vd(tfoot)|%Vd(pscrub)%Vd(times)|%Vd(dw)%Vd(times)>|%?C<%Vd(bigart)|%Vd(bignote)>|%Vd(lyrics)%Vd(lbar)|%?St(papaya style)<%?nW(titlet)<%Vd(tw2)|%Vd(tw1)>%?C<%Vd(artt)|%Vd(nonet)>%Vd(buttons)|%?nW(titlep)<%Vd(pw2)|%Vd(pw1)>%?C<%Vd(artp)|%Vd(nonep)>%Vd(number)|%Vd(ring)%?C<%Vd(artd)|%Vd(noned)>>%?St(papaya style)<%Vd(rating)|%Vd(rating)|%Vd(ratingd)>|%?St(papaya style)<%?nW(titlet)<%Vd(tw2)|%Vd(tw1)>%?C<%Vd(artt)|%Vd(nonet)>%Vd(buttons)|%?nW(titlep)<%Vd(pw2)|%Vd(pw1)>%?C<%Vd(artp)|%Vd(nonep)>%Vd(number)|%Vd(ring)%?C<%Vd(artd)|%Vd(noned)>>%?St(papaya style)<%Vd(speed)|%Vd(speed)|%Vd(speedd)>>
+%?St(battery percentage)<%Vd(pnpclock)%?nN<%Vd(pnptitle1)|%Vd(pnptitle0)>|%Vd(npclock)%Vd(nptitle)>
+%Vl(npclock,14,6,64,15,5)%Vf(52514A)
+%al%?cf<%cH:%cM|%cl:%cM>
+%Vl(nptitle,100,6,120,15,5)%Vf(292421)
+%s%ac%Sx(Now Playing)
+%Vl(pnpclock,14,6,64,15,5)%Vf(52514A)
+%al%?cf<%cH:%cM|%cl:%cM>
+%Vl(pnptitle0,100,6,120,15,5)%Vf(292421)
+%s%ac%Sx(Now Playing)
+%Vl(pnptitle1,115,6,90,15,5)%Vf(292421)
+%s%ac%Sx(Now Playing)
+%?St(battery percentage)<%Vd(pbat)%?bl<%Vd(pglyphsl6)|%Vd(pglyphsl6)|%Vd(pglyphsl7)|%Vd(pglyphsl6)|%Vd(pglyphsl6)|%Vd(pglyphsl6)|%Vd(pglyphsl6)|%Vd(pglyphsl6)|%Vd(pglyphsl6)|%Vd(pglyphsl6)|%Vd(pglyphsl6)|%Vd(pglyphsl3)|%Vd(pglyphsl5)|%Vd(pglyphsl3)|%Vd(pglyphsl3)|%Vd(pglyphsl3)|%Vd(pglyphsl3)|%Vd(pglyphsl3)|%Vd(pglyphsl4)|%Vd(pglyphsl3)|%Vd(pglyphsl3)|%Vd(pglyphsl1)|%Vd(pglyphsl3)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl2)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl3)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl2)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl3)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl2)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl3)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl2)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl3)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl2)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl3)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl2)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl3)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl2)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl3)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl2)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl0)>%?nN<%Vd(ppct)|%Vd(ppct)>|%Vd(bat)%?nN<%Vd(moon)%Vd(playn1)|%Vd(playn0)>>
+%Vl(bat,282,8,24,11,-)
+%?bp<%?bc<%?bl<%xd(Bw)|%xd(Bw)|%xd(Bx)|%xd(By)|%xd(Bz)|%xd(BA)|%xd(BB)|%xd(BC)|%xd(BD)|%xd(BE)|%xd(BF)|%xd(BG)|%xd(BH)|%xd(BI)|%xd(BJ)|%xd(BK)|%xd(BL)|%xd(BM)|%xd(BN)|%xd(BO)|%xd(BP)|%xd(BQ)|%xd(BQ)|%xd(BQ)>|%xd(Ba)>|%?bl<%xd(Bb)|%xd(Bb)|%xd(Bc)|%xd(Bd)|%xd(Be)|%xd(Bf)|%xd(Bg)|%xd(Bh)|%xd(Bi)|%xd(Bj)|%xd(Bk)|%xd(Bl)|%xd(Bm)|%xd(Bn)|%xd(Bo)|%xd(Bp)|%xd(Bq)|%xd(Br)|%xd(Bs)|%xd(Bt)|%xd(Bu)|%xd(Bv)|%xd(Bv)|%xd(Bv)>>
+%Vl(playn0,263,8,13,11,-)
+%?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)>>
+%Vl(moon,265,8,11,11,-)
+%xd(N)
+%Vl(playn1,246,8,13,11,-)
+%?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)>>
+%Vl(pbat,282,8,24,11,-)
+%?bp<%?bc<%?bl<%xd(Bw)|%xd(Bw)|%xd(Bx)|%xd(By)|%xd(Bz)|%xd(BA)|%xd(BB)|%xd(BC)|%xd(BD)|%xd(BE)|%xd(BF)|%xd(BG)|%xd(BH)|%xd(BI)|%xd(BJ)|%xd(BK)|%xd(BL)|%xd(BM)|%xd(BN)|%xd(BO)|%xd(BP)|%xd(BQ)|%xd(BQ)|%xd(BQ)>|%xd(Ba)>|%?bl<%xd(Bb)|%xd(Bb)|%xd(Bc)|%xd(Bd)|%xd(Be)|%xd(Bf)|%xd(Bg)|%xd(Bh)|%xd(Bi)|%xd(Bj)|%xd(Bk)|%xd(Bl)|%xd(Bm)|%xd(Bn)|%xd(Bo)|%xd(Bp)|%xd(Bq)|%xd(Br)|%xd(Bs)|%xd(Bt)|%xd(Bu)|%xd(Bv)|%xd(Bv)|%xd(Bv)>>
+%Vl(ppct,246,6,33,15,5)%Vf(52514A)
+%aR%?bl<|%bl%%>
+%Vl(pglyphsl0,211,8,30,11,-)
+%?nN<%xd(M)%?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)>>|%?mh<%xd(E)|%?mp<|%xd(Da)|%xd(Db)|%xd(Dc)|%xd(Dd)>>>
+%Vl(pglyphsl1,216,8,30,11,-)
+%?nN<%xd(M)%?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)>>|%?mh<%xd(E)|%?mp<|%xd(Da)|%xd(Db)|%xd(Dc)|%xd(Dd)>>>
+%Vl(pglyphsl2,217,8,30,11,-)
+%?nN<%xd(M)%?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)>>|%?mh<%xd(E)|%?mp<|%xd(Da)|%xd(Db)|%xd(Dc)|%xd(Dd)>>>
+%Vl(pglyphsl3,219,8,30,11,-)
+%?nN<%xd(M)%?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)>>|%?mh<%xd(E)|%?mp<|%xd(Da)|%xd(Db)|%xd(Dc)|%xd(Dd)>>>
+%Vl(pglyphsl4,220,8,30,11,-)
+%?nN<%xd(M)%?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)>>|%?mh<%xd(E)|%?mp<|%xd(Da)|%xd(Db)|%xd(Dc)|%xd(Dd)>>>
+%Vl(pglyphsl5,222,8,30,11,-)
+%?nN<%xd(M)%?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)>>|%?mh<%xd(E)|%?mp<|%xd(Da)|%xd(Db)|%xd(Dc)|%xd(Dd)>>>
+%Vl(pglyphsl6,224,8,30,11,-)
+%?nN<%xd(M)%?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)>>|%?mh<%xd(E)|%?mp<|%xd(Da)|%xd(Db)|%xd(Dc)|%xd(Dd)>>>
+%Vl(pglyphsl7,227,8,30,11,-)
+%?nN<%xd(M)%?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)>>|%?mh<%xd(E)|%?mp<|%xd(Da)|%xd(Db)|%xd(Dc)|%xd(Dd)>>>
+# never shown: whether the title takes two lines there (%nW)
+%Vl(titlet,164,0,146,44,2)
+%Vl(titlep,14,0,156,56,7)
+%Vl(titled,0,0,1,1,2)
+# the cover, its shape the style's
+%Cl(0,0,140,140,c,c)
+%xl(O,Note Playing.bmp,43,43)
+%xN(O)
+# the ring round the dial's, drawn before it
+%Vl(ring,80,28,160,160,-)
+%pb(0,0,160,160)
+%Vl(dscrub,80,28,160,160,-)
+%pb(0,0,160,160,noborder)
+%Vl(artt,12,34,140,140,-)
+%Cd
+%Vl(nonet,12,34,140,140,-)%Vb(DEDBD6)
+%xd(O)%nc
+%Vl(artp,172,34,140,140,-)
+%Cd
+%Vl(nonep,172,34,140,140,-)%Vb(DEDBD6)
+%xd(O)%nc
+%Vl(artd,90,38,140,140,-)
+%Cd
+%Vl(noned,90,38,140,140,-)%Vb(DEDBD6)
+%xd(O)%nc
+# Tiles
+%Vl(tw1,164,36,146,22,2)%Vf(292421)
+%nw(1)%iE
+%Vl(tw1,164,61,146,17,4)%Vf(52554A)
+%s%al%?kk<%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>|%?id<%id|%Sx(Unknown Album)>|%?ia<%ia|%?iA<%iA|%Sx(Unknown Author)>>>
+%Vl(tw1,164,78,146,16,4)%Vf(52514A)
+%s%al%?kk<%?id<%id|%Sx(Unknown Album)>|%kd|%?kc<%kc|%id>>
+%Vl(tw2,164,36,146,44,2)%Vf(292421)
+%nw(1)
+%nw(2)%iE
+%Vl(tw2,164,83,146,17,4)%Vf(52554A)
+%s%al%?kk<%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>|%?id<%id|%Sx(Unknown Album)>|%?ia<%ia|%?iA<%iA|%Sx(Unknown Author)>>>
+%Vl(tw2,164,100,146,16,4)%Vf(52514A)
+%s%al%?kk<%?id<%id|%Sx(Unknown Album)>|%kd|%?kc<%kc|%id>>
+# play or pause, shuffle, repeat
+%Vl(buttons,164,134,144,40,-)
+%nB
+%Vl(tbar,12,182,296,28,4)
+%pb(0,0,296,28)
+%Vl(tscrub,12,182,296,28,4)
+%pb(0,0,296,28,noborder)
+%Vl(tfoot,16,216,110,15,4)%Vf(52514A)
+%al%pp %Sx(of) %pe%?kp<  %kp>
+%Vl(tfoot,194,216,110,15,4)%Vf(52514A)
+%ar%?kk<%?St(now playing format)<%fB>|%?ks<%ks>|%?ks<%ks>>
+%xl(G,Ratings.bmp,0,0,11)
+%xC(G)
+%xl(g,Ratings RTL.bmp,68,0,11)
+%xC(g)
+%Vl(tfoot,126,218,68,12,-)
+%?St(now playing rating)<%?Sr<%?rr<%xd(ga)|%xd(gb)|%xd(gc)|%xd(gd)|%xd(ge)|%xd(gf)|%xd(gg)|%xd(gh)|%xd(gi)|%xd(gj)|%xd(gk)>|%?rr<%xd(Ga)|%xd(Gb)|%xd(Gc)|%xd(Gd)|%xd(Ge)|%xd(Gf)|%xd(Gg)|%xd(Gh)|%xd(Gi)|%xd(Gj)|%xd(Gk)>>|%?rr<|%?Sr<%?rr<%xd(ga)|%xd(gb)|%xd(gc)|%xd(gd)|%xd(ge)|%xd(gf)|%xd(gg)|%xd(gh)|%xd(gi)|%xd(gj)|%xd(gk)>|%?rr<%xd(Ga)|%xd(Gb)|%xd(Gc)|%xd(Gd)|%xd(Ge)|%xd(Gf)|%xd(Gg)|%xd(Gh)|%xd(Gi)|%xd(Gj)|%xd(Gk)>>>>
+# Poster
+%Vl(pw1,14,36,156,28,7)%Vf(292421)
+%nw(1)%iE
+%Vl(pw1,14,67,156,18,1)%Vf(52554A)
+%s%al%?kk<%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>|%?id<%id|%Sx(Unknown Album)>|%?ia<%ia|%?iA<%iA|%Sx(Unknown Author)>>>
+%Vl(pw1,14,85,156,16,4)%Vf(52514A)
+%s%al%?kk<%?id<%id|%Sx(Unknown Album)>|%kd|%?kc<%kc|%id>>
+%Vl(pw2,14,36,156,56,7)%Vf(292421)
+%nw(1)
+%nw(2)%iE
+%Vl(pw2,14,95,156,18,1)%Vf(52554A)
+%s%al%?kk<%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>|%?id<%id|%Sx(Unknown Album)>|%?ia<%ia|%?iA<%iA|%Sx(Unknown Author)>>>
+%Vl(pw2,14,113,156,16,4)%Vf(52514A)
+%s%al%?kk<%?id<%id|%Sx(Unknown Album)>|%kd|%?kc<%kc|%id>>
+%Vl(number,14,148,150,28,7)%Vf(6B6963)
+%al%pp/%pe
+%Vl(pbar,14,186,292,16,-)
+%pb(0,0,292,16)
+%Vl(pscrub,14,186,292,16,-)
+%pb(0,0,292,16,noborder)
+# Dial
+%Vl(dw,14,190,292,22,2)%Vf(292421)
+%s%ac%?it<%it|%fn>
+# the times under both
+%Vl(times,14,214,60,15,4)%Vf(52514A)
+%al%pc
+%Vl(times,246,214,60,15,4)%Vf(52514A)
+%ar-%pr
+%Vl(times,76,214,168,15,4)%Vf(52554A)
+%s%ac%?St(papaya style)<|%?kk<%?St(now playing format)<%fB>|%?ks<%ks>|%?ks<%ks>>|%?kk<%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>|%?id<%id|%Sx(Unknown Album)>|%?ia<%ia|%?iA<%iA|%Sx(Unknown Author)>>>>
+# never shown, it only gives %fB the font of the bitrate
+%Vl(bitrate,0,0,1,1,4)
+# five large stars; the wheel sets them
+%xl(T,Stars.bmp,0,0,6)
+%xC(T)
+%xl(t,Stars RTL.bmp,0,0,6)
+%xC(t)
+%xl(hsl0,Half Star.bmp,0,0)
+%xC(hsl0)
+%xl(hsr0,Half Star RTL.bmp,103,0)
+%xC(hsr0)
+%xl(hsl1,Half Star.bmp,26,0)
+%xC(hsl1)
+%xl(hsr1,Half Star RTL.bmp,77,0)
+%xC(hsr1)
+%xl(hsl2,Half Star.bmp,52,0)
+%xC(hsl2)
+%xl(hsr2,Half Star RTL.bmp,51,0)
+%xC(hsr2)
+%xl(hsl3,Half Star.bmp,78,0)
+%xC(hsl3)
+%xl(hsr3,Half Star RTL.bmp,25,0)
+%xC(hsr3)
+%xl(hsl4,Half Star.bmp,104,0)
+%xC(hsl4)
+%xl(hsr4,Half Star RTL.bmp,-1,0)
+%xC(hsr4)
+%xl(slower,Pitch Slower.bmp,0,0)
+%xl(faster,Pitch Faster.bmp,0,0)
+# in the bar's place: the volume as the wheel turns, the stars, and
+# Pitch, or a podcast's or a book's speed
+%Vl(volume,0,178,320,62,-)
+%Vl(volume,12,182,296,28,4)
+%pv(0,0,296,28)
+%Vl(volume,14,220,292,15,4)%Vf(52514A)
+%ac%nv
+%Vl(rating,0,178,320,62,-)
+%Vl(rating,99,198,121,17,-)
+%?Sr<%?rr<%xd(ta)|%xd(ta)%xd(hsr0)|%xd(tb)|%xd(tb)%xd(hsr1)|%xd(tc)|%xd(tc)%xd(hsr2)|%xd(td)|%xd(td)%xd(hsr3)|%xd(te)|%xd(te)%xd(hsr4)|%xd(tf)>|%?rr<%xd(Ta)|%xd(Ta)%xd(hsl0)|%xd(Tb)|%xd(Tb)%xd(hsl1)|%xd(Tc)|%xd(Tc)%xd(hsl2)|%xd(Td)|%xd(Td)%xd(hsl3)|%xd(Te)|%xd(Te)%xd(hsl4)|%xd(Tf)>>
+%Vl(speed,0,178,320,62,-)
+%Vl(speed,34,182,252,28,-)
+%kb(0,0,252,28)
+%Vl(speed,14,190,13,13,-)
+%xd(slower)
+%Vl(speed,293,190,13,13,-)
+%xd(faster)
+%Vl(speed,14,220,292,15,4)%Vf(52514A)
+%ac%kv
+# in the bar's place: the volume as the wheel turns, the stars, and
+# Pitch, or a podcast's or a book's speed
+%Vl(volumed,0,190,320,50,-)
+%Vl(volumed,12,194,296,24,4)
+%pv(0,0,296,24)
+%Vl(volumed,14,220,292,15,4)%Vf(52514A)
+%ac%nv
+%Vl(ratingd,0,190,320,50,-)
+%Vl(ratingd,99,210,121,17,-)
+%?Sr<%?rr<%xd(ta)|%xd(ta)%xd(hsr0)|%xd(tb)|%xd(tb)%xd(hsr1)|%xd(tc)|%xd(tc)%xd(hsr2)|%xd(td)|%xd(td)%xd(hsr3)|%xd(te)|%xd(te)%xd(hsr4)|%xd(tf)>|%?rr<%xd(Ta)|%xd(Ta)%xd(hsl0)|%xd(Tb)|%xd(Tb)%xd(hsl1)|%xd(Tc)|%xd(Tc)%xd(hsl2)|%xd(Td)|%xd(Td)%xd(hsl3)|%xd(Te)|%xd(Te)%xd(hsl4)|%xd(Tf)>>
+%Vl(speedd,0,190,320,50,-)
+%Vl(speedd,34,194,252,24,-)
+%kb(0,0,252,24)
+%Vl(speedd,14,200,13,13,-)
+%xd(slower)
+%Vl(speedd,293,200,13,13,-)
+%xd(faster)
+%Vl(speedd,14,220,292,15,4)%Vf(52514A)
+%ac%kv
+# the large cover, and the note in its place
+%Vl(bigart,60,34,200,200,-)
+%Cl(0,0,200,200,c,c)
+%Cd
+%xl(L,Note Large.bmp,58,58)
+%xN(L)
+%Vl(bignote,60,34,200,200,-)%Vb(DEDBD6)
+%xd(L)%nc
+# the lyrics over the bar
+%Vl(lyrics,12,32,296,170,1)%Vf(292421)
+%Vl(lbar,12,206,296,26,4)
+%pb(0,0,296,26)

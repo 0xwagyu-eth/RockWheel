@@ -29312,3 +29312,87 @@
     *: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_THEME_PAPAYA
+  desc: a value of Theme under Settings > Appearance: the name of a look, after the fruit, a proper name kept as it is
+  user: core
+  <source>
+    *: "Papaya"
+  </source>
+  <dest>
+    *: "Papaya"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_PAPAYA_STYLE
+  desc: in Settings > Appearance > Theme in Papaya: how Now Playing and the albums are laid out
+  user: core
+  <source>
+    *: "Style"
+  </source>
+  <dest>
+    *: "Style"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_PAPAYA_TILES
+  desc: a value of Style in Papaya: large rounded covers side by side
+  user: core
+  <source>
+    *: "Tiles"
+  </source>
+  <dest>
+    *: "Tiles"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_PAPAYA_POSTER
+  desc: a value of Style in Papaya: the screen in one bright colour with large heavy words
+  user: core
+  <source>
+    *: "Poster"
+  </source>
+  <dest>
+    *: "Poster"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_PAPAYA_DIAL
+  desc: a value of Style in Papaya: round covers on an arc, as on a rotary dial
+  user: core
+  <source>
+    *: "Dial"
+  </source>
+  <dest>
+    *: "Dial"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HINT_PAPAYA_STYLE
+  desc: the explanation under Style in Settings > Appearance > Theme while it is selected
+  user: core
+  <source>
+    *: "How Now Playing and the albums look."
+  </source>
+  <dest>
+    *: "How Now Playing and the albums look."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>

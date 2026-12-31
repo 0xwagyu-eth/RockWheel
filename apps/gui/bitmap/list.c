@@ -1486,6 +1486,10 @@ void list_draw(struct screen *display, struct gui_synclist *list)
     {
         i = row == start && pinned >= 0 ? pinned : row;
         const bool light_group = light && list->callback_is_group(i, list->data);
+        /* a card of its own, but for a group's name */
+        linedes.card = screen == SCREEN_MAIN && ui_metric(UI_METRIC_ROW_CARD)
+                       && !(list->callback_is_group
+                            && list->callback_is_group(i, list->data));
         const bool section_name = classic_sections
                                   && list->callback_is_group(i, list->data);
         /* do the text */
@@ -1526,7 +1530,8 @@ void list_draw(struct screen *display, struct gui_synclist *list)
         /* the padding moves the text only, the selection stays full width;
            a list with covers has its own in a theme that names one, for its
            rows without a cover */
-        const int row_start = line_indent + indent + (covers && edge ? COVER_EDGE_X : 0);
+        const int row_start = line_indent + indent + (covers && edge ? COVER_EDGE_X : 0)
+                              + (covers ? ui_metric(UI_METRIC_ROW_COVER_X) : 0);
         line_indent = row_start + (covers && ui_metric(UI_METRIC_ROW_COVER_INSET) ?
                                    ui_metric(UI_METRIC_ROW_COVER_INSET)
                                    : global_settings.list_text_padding);
@@ -1837,6 +1842,8 @@ void list_draw(struct screen *display, struct gui_synclist *list)
                 const unsigned ground = display->get_background();
                 if (is_selected)
                     display->set_background(linedes.line_color);
+                else if (linedes.card)
+                    display->set_background(ui_colour(UI_COLOUR_GROUP_BAR));
                 line_round_corners(display, list_info.x + cover_x, cover_y,
                                    LINE_COVER_SIZE, cover_h, radius);
                 display->set_background(ground);

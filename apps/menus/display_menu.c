@@ -200,7 +200,8 @@ MENUITEM_SETTING_SHARED(brightness_item, &global_settings.brightness, NULL);
    as Off there */
 static bool theme_has_cover_colours(void)
 {
-    return ui_theme_current()->cover_colours || ui_theme_current()->cover_tone;
+    return !ui_theme_papaya()
+           && (ui_theme_current()->cover_colours || ui_theme_current()->cover_tone);
 }
 
 static int cover_colours_callback(int action,
@@ -368,7 +369,8 @@ static int theme_colour_callback(int action,
 {
     (void)this_item;
     (void)this_list;
-    if (action == ACTION_REQUEST_MENUITEM && !ui_theme_current()->cover_tone)
+    if (action == ACTION_REQUEST_MENUITEM
+        && (!ui_theme_current()->cover_tone || ui_theme_papaya()))
         return ACTION_EXIT_MENUITEM;
     return action;
 }
@@ -443,6 +445,21 @@ static int zune_colour_callback(int action,
 MENUITEM_SETTING(zune_colour_item, &global_settings.zune_colour,
                  zune_colour_callback);
 #endif
+#ifdef UI_THEME_HAS_PAPAYA
+/* and Papaya's style */
+static int papaya_style_callback(int action,
+                                 const struct menu_item_ex *this_item,
+                                 struct gui_synclist *this_list)
+{
+    (void)this_item;
+    (void)this_list;
+    if (action == ACTION_REQUEST_MENUITEM && !ui_theme_papaya())
+        return ACTION_EXIT_MENUITEM;
+    return action;
+}
+MENUITEM_SETTING(papaya_style_item, &global_settings.papaya_style,
+                 papaya_style_callback);
+#endif
 #endif
 #ifdef HAVE_MOVING_COVER
 /* none with Album Art off, nor in a theme without the pane, as there's no
@@ -516,6 +533,9 @@ MAKE_MENU_DYNTEXT(theme_folder, theme_row_name, NULL, Icon_NOICON,
           &ui_theme_item, &classic_colour_item, &dieter_colour_item,
 #ifdef UI_THEME_HAS_ZUNE
           &zune_colour_item,
+#endif
+#ifdef UI_THEME_HAS_PAPAYA
+          &papaya_style_item,
 #endif
           &theme_colour_item, &tinted_background_item,
 #if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)

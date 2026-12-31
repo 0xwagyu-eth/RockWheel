@@ -20,6 +20,7 @@
  ****************************************************************************/
 #include "disk.h"
 #include "config.h"
+#include "gui/papaya.h"
 #include <stdio.h>
 #include "string-extra.h"
 #include "core_alloc.h"
@@ -837,10 +838,20 @@ void draw_format_bitrate(struct gui_wps *gwps, struct skin_viewport *skin_viewpo
         }
     }
 
+    /* in Papaya at the right end, in Poster in the middle between the times */
+    int left = 0;
+#ifdef UI_THEME_HAS_PAPAYA
+    if (ui_theme_papaya())
+    {
+        left = vp->width - mark_w - MARK_GAP - (has_depth ? rate_width : 0)
+               - (has_depth && bitrate_width ? BITRATE_GAP : 0) - bitrate_width;
+        left = MAX(global_settings.papaya_style == UI_PAPAYA_TILES ? left : left / 2, 0);
+    }
+#endif
     const unsigned old_fg = display->get_foreground();
     /* a theme with a tone has it neutral, as the album's line over it: not
        the tint its small text takes */
-    unsigned colour = ui_theme_current()->cover_tone
+    unsigned colour = ui_theme_current()->cover_tone && !ui_theme_papaya()
         ? ui_theme_look(global_settings.dark_theme)->colour[UI_COLOUR_BITRATE]
         : ui_colour(UI_COLOUR_BITRATE);
 #ifdef HAVE_ALBUMART
@@ -857,11 +868,11 @@ void draw_format_bitrate(struct gui_wps *gwps, struct skin_viewport *skin_viewpo
        are 7, their middle half a row under the capsule's) */
     const int baseline = FORMAT_TEXT_Y + font_get(format_font)->ascent - 1;
     const int text_y = baseline + 1 - font_get(bitrate_font)->ascent;
-    draw_format_mark(display, VP_IS_RTL(vp) ? vp->width - mark_w : 0,
+    draw_format_mark(display, VP_IS_RTL(vp) ? vp->width - mark_w : left,
                      baseline + 2 - MARK_ROWS, label, mark_w);
 
     display->set_drawmode(DRMODE_FG);
-    int x = mark_w + MARK_GAP;
+    int x = left + mark_w + MARK_GAP;
     if (has_depth)
     {
         display->putsxy(x, text_y, rate);
@@ -1862,6 +1873,18 @@ void draw_progressbar(struct gui_wps *gwps, struct skin_viewport* skin_viewport,
         length = 1;
         end = 0;
     }
+
+#ifdef UI_THEME_HAS_PAPAYA
+    /* a bar without a picture, noborder for the scrubber's */
+    if (ui_theme_papaya() && (pb->horizontal || width == height)
+        && !SKINOFFSETTOPTR(get_skin_buffer(gwps->data), pb->image)
+        && display->screen_type == SCREEN_MAIN)
+    {
+        papaya_bar(display, x, y, width, height, length, end,
+                   pb->type != SKIN_TOKEN_PROGRESSBAR, pb->noborder);
+        return;
+    }
+#endif
 
     if (!pb->horizontal)
     {
@@ -3194,6 +3217,17 @@ static void draw_cover(struct gui_wps *gwps, struct skin_albumart *aa,
     /* Now Playing's, where the theme rounds them: not the one that fills the
        main menu's pane */
     if (aa->width > 0 && aa->width < 240)
+#ifdef UI_THEME_HAS_PAPAYA
+    {
+        if (ui_theme_papaya())
+        {
+            papaya_cover(display, x, y, MIN(w, sw), MIN(h, sh),
+                         gwps == skin_get_gwps(WPS, SCREEN_MAIN));
+            return;
+        }
+    }
+    if (aa->width > 0 && aa->width < 240)
+#endif
         line_round_corners(display, x, y, MIN(w, sw), MIN(h, sh),
                            ui_metric(UI_METRIC_COVER_RADIUS));
 }

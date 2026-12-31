@@ -2059,6 +2059,178 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
         },
     },
 #endif
+#ifdef UI_THEME_HAS_PAPAYA
+    /* Papaya: Neo's names for its surfaces (tone_surfaces), each made in the
+       last cover's hue (papaya_make()): a card a row, the selected one a
+       pill of a pastel of that hue with dark text, or on the light ground a
+       deep one with white */
+    [UI_THEME_PAPAYA] = {
+        .look = {
+            {
+                .skin = "Papaya",
+                .backdrop = "-",
+                .colour = {
+                    [UI_COLOUR_TEXT]            = RGB(0x29, 0x24, 0x21),
+                    [UI_COLOUR_GROUND]          = RGB(0xef, 0xeb, 0xe7),
+                    [UI_COLOUR_GROUP_TEXT]      = RGB(0x52, 0x51, 0x4a),
+                    [UI_COLOUR_GROUP_BAR]       = RGB(0xde, 0xdb, 0xd6),
+                    [UI_COLOUR_GROUP_RULE]      = RGB(0xde, 0xdb, 0xd6),
+                    [UI_COLOUR_GROUP_NAME]      = RGB(0x29, 0x24, 0x21),
+                    [UI_COLOUR_VALUE]           = RGB(0x52, 0x51, 0x4a),
+                    [UI_COLOUR_VALUE_SELECTED]  = RGB(0x29, 0x24, 0x21),
+                    [UI_COLOUR_INITIAL_BOX]     = RGB(0xc6, 0xcf, 0xde),
+                    [UI_COLOUR_SCROLLBAR_EDGE]  = RGB(0xef, 0xeb, 0xe7),
+                    [UI_COLOUR_SEARCH_SECOND]   = RGB(0x52, 0x51, 0x4a),
+                    [UI_COLOUR_SEARCH_FIELD]    = RGB(0xde, 0xdb, 0xd6),
+                    [UI_COLOUR_SEARCH_RULE]     = RGB(0xe7, 0xdf, 0xd6),
+                    [UI_COLOUR_SEARCH_DIM]      = RGB(0xa5, 0x9e, 0x94),
+                    [UI_COLOUR_SELECTOR_START]  = RGB(0xc6, 0xcf, 0xde),
+                    [UI_COLOUR_SELECTOR_END]    = RGB(0xc6, 0xcf, 0xde),
+                    [UI_COLOUR_SELECTOR_TEXT]   = RGB(0x29, 0x24, 0x21),
+                    [UI_COLOUR_QUIET]           = RGB(0xa5, 0x9e, 0x94),
+                    [UI_COLOUR_LEAD]            = RGB(0x52, 0x51, 0x4a),
+                    [UI_COLOUR_BITRATE]         = RGB(0x52, 0x51, 0x4a),
+                    [UI_COLOUR_RATING_UNSET]    = RGB(0x8c, 0x8e, 0x8c),
+                    [UI_COLOUR_SPLASH_FILL]     = RGB(0x29, 0x24, 0x21),
+                    [UI_COLOUR_SPLASH_TEXT]     = RGB(0xef, 0xeb, 0xe7),
+                    [UI_COLOUR_HINT_TEXT]       = RGB(0x52, 0x51, 0x4a),
+                    [UI_COLOUR_HINT_BAND]       = RGB(0xef, 0xeb, 0xe7),
+                    [UI_COLOUR_SCROLLBAR_THUMB] = RGB(0xa5, 0x9e, 0x94),
+                    [UI_COLOUR_INITIAL_TEXT]    = RGB(0x29, 0x24, 0x21),
+                    [UI_COLOUR_COVER_TILE]      = RGB(0xe7, 0xdf, 0xd6),
+                    [UI_COLOUR_NOTE_TOP]        = RGB(0x6b, 0x69, 0x63),
+                    [UI_COLOUR_NOTE_FOOT]       = RGB(0xa5, 0x9e, 0x94),
+                    [UI_COLOUR_ACCENT]          = RGB(0x52, 0x55, 0x4a),
+                    [UI_COLOUR_BADGE]           = BADGE_LIGHT,
+                },
+                .scrollbar_track = { { 0xef, 0xeb, 0xe7 }, { 0xef, 0xeb, 0xe7 } },
+                .initial_opacity = 16,
+            },
+            {
+                .skin = "Papaya-Dark",
+                .backdrop = "-",
+                .colour = {
+                    [UI_COLOUR_TEXT]            = RGB(0xef, 0xeb, 0xe7),
+                    [UI_COLOUR_GROUND]          = RGB(0x21, 0x1c, 0x18),
+                    [UI_COLOUR_GROUP_TEXT]      = RGB(0xb5, 0xb2, 0xa5),
+                    [UI_COLOUR_GROUP_BAR]       = RGB(0x31, 0x2c, 0x29),
+                    [UI_COLOUR_GROUP_RULE]      = RGB(0x31, 0x2c, 0x29),
+                    [UI_COLOUR_GROUP_NAME]      = RGB(0xef, 0xeb, 0xe7),
+                    [UI_COLOUR_VALUE]           = RGB(0xb5, 0xb2, 0xa5),
+                    [UI_COLOUR_VALUE_SELECTED]  = RGB(0xef, 0xeb, 0xe7),
+                    [UI_COLOUR_INITIAL_BOX]     = RGB(0x31, 0x34, 0x39),
+                    [UI_COLOUR_SCROLLBAR_EDGE]  = RGB(0x21, 0x1c, 0x18),
+                    [UI_COLOUR_SEARCH_SECOND]   = RGB(0xb5, 0xb2, 0xa5),
+                    [UI_COLOUR_SEARCH_FIELD]    = RGB(0x31, 0x2c, 0x29),
+                    [UI_COLOUR_SEARCH_RULE]     = RGB(0x31, 0x30, 0x29),
+                    [UI_COLOUR_SEARCH_DIM]      = RGB(0x6b, 0x69, 0x63),
+                    [UI_COLOUR_SELECTOR_START]  = RGB(0x31, 0x34, 0x39),
+                    [UI_COLOUR_SELECTOR_END]    = RGB(0x31, 0x34, 0x39),
+                    [UI_COLOUR_SELECTOR_TEXT]   = RGB(0xef, 0xeb, 0xe7),
+                    [UI_COLOUR_QUIET]           = RGB(0x6b, 0x69, 0x63),
+                    [UI_COLOUR_LEAD]            = RGB(0xb5, 0xb2, 0xa5),
+                    [UI_COLOUR_BITRATE]         = RGB(0xb5, 0xb2, 0xa5),
+                    [UI_COLOUR_RATING_UNSET]    = RGB(0x7b, 0x79, 0x7b),
+                    [UI_COLOUR_SPLASH_FILL]     = RGB(0x42, 0x3c, 0x39),
+                    [UI_COLOUR_SPLASH_TEXT]     = RGB(0xef, 0xeb, 0xe7),
+                    [UI_COLOUR_HINT_TEXT]       = RGB(0xb5, 0xb2, 0xa5),
+                    [UI_COLOUR_HINT_BAND]       = RGB(0x21, 0x1c, 0x18),
+                    [UI_COLOUR_SCROLLBAR_THUMB] = RGB(0x6b, 0x69, 0x63),
+                    [UI_COLOUR_INITIAL_TEXT]    = RGB(0xef, 0xeb, 0xe7),
+                    [UI_COLOUR_COVER_TILE]      = RGB(0x31, 0x30, 0x29),
+                    [UI_COLOUR_NOTE_TOP]        = RGB(0xa5, 0x9e, 0x94),
+                    [UI_COLOUR_NOTE_FOOT]       = RGB(0x6b, 0x69, 0x63),
+                    [UI_COLOUR_ACCENT]          = RGB(0xb5, 0xb6, 0xa5),
+                    [UI_COLOUR_BADGE]           = BADGE_DARK,
+                },
+                .scrollbar_track = { { 0x21, 0x1c, 0x18 }, { 0x21, 0x1c, 0x18 } },
+                .initial_opacity = 16,
+            },
+        },
+        .list_font = "Papaya-List",
+        .selector_bevel = false,
+        .cover_colours = false,
+        .cover_tone = true,
+        .font = {
+            [UI_FONT_LIST]          = FONT_DIR "/Papaya-List.fnt",
+            [UI_FONT_HINT]          = FONT_DIR "/Papaya-Small.fnt",
+            [UI_FONT_LEAD]          = FONT_DIR "/Papaya-Small.fnt",
+            [UI_FONT_VALUE]         = FONT_DIR "/Papaya-Small.fnt",
+            [UI_FONT_SUBLINE]       = FONT_DIR "/Papaya-Small.fnt",
+            [UI_FONT_HEADER_ARTIST] = FONT_DIR "/Papaya-Small.fnt",
+            [UI_FONT_HEADER_COUNTS] = FONT_DIR "/Papaya-Small.fnt",
+            [UI_FONT_MENU_VALUE]    = FONT_DIR "/Papaya-Small.fnt",
+            [UI_FONT_GROUP]         = FONT_DIR "/Papaya-Small.fnt",
+            [UI_FONT_INITIAL]       = FONT_DIR "/53-Inter-Letters.fnt",
+        },
+        .metric = {
+            [UI_METRIC_ROW_COVER_X]          = 12,
+            [UI_METRIC_ROW_CARD]             = 1,
+            [UI_METRIC_ROW_HEIGHT]           = 35,
+            [UI_METRIC_TEXT_INSET]           = 18,
+            [UI_METRIC_INITIAL_HEIGHT]       = 76,
+            [UI_METRIC_INITIAL_MARGIN]       = 12,
+            [UI_METRIC_SPLASH_RADIUS]        = 14,
+            [UI_METRIC_SPLASH_PAD_X]         = 18,
+            [UI_METRIC_SPLASH_PAD_Y]         = 10,
+            [UI_METRIC_STATUS_ROWS]          = 29,
+            [UI_METRIC_PANEL_HEAD_PLAIN]     = 1,
+            [UI_METRIC_CHEVRON_MARGIN]       = 16,
+            [UI_METRIC_LEAD_GAP]             = 8,
+            [UI_METRIC_VALUE_MARGIN]         = 20,
+            [UI_METRIC_VALUE_MARGIN_CHEVRON] = 32,
+            [UI_METRIC_VALUE_GAP]            = 10,
+            [UI_METRIC_HINT_X]               = 18,
+            [UI_METRIC_HINT_TOP]             = 6,
+            [UI_METRIC_HINT_PITCH]           = 17,
+            [UI_METRIC_NAME_PART_CUT]        = -4,
+            [UI_METRIC_SUBLINE_GAP]          = 4,
+            [UI_METRIC_NAME_TEXT_DY]         = 2,
+            [UI_METRIC_SUBLINE_TOP_DY]       = 0,
+            [UI_METRIC_ROW_COVER_GAP]        = 10,
+            [UI_METRIC_HEADER_COVER_TOP]     = 3,
+            [UI_METRIC_HEADER_COVER_GAP]     = 12,
+            [UI_METRIC_HEADER_TEXT_MARGIN]   = 10,
+            [UI_METRIC_HEADER_NAME_TOP]      = 4,
+            [UI_METRIC_HEADER_NAME_LEADING]  = 0,
+            [UI_METRIC_HEADER_ARTIST_GAP]    = 2,
+            [UI_METRIC_HEADER_COUNTS_GAP]    = 0,
+            [UI_METRIC_HEADER_FOOT]          = 4,
+            [UI_METRIC_HEADER_COVER_RADIUS]  = 12,
+            [UI_METRIC_HEADER_COVER_SIZE]    = 62,
+            [UI_METRIC_HEADER_CENTRED]       = 1,
+            [UI_METRIC_SELECTION_RADIUS]     = 13,
+            [UI_METRIC_SELECTION_INSET_X]    = 6,
+            [UI_METRIC_SELECTION_INSET_Y]    = 1,
+            [UI_METRIC_ROW_COVER_INSET]      = 8,
+            [UI_METRIC_CHEVRON_ALL]          = 1,
+            [UI_METRIC_CHEVRON_ON_PLAY]      = 0,
+            [UI_METRIC_PANE_LEFT]            = 160,
+            [UI_METRIC_ROW_RIGHT]            = 18,
+            [UI_METRIC_ROW_RIGHT_GAP]        = 10,
+            [UI_METRIC_SCROLLBAR_CAPSULE]    = 3,
+            [UI_METRIC_SCROLLBAR_GAP]        = 2,
+            [UI_METRIC_SELECTION_INK]        = 1,
+            [UI_METRIC_GROUP_BAR]            = 3,
+            [UI_METRIC_LEAD_COLUMN]          = 24,
+            [UI_METRIC_SUBLINE_INK]          = 1,
+            [UI_METRIC_HINT_RULE]            = 0,
+            [UI_METRIC_ROW_TEXT_DY]          = 0,
+            [UI_METRIC_COVER_RADIUS]         = 16,
+            [UI_METRIC_ROW_COVER_RADIUS]     = 11,
+            [UI_METRIC_SWITCHES]             = 0,
+            [UI_METRIC_EXPLICIT_BADGE]       = 1,
+            [UI_METRIC_PANE_PLAIN_COVER]     = 1,
+            [UI_METRIC_COVERFLOW_STOCK]      = 1,
+        },
+        .scrollbar_thumb = {
+            RGB(0xa5, 0x9e, 0x94), RGB(0xa5, 0x9e, 0x94), RGB(0xa5, 0x9e, 0x94),
+            RGB(0xa5, 0x9e, 0x94), RGB(0xa5, 0x9e, 0x94), RGB(0xa5, 0x9e, 0x94),
+            RGB(0xa5, 0x9e, 0x94), RGB(0xa5, 0x9e, 0x94), RGB(0xa5, 0x9e, 0x94),
+            RGB(0xa5, 0x9e, 0x94),
+        },
+    },
+#endif
 };
 
 const struct ui_theme *ui_theme_current(void)
@@ -2676,9 +2848,105 @@ static unsigned tone_of(const struct ui_tone *in, int surface, bool neutral,
                                  plain[UI_COLOUR_VALUE], NULL);
 }
 
+#ifdef UI_THEME_HAS_PAPAYA
+/* Papaya's own tone: the hue of the last cover shown and how colourful it is,
+   out of 1000; at first a papaya's */
+#define PAPAYA_HUE        24
+#define PAPAYA_SATURATION 1000
+static struct ui_tone tone_papaya = {
+    PAPAYA_HUE, { PAPAYA_SATURATION, PAPAYA_SATURATION }, { 0, 0 },
+};
+
+unsigned ui_theme_hsl(int hue, int saturation, int lightness)
+{
+    lightness = MIN(MAX(lightness, 0), 1000);
+    const int chroma = (1000 - abs(2 * lightness - 1000)) * saturation / 1000;
+    const int least = lightness - chroma / 2;
+    hue = (hue % 360 + 360) % 360;
+    const int across = chroma * (60 - abs(hue % 120 - 60)) / 60;
+    static const unsigned char order[6][3] = {
+        { 2, 1, 0 }, { 1, 2, 0 }, { 0, 2, 1 }, { 0, 1, 2 }, { 1, 0, 2 }, { 2, 0, 1 },
+    };
+    const int part[3] = { 0, across, chroma };
+    int rgb[3];
+    for (int i = 0; i < 3; i++)
+        rgb[i] = MIN((least + part[order[hue / 60][i]]) * 255 / 1000, 255);
+    return LCD_RGBPACK(rgb[0], rgb[1], rgb[2]);
+}
+
+/* Its table: each surface at a lightness and a share of the cover's
+   saturation of its own, by look */
+static void papaya_make(struct tone_made *made, const struct ui_tone *in, bool dark)
+{
+    /* { lightness, saturation } of the entries of tone_surfaces, light then
+       dark, then both of Poster's, whose ground is flooded with the colour:
+       the ground; the pane; hairlines and a list's tile; a field, a
+       group's bar and a row's card; the selected row; a bar's track */
+    static const short surface[4][TONE_SURFACES][2] = {
+        { { 955, 620 }, { 920, 560 }, { 895, 480 }, { 895, 520 }, { 370, 560 }, { 830, 420 } },
+        { {  62, 420 }, { 105, 340 }, { 165, 260 }, { 145, 270 }, { 815, 800 }, { 260, 260 } },
+        { { 830, 720 }, { 780, 600 }, { 745, 520 }, { 768, 620 }, { 210, 560 }, { 690, 440 } },
+        { { 235, 560 }, { 285, 500 }, { 330, 440 }, { 310, 480 }, { 850, 880 }, { 400, 380 } },
+    };
+    const int share = in->saturation[dark];
+    const bool flood = global_settings.papaya_style == UI_PAPAYA_POSTER;
+    const int table = dark + (flood ? 2 : 0);
+    unsigned *const colour = made->colour;
+    #define PAPAYA_INK(s, l) ui_theme_hsl(in->hue, (s) * share / 1000, l)
+    made->in = in;
+    for (unsigned i = 0; i < TONE_SURFACES; i++)
+        made->surface[i] = PAPAYA_INK(surface[table][i][1], surface[table][i][0]);
+    /* a yellow or a green is lighter than its number: deeper under white */
+    if (!dark)
+        made->surface[TONE_SELECTION] =
+            cover_palette_under_white(in->hue, surface[table][TONE_SELECTION][1] * share / 1000,
+                                      surface[table][TONE_SELECTION][0]);
+    const struct ui_theme_look *const look = ui_theme_look(dark);
+    memcpy(colour, look->colour, sizeof(made->colour));
+    for (unsigned i = 0; i < ARRAYLEN(tone_roles); i++)
+        colour[tone_roles[i]] =
+            made->surface[tone_surface_of(look->colour[tone_roles[i]], dark)];
+    const unsigned pill = made->surface[TONE_SELECTION];
+    const unsigned on_pill = dark ? PAPAYA_INK(500, 120) : LCD_WHITE;
+    const unsigned small = dark ? PAPAYA_INK(240, flood ? 800 : 730)
+                                : PAPAYA_INK(260, flood ? 270 : 330);
+    static const unsigned char on_row[] = {
+        UI_COLOUR_VALUE_SELECTED, UI_COLOUR_SELECTOR_TEXT, UI_COLOUR_INITIAL_TEXT,
+        UI_COLOUR_SPLASH_TEXT,
+    };
+    static const unsigned char quiet[] = {
+        UI_COLOUR_GROUP_TEXT, UI_COLOUR_VALUE, UI_COLOUR_SEARCH_SECOND, UI_COLOUR_LEAD,
+        UI_COLOUR_BITRATE, UI_COLOUR_HINT_TEXT,
+    };
+    static const unsigned char accent[] = {
+        UI_COLOUR_ACCENT, UI_COLOUR_GROUP_NAME, UI_COLOUR_SCROLLBAR_THUMB,
+        UI_COLOUR_NOTE_TOP, UI_COLOUR_NOTE_FOOT, UI_COLOUR_SPLASH_FILL,
+        UI_COLOUR_INITIAL_BOX,
+    };
+    for (unsigned i = 0; i < ARRAYLEN(on_row); i++)
+        colour[on_row[i]] = on_pill;
+    for (unsigned i = 0; i < ARRAYLEN(quiet); i++)
+        colour[quiet[i]] = small;
+    for (unsigned i = 0; i < ARRAYLEN(accent); i++)
+        colour[accent[i]] = pill;
+    colour[UI_COLOUR_TEXT] = dark ? PAPAYA_INK(300, 955) : PAPAYA_INK(400, 110);
+    colour[UI_COLOUR_QUIET] = PAPAYA_INK(200, !flood ? 520 : dark ? 660 : 420);
+    colour[UI_COLOUR_SEARCH_DIM] = dark ? PAPAYA_INK(100, 360) : PAPAYA_INK(100, 680);
+    colour[UI_COLOUR_RATING_UNSET] = PAPAYA_INK(150, !flood ? dark ? 480 : 560 : dark ? 540 : 580);
+    #undef PAPAYA_INK
+}
+#endif /* UI_THEME_HAS_PAPAYA */
+
 static void tone_make(struct tone_made *made, const struct ui_tone *in,
                       bool neutral, bool dark)
 {
+#ifdef UI_THEME_HAS_PAPAYA
+    if (in == &tone_papaya)
+    {
+        papaya_make(made, in, dark);
+        return;
+    }
+#endif
     const struct ui_theme_look *const look = ui_theme_look(dark);
     unsigned *const colour = made->colour;
     made->in = in;
@@ -2751,6 +3019,13 @@ static void tone_make(struct tone_made *made, const struct ui_tone *in,
    one a section */
 static void tone_make_user(bool dark)
 {
+#ifdef UI_THEME_HAS_PAPAYA
+    if (ui_theme_papaya())
+    {
+        tone_make(&tone_user[0], &tone_papaya, false, dark);
+        return;
+    }
+#endif
     if (tone_choice == UI_TONE_MULTICOLOR)
         for (int i = 0; i < UI_SECTION_COUNT; i++)
             tone_make(&tone_user[i], &tone_sections[i], !tone_tinted, dark);
@@ -2761,6 +3036,10 @@ static void tone_make_user(bool dark)
 /* and the one of the screen's section */
 static const struct tone_made *tone_user_now(void)
 {
+#ifdef UI_THEME_HAS_PAPAYA
+    if (ui_theme_papaya())
+        return &tone_user[0];
+#endif
     return &tone_user[tone_choice == UI_TONE_MULTICOLOR ? tone_section : 0];
 }
 #endif
@@ -2786,6 +3065,15 @@ bool ui_theme_zune(void)
 {
 #ifdef UI_THEME_HAS_ZUNE
     return global_settings.ui_theme == UI_THEME_ZUNE;
+#else
+    return false;
+#endif
+}
+
+bool ui_theme_papaya(void)
+{
+#ifdef UI_THEME_HAS_PAPAYA
+    return global_settings.ui_theme == UI_THEME_PAPAYA;
 #else
     return false;
 #endif
@@ -3209,6 +3497,8 @@ static void tone_to_settings(void)
     s->lse_color = ui_colour(UI_COLOUR_SELECTOR_END);
     /* white in a tone, on a row in the user's colour */
     s->lst_color = ui_colour(UI_COLOUR_SELECTOR_TEXT);
+    if (ui_theme_papaya())
+        s->fg_color = ui_colour(UI_COLOUR_TEXT);
 }
 
 /* a tone's table in use, and the main screen's and the skins' grounds */
@@ -3240,6 +3530,8 @@ unsigned ui_theme_skin_text(unsigned colour)
     {
         const unsigned *const plain =
             ui_theme_look(global_settings.dark_theme)->colour;
+        if (colour == plain[UI_COLOUR_TEXT] && ui_theme_papaya())
+            return tone_now->colour[UI_COLOUR_TEXT];
         /* the ring of the disk's use and a bar's fill (draw_progressbar()),
            in the skins' second grey: the selected row's colour */
         if (colour == plain[UI_COLOUR_NOTE_TOP])
@@ -3362,8 +3654,88 @@ bool ui_theme_set_section(int section, bool status_line)
 #endif
 }
 
+#ifdef UI_THEME_HAS_PAPAYA
+/* the tone of a cover's colour, from the last one's hue for a grey's */
+static void papaya_tone(uint32_t colour, struct ui_tone *to)
+{
+    const int red = (colour >> 16) & 0xff, green = (colour >> 8) & 0xff,
+              blue = colour & 0xff;
+    const int most = MAX(red, MAX(green, blue)), least = MIN(red, MIN(green, blue));
+    const int range = most - least;
+    /* a grey cover's: nearly greys, of the hue there was */
+    int share = 60;
+    if (!(colour & COVER_COLOUR_GREY) && range > 0)
+    {
+        const int hue = most == red ? 60 * (green - blue) / range
+                      : most == green ? 120 + 60 * (blue - red) / range
+                      : 240 + 60 * (red - green) / range;
+        to->hue = (hue + 360) % 360;
+        /* how colourful it is of what its lightness lets it be, a cover of
+           middling colour at the full share */
+        const int sum = most + least;
+        const int full = 255 - abs(sum - 255);
+        share = MIN(MAX(range * 1700 / MAX(full, 1), 250), 1000);
+    }
+    to->saturation[0] = to->saturation[1] = share;
+}
+
+void ui_theme_papaya_colours(uint32_t colour, unsigned *out)
+{
+    const bool dark = global_settings.dark_theme;
+    struct ui_tone in = tone_papaya;
+    static struct tone_made made;
+    if (colour != COVER_COLOUR_UNKNOWN)
+        papaya_tone(colour, &in);
+    papaya_make(&made, &in, dark);
+    out[UI_PAPAYA_GROUND] = made.surface[TONE_GROUND];
+    out[UI_PAPAYA_CARD] = made.colour[UI_COLOUR_GROUP_BAR];
+    out[UI_PAPAYA_PILL] = made.surface[TONE_SELECTION];
+    out[UI_PAPAYA_ON_PILL] = made.colour[UI_COLOUR_SELECTOR_TEXT];
+    out[UI_PAPAYA_ACCENT] = made.colour[UI_COLOUR_ACCENT];
+    out[UI_PAPAYA_TEXT] = made.colour[UI_COLOUR_TEXT];
+    out[UI_PAPAYA_SMALL] = made.colour[UI_COLOUR_VALUE];
+    out[UI_PAPAYA_TRACK] = made.surface[TONE_TRACK];
+}
+
+bool ui_theme_papaya_cover(uint32_t colour)
+{
+    if (!ui_theme_papaya() || !tone || colour == COVER_COLOUR_UNKNOWN)
+        return false;
+    struct ui_tone next = tone_papaya;
+    papaya_tone(colour, &next);
+    if (!memcmp(&next, &tone_papaya, sizeof(next)))
+        return false;
+    tone_papaya = next;
+    tone_make_user(global_settings.dark_theme);
+    tone_use(tone_user_now());
+    screens[SCREEN_MAIN].set_foreground(global_settings.fg_color);
+    return true;
+}
+
+void ui_theme_papaya_hue(int *hue, int *saturation)
+{
+    *hue = tone_papaya.hue;
+    *saturation = tone_papaya.saturation[0];
+}
+
+void ui_theme_papaya_changed(void)
+{
+    if (!ui_theme_papaya() || !tone)
+        return;
+    /* Poster's surfaces are its own */
+    tone_make_user(global_settings.dark_theme);
+    tone_use(tone_user_now());
+    skin_request_full_update(CUSTOM_STATUSBAR);
+    skin_request_full_update(WPS);
+    sb_skin_force_next_update();
+    viewportmanager_theme_changed(THEME_STATUSBAR);
+}
+#endif
+
 bool ui_theme_multicolor(void)
 {
+    if (ui_theme_papaya())
+        return false;
 #ifdef HAVE_ACCENT
     if (ui_theme_classic_colour())
         return accent_choice == UI_ACCENT_MULTICOLOR;
@@ -3444,6 +3816,9 @@ const char *ui_font_file(enum ui_font role)
 
 int ui_theme_cover_colours(int mode)
 {
+    /* Papaya's surfaces are its covers' always */
+    if (ui_theme_papaya())
+        return COVER_COLOURS_SCREEN;
     const struct ui_theme *const theme = ui_theme_current();
     return theme->cover_colours || theme->cover_tone ? mode : 0;
 }
@@ -3515,6 +3890,8 @@ void ui_theme_to_settings(bool dark)
         s->lss_color = tone_now->colour[UI_COLOUR_SELECTOR_START];
         s->lse_color = tone_now->colour[UI_COLOUR_SELECTOR_END];
         s->lst_color = tone_now->colour[UI_COLOUR_SELECTOR_TEXT];
+        if (ui_theme_papaya())
+            s->fg_color = tone_now->colour[UI_COLOUR_TEXT];
     }
 #endif
 #else

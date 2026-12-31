@@ -197,7 +197,7 @@ int plugin_open(const char *plugin, const char *parameter);
  * too: a plugin takes its words by their numbers, and one built with another
  * list showed other phrases, or read past the end of it. So is the database's
  * count of tags: a tag added moves the numbers of the virtual ones after it. */
-#define PLUGIN_API_REVISION 178
+#define PLUGIN_API_REVISION 179
 #define PLUGIN_API_VERSION ((unsigned short)(0x8000 | ((PLUGIN_API_REVISION * 4099u \
     + sizeof(struct plugin_api) * 3u + sizeof(struct user_settings) * 5u \
     + sizeof(struct mp3entry) * 7u + sizeof(struct gui_synclist) * 11u \
@@ -1311,6 +1311,11 @@ struct plugin_api {
        whole width (statusbar-skinned.h); on the iPod photo every theme's,
        for the stock Cover Flow */
     int (*sb_skin_title_bar)(const char *title, fb_data *out, int max_rows);
+#ifdef UI_THEME_HAS_PAPAYA
+    uint32_t (*cover_palette_colour)(const fb_data *pixels, int width, int height);
+    void (*ui_theme_papaya_colours)(uint32_t colour, unsigned *out);
+    void (*transition_begin_glide)(const short from[5]);
+#endif
 #endif
 #ifdef HAVE_TAGCACHE
     /* Cover Flow's Start Mix on a song (song_mix.h) */

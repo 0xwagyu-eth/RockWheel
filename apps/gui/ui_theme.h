@@ -19,6 +19,7 @@
 #define _UI_THEME_H_
 
 #include <stdbool.h>
+#include <stdint.h>
 #include "config.h"
 
 /* The look that isn't in the skins: colours, list metrics and font files by
@@ -87,6 +88,10 @@
 #if defined(HAVE_LCD_COLOR) && (LCD_DEPTH == 16) \
     && (LCD_WIDTH == 320) && (LCD_HEIGHT == 240)
 #define UI_THEME_HAS_ZUNE
+/* Papaya: rounded cards, a pill for the row selected and every surface in the
+   hue of the last cover, dark or light (themes/tools/make_papaya_theme.py,
+   gui/papaya.c). For the same screens alone */
+#define UI_THEME_HAS_PAPAYA
 #endif
 
 /* in the order of the Theme row's values: global_settings.ui_theme, which
@@ -101,6 +106,9 @@ enum {
     UI_THEME_DIETER,
 #ifdef UI_THEME_HAS_ZUNE
     UI_THEME_ZUNE,
+#endif
+#ifdef UI_THEME_HAS_PAPAYA
+    UI_THEME_PAPAYA,
 #endif
     UI_THEME_COUNT
 };
@@ -551,6 +559,11 @@ enum ui_metric {
        colour and the other rows' in UI_COLOUR_QUIET, menus' rows in lower
        case (gui_synclist.lower_case), and no chevrons. 0 for a band */
     UI_METRIC_SELECTION_EDGE,
+    /* 1: each row on a card of its own, as wide and as round as the
+       selection (Papaya's; line_desc.card); 0 for rows on the ground */
+    UI_METRIC_ROW_CARD,
+    /* a row's cover this far in from the row's start, inside its card */
+    UI_METRIC_ROW_COVER_X,
     UI_METRIC_COUNT
 };
 
@@ -613,6 +626,13 @@ enum ui_zune_colour {
     UI_ZUNE_COUNT
 };
 #define UI_ZUNE_DEFAULT UI_ZUNE_MAGENTA
+
+/* Papaya's looks of Now Playing and of the albums, as its user chooses among
+   them (global_settings.papaya_style) */
+enum ui_papaya_style {
+    UI_PAPAYA_TILES, UI_PAPAYA_POSTER, UI_PAPAYA_DIAL,
+    UI_PAPAYA_STYLE_COUNT
+};
 
 /* What the screen shown belongs to, as an app on a Mac: Multicolor gives each
    its own colour. The first three are the database's kinds of track
@@ -816,6 +836,26 @@ bool ui_theme_zune(void);
 unsigned ui_theme_zune_swatch(int colour, int quarter);
 /* its accent changed: the screen is to be drawn again whole */
 void ui_theme_zune_changed(void);
+/* the theme is Papaya: false on a screen that hasn't it (UI_THEME_HAS_PAPAYA) */
+bool ui_theme_papaya(void);
+/* Papaya's hue from a cover's colour (cover_palette.h), kept for every screen
+   until the next one's; unknown leaves it. True if its colours changed: then
+   the skins' grounds and the settings' colours are the new ones */
+bool ui_theme_papaya_cover(uint32_t colour);
+/* the colours it would have for a cover of a colour (cover_palette_colour()),
+   or has now for COVER_COLOUR_UNKNOWN, without taking them: for Cover Flow */
+enum ui_papaya_colour {
+    UI_PAPAYA_GROUND, UI_PAPAYA_CARD, UI_PAPAYA_PILL, UI_PAPAYA_ON_PILL,
+    UI_PAPAYA_ACCENT, UI_PAPAYA_TEXT, UI_PAPAYA_SMALL, UI_PAPAYA_TRACK,
+    UI_PAPAYA_COLOURS
+};
+void ui_theme_papaya_colours(uint32_t colour, unsigned *out);
+/* that hue in degrees and its saturation, out of 1000 */
+void ui_theme_papaya_hue(int *hue, int *saturation);
+/* a colour by hue, saturation and lightness, the last two out of 1000 */
+unsigned ui_theme_hsl(int hue, int saturation, int lightness);
+/* its style changed: the screen is to be drawn again whole */
+void ui_theme_papaya_changed(void);
 #ifdef HAVE_CPU_OVERCLOCK
 /* Settings > Overclock's red, its name's and its hint's, on its warning too:
    Dieter's signal red, in every theme, for the look's ground, dark or light

@@ -23,6 +23,12 @@
 ****************************************************************************/
 
 #include "plugin.h"
+#ifdef UI_THEME_HAS_PAPAYA
+/* Papaya's own Cover Flow (papaya_flow.c) */
+#define PF_PAPAYA
+#include "gui/papaya_shapes.h"
+#include "gui/skin_engine/cover_palette.h"
+#endif
 #include "covers_table.h"
 #include "album_years.h"
 #include "albumart.h"
@@ -5929,6 +5935,10 @@ static void end_cop_thread(void)
 
 /* The slides of this frame for render_strips(): drawn before a yield lets
    the slide thread move them, or with that thread held (start_open()) */
+#ifdef PF_PAPAYA
+static bool pp_on;
+static void pp_render(void);
+#endif
 static void add_all_slides(void)
 {
     mylcd_set_background(pf_back);
@@ -5956,6 +5966,13 @@ static void add_all_slides(void)
 */
 static void render_slides_now(void)
 {
+#ifdef PF_PAPAYA
+    if (pp_on)
+    {
+        pp_render();
+        return;
+    }
+#endif
     add_all_slides();
 #ifdef PF_COP_FROM
     if (cop_draws) {
@@ -6353,6 +6370,10 @@ static void put_fitted(int x, int y, const char *str, int font, int width,
     rb->font_set_text_form(-1);
 }
 
+#ifdef PF_PAPAYA
+#include "papaya_flow.c"
+#endif
+
 /* vp made current, as lcd_set_viewport(), quietly when it is taller than the
    LCD: the simulator's check in set_viewport measures any viewport against
    the LCD, not against its own buffer, and stock's card, 256 rows in its own
@@ -6371,6 +6392,15 @@ static struct viewport *set_viewport_tall(struct viewport *vp)
 
 static void draw_track_panel(bool loading)
 {
+#ifdef PF_PAPAYA
+    if (pp_on)
+    {
+        /* its songs are drawn with the frame's lines (draw_album_text()) */
+        if (loading)
+            pp_text(true);
+        return;
+    }
+#endif
     const bool light = pf_light;
     /* a theme whose selected name is in its signal colour (Dieter's): the
        chosen track's so too, the panel in the theme's own ground, ink and
@@ -6542,6 +6572,14 @@ static bool make_card(void)
         reset_track_list();
     }
 
+#ifdef PF_PAPAYA
+    if (pp_on)
+    {
+        /* its songs found, which is all its page needs */
+        card_album = center_slide.slide_index;
+        return card_drawn = true;
+    }
+#endif
     pix_t *pixels = (pix_t *)(card + 1);
     static struct frame_buffer_t card_fb;
     card_fb.fb_ptr = pixels;
@@ -6650,6 +6688,9 @@ static void cleanup(void)
     /* Turn on backlight timeout (revert to settings) */
     backlight_use_settings();
 #if defined(ITUNESDB_HAVE_ART) && defined(HAVE_LCD_COLOR)
+#ifdef PF_PAPAYA
+    pp_fonts(false);
+#endif
     unload_panel_fonts();
 #endif
 
@@ -7086,6 +7127,10 @@ static void start_cover_out(void)
         cover_animation_keyframe = CARD_FRAME_COUNT; /* from the cover's edge */
 #endif
     pf_state = pf_cover_out;
+#ifdef PF_PAPAYA
+    if (pp_on)
+        return;
+#endif
     set_cover_animation(ALL_KEYFRAMES - cover_animation_keyframe);
 }
 
@@ -7864,6 +7909,15 @@ static void draw_album_text(void)
 {
     char album_and_year[MAX_PATH];
 
+#ifdef PF_PAPAYA
+    if (pp_on)
+    {
+        if (!stock_titles_held())
+            pp_text(false);
+        return;
+    }
+#endif
+
     if (pf_cfg.show_album_name == ALBUM_NAME_HIDE || stock_titles_held())
         return;
 #if defined(ITUNESDB_HAVE_ART) && defined(HAVE_LCD_COLOR)
@@ -8017,6 +8071,9 @@ static bool init(void)
 #endif
 #endif
     pf_back = pf_light ? G_BRIGHT(255) : G_BRIGHT(0);
+#ifdef PF_PAPAYA
+    pp_init();
+#endif
 
     /* must appear before config load */
     rb->memset(&aa_cache, 0, sizeof(struct albumart_t));
@@ -8099,6 +8156,9 @@ static bool init(void)
     rb->lcd_setfont(FONT_UI);
 #if defined(ITUNESDB_HAVE_ART) && defined(HAVE_LCD_COLOR)
     load_panel_fonts();
+#endif
+#ifdef PF_PAPAYA
+    pp_fonts(true);
 #endif
 
     if (!rb->dir_exists(CACHE_PREFIX))
@@ -8865,6 +8925,15 @@ static int pictureflow_main(void)
                 instant_update = true;
                 break;
             case pf_cover_in:
+#ifdef PF_PAPAYA
+                if (pp_on)
+                {
+                    if (pp_step(true))
+                        pf_state = pf_show_tracks;
+                    anim_keys = 0;
+                }
+                else
+#endif
                 /* the key frames the time took, none if it was short */
                 for (anim_keys += COVER_ANIM_PART(anim_part);
                      anim_keys >= ANIM_ONE && pf_state == pf_cover_in;
@@ -8887,6 +8956,15 @@ static int pictureflow_main(void)
                 break;
             case pf_cover_out:
                 show_tracks_while_browsing = false;
+#ifdef PF_PAPAYA
+                if (pp_on)
+                {
+                    if (pp_step(false))
+                        skip_animation_to_idle_state();
+                    anim_keys = 0;
+                }
+                else
+#endif
                 for (anim_keys += COVER_ANIM_PART(anim_part);
                      anim_keys >= ANIM_ONE && pf_state == pf_cover_out;
                      anim_keys -= ANIM_ONE)
@@ -9028,9 +9106,18 @@ static int pictureflow_main(void)
                     {
                         skin_bar_drawn = state;
                         skin_bar_stale = false;
+#ifdef PF_PAPAYA
+                        if (pp_on)
+                            pp_bar_kept();
+#endif
                     }
                     stock_bar_shown = skin_bar_drawn;
                     bar_rows = skin_bar_drawn >= 0 ? skin_bar_rows : 0;
+#ifdef PF_PAPAYA
+                    if (pp_on)
+                        pp_bar(bar_rows);
+                    else
+#endif
                     rb->memcpy(buffer, skin_bar,
                                bar_rows * LCD_WIDTH * sizeof(pix_t));
                 }
@@ -9171,7 +9258,12 @@ static int pictureflow_main(void)
             {
                 drop_frame();
                 if (start_playback(true))
+                {
+#ifdef PF_PAPAYA
+                    pp_leave_for_wps();
+#endif
                     return PLUGIN_GOTO_WPS;
+                }
                 break;
             }
 #endif
@@ -9425,7 +9517,12 @@ static int pictureflow_main(void)
 #if PF_PLAYBACK_CAPABLE
                 else if(pf_cfg.auto_wps != 0) {
                     if (start_playback(true))
+                    {
+#ifdef PF_PAPAYA
+                        pp_leave_for_wps();
+#endif
                         return PLUGIN_GOTO_WPS;
+                    }
                 }
                 else
                     start_playback(false);

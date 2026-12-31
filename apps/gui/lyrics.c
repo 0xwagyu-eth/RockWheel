@@ -1313,6 +1313,8 @@ static void big_glyphs_read(void)
 /* the large view's margin, left and right, in a viewport as wide */
 static int big_margin(int width)
 {
+    if (ui_theme_papaya())
+        return 14; /* in a line's card */
     return width / 25;
 }
 
@@ -1437,8 +1439,15 @@ void lyrics_forget(void)
 
 /* With the music stopped. Refused, or its file missing, the setting goes off
    rather than saying On over today's view; true if loaded */
+static bool large_papaya; /* it is Papaya's own */
 static bool large_load(void)
 {
+    large_papaya = ui_theme_papaya();
+#ifdef UI_THEME_HAS_PAPAYA
+    if (large_papaya)
+        large_font = font_load_ex(FONT_DIR "/Papaya-Title.fnt", 0, LARGE_GLYPHS);
+    else
+#endif
     large_font = font_load_ex(LARGE_FONT, 0, LARGE_GLYPHS);
     large_due = false;
     if (large_font < 0)
@@ -1474,8 +1483,14 @@ void lyrics_large_apply(void)
        setting's callback; with the music stopped for the skins */
     if (!global_settings.large_lyrics)
         large_unload();
-    else if (large_font < 0)
-        large_load();
+    else
+    {
+        /* Papaya's own or the others' */
+        if (large_font >= 0 && large_papaya != ui_theme_papaya())
+            large_unload();
+        if (large_font < 0)
+            large_load();
+    }
 }
 
 void lyrics_large_changed(bool on)
@@ -1974,6 +1989,13 @@ static void row_part(struct screen *display, struct viewport *row,
     display->set_viewport_ex(row, VP_FLAG_VP_SET_CLEAN);
 }
 
+/* on Papaya's card of the line sung now: the words sung, and those to come */
+static void big_card_inks(unsigned *sung, unsigned *waiting)
+{
+    *sung = ui_colour(UI_COLOUR_SELECTOR_TEXT);
+    *waiting = mixed(*sung, ui_colour(UI_COLOUR_SELECTOR_START), 480);
+}
+
 /* Row l of the lines at y of vp, within the margins, in the large font: in
    colour, or as lit, a row of the line sung now, sung, its edge, waiting;
    alone: cleared first and pushed. vp is the display's viewport before and
@@ -2002,7 +2024,9 @@ static void big_row_draw(struct screen *display, struct viewport *vp, int l,
         if (!cover_palette_clear(display, &row))
 #endif
         {
-            display->set_foreground(row.bg_pattern);
+            display->set_foreground(ui_theme_papaya()
+                                    ? ui_colour(UI_COLOUR_SELECTOR_START)
+                                    : row.bg_pattern);
             display->fillrect(0, 0, row.width, row.height);
         }
     }
@@ -2071,12 +2095,18 @@ static void big_dots_draw(struct screen *display, struct viewport *vp,
    sweep */
 static void big_draw(struct screen *display, struct viewport *vp)
 {
-    const int height = font_get(large_font)->height, gap = height / 2;
+    /* Papaya has each line on a card, the one sung now on the selection's */
+    const bool cards = ui_theme_papaya();
+    const int height = font_get(large_font)->height;
+    const int pad = 6, gap = cards ? 2 * pad + 6 : height / 2;
     const unsigned fg = display->get_foreground();
     unsigned ground;
     const unsigned dim = lyrics_dim(display, vp, fg, &ground);
+    unsigned sung = fg, waiting = dim;
+    if (cards)
+        big_card_inks(&sung, &waiting);
     /* those to come a third of the way on from dim to the ground */
-    const unsigned faint = mixed(ground, dim, 350);
+    const unsigned faint = cards ? ui_colour(UI_COLOUR_VALUE) : mixed(ground, dim, 350);
 #if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
     if (!cover_palette_clear(display, vp))
 #endif
@@ -2091,7 +2121,7 @@ static void big_draw(struct screen *display, struct viewport *vp)
         lit_count = big_lit_rows(sweep_at, big_lit);
     for (int i = 0; i < BIG_ROWS; i++)
         big_row_y[i] = -1;
-    int y = height / 4;
+    int y = cards ? pad : height / 4;
     big_fit = MAX(1, (vp->height - y) / height);
     big_skip = big_skip_at(sweep_at);
     /* a long pause's dots in the place of the line sung now, where the view
@@ -2110,6 +2140,19 @@ static void big_draw(struct screen *display, struct viewport *vp)
          t = big_shown(t + 1))
     {
         const int skip = t == top && t == current ? big_skip : 0;
+#ifdef UI_THEME_HAS_PAPAYA
+        if (cards)
+        {
+            int n = 0;
+            for (int l = times[t].line + skip; l < line_count && lines[l].time == t
+                                               && y + (n + 1) * height <= vp->height; l++)
+                n++;
+            line_fill_rounded_over(display, 0, y - pad, vp->width,
+                                   MIN(n * height + 2 * pad, vp->height - y + pad), 16,
+                                   ui_colour(t == current ? UI_COLOUR_SELECTOR_START
+                                                          : UI_COLOUR_GROUP_BAR));
+        }
+#endif
         for (int l = times[t].line + skip; l < line_count && lines[l].time == t
                                            && y + height <= vp->height; l++)
         {
@@ -2121,7 +2164,7 @@ static void big_draw(struct screen *display, struct viewport *vp)
                 big_rows++;
             }
             big_row_draw(display, vp, l, y, live ? &big_lit[row] : NULL,
-                         faint, fg, dim, false);
+                         faint, sung, waiting, false);
             y += height;
         }
         y += gap;
@@ -2159,7 +2202,7 @@ void lyrics_sweep_draw(struct screen *display, struct viewport *vp)
     struct row_lit lit[BIG_ROWS];
     const int n = big_lit_rows(sweep_at, lit);
     struct viewport *last_vp = NULL;
-    unsigned fg = 0, dim = 0;
+    unsigned fg = 0, sung = 0, dim = 0;
     for (int i = 0; i < n; i++)
     {
         if (big_row_y[i] < 0 || (lit[i].sung == big_lit[i].sung
@@ -2172,10 +2215,13 @@ void lyrics_sweep_draw(struct screen *display, struct viewport *vp)
             fg = display->get_foreground();
             unsigned ground;
             dim = lyrics_dim(display, vp, fg, &ground);
+            sung = fg;
+            if (ui_theme_papaya())
+                big_card_inks(&sung, &dim);
         }
         big_lit[i] = lit[i];
         big_row_draw(display, vp, times[current].line + i, big_row_y[i],
-                     &lit[i], 0, fg, dim, true);
+                     &lit[i], 0, sung, dim, true);
     }
     if (last_vp)
     {

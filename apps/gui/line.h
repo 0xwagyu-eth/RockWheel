@@ -138,6 +138,9 @@ struct line_desc {
        with it and moves left only as far as it needs (write_line()). Left
        to right only */
     bool speaker;
+    /* a row on a card of its own (UI_METRIC_ROW_CARD), as the selection is
+       drawn, when it isn't the selected one */
+    bool card;
 };
 
 /* default initializer, can be used for static initialitation also.

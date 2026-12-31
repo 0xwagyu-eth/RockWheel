@@ -20,6 +20,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include "config.h"
+#include "gui/papaya.h"
 #include "lcd.h"
 #include "font.h"
 #include "button.h"
@@ -1293,6 +1294,10 @@ bool gui_synclist_do_button(struct gui_synclist * lists, int *actionptr)
     /* this action's, if any: none after it */
     const struct initial_found found = click_found;
     click_found.lists = NULL;
+#ifdef UI_THEME_HAS_PAPAYA
+    if (papaya_follow())
+        gui_synclist_draw(lists);
+#endif
 
 #ifdef HAVE_WHEEL_ACCELERATION
     /* the rows by the list's length (wheel_policy.c): a short one, as a menu,

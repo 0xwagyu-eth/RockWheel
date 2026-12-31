@@ -37,6 +37,7 @@
 #include "line.h"
 #include "scroll_engine.h"
 #include "gui/ui_theme.h"
+#include "gui/papaya.h"
 #include "skin_display.h"
 #include "menu_cover.h"
 #include "skin_engine.h"
@@ -311,6 +312,12 @@ static bool do_non_text_tags(struct gui_wps *gwps, struct skin_draw_info *info,
             if (do_refresh)
                 draw_disk_ring(gwps);
             break;
+#ifdef UI_THEME_HAS_PAPAYA
+        case SKIN_TOKEN_PLAY_BUTTONS:
+            if (do_refresh && gwps->display->screen_type == SCREEN_MAIN)
+                papaya_buttons(gwps->display);
+            break;
+#endif
         case SKIN_TOKEN_VOLUME_KNOB:
             if (do_refresh)
                 draw_volume_knob(gwps);
@@ -340,6 +347,12 @@ static bool do_non_text_tags(struct gui_wps *gwps, struct skin_draw_info *info,
             {
                 const unsigned tile = vp->bg_pattern;
                 vp->bg_pattern = global_settings.bg_color;
+#ifdef UI_THEME_HAS_PAPAYA
+                if (ui_theme_papaya())
+                    papaya_cover(display, 0, 0, vp->width, vp->height,
+                                 gwps == skin_get_gwps(WPS, SCREEN_MAIN));
+                else
+#endif
                 line_round_corners(display, 0, 0, vp->width, vp->height,
                                    ui_metric(UI_METRIC_COVER_RADIUS));
                 vp->bg_pattern = tile;
